@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fhl"
 dynamic = ["version"]
-description = "FreeHand-Lite: a TUI-only clone of FreeHand, an agent harness that leaves the decisions to the model."
+description = "FreeHand-Lite: An agent harness that leaves the decisions to the model."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -26,7 +26,6 @@ dependencies = [
     "prompt_toolkit>=3.0.43",
     "rich>=13.7",
     "anthropic>=1.13,<2",
-    "pillow>=13.0.0",
 ]
 
 [project.urls]

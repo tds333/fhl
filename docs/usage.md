@@ -291,7 +291,9 @@ then goes with the command's output, as before. `"mid_turn_steering": false` in 
 An explicit image attachment in a user message can point to a local image, for example a `file:///tmp/shot.png`
 URL or a path relative to the session's working directory. fhl reads only regular PNG, JPEG, GIF or WebP
 files under the working directory, the session's `images` folder or the system temporary directories. The limit
-is 20 MB or a smaller configured `image_max_bytes`. Plain text paths and tool arguments do not attach files.
+is 20 MB or a smaller configured `image_max_bytes`. Images over the size budget are resized with ImageMagick
+(`magick` or `convert`) or macOS `sips`; if no resizer is installed, they are rejected. Plain text paths and tool
+arguments do not attach files.
 
 When fhl takes up a local attachment, the image is copied to `image-blobs/` in that session. The transcript
 keeps a short content reference. Each request sends the saved image, even if the original file later changes or
