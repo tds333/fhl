@@ -379,23 +379,6 @@ def discovery_error(exc: Exception) -> tuple[str, str]:
     return "unknown", ("Could not load models. This service may not support model discovery; "
                        "a model ID can still be entered manually.")
 
-def current_service(s: dict[str, Any]) -> str | None:
-    """Which row of credentials() new sessions use: None for a gateway or an endpoint of the person's own."""
-    if s.get("gateway"):
-        return None
-    from fhl.runtime.agent import plan_signs
-    if not s.get("provider") and not s.get("api_base"):
-        return fhl_config.default_service()
-    name = str(s.get("provider") or fhl_config.default_provider())
-    try:
-        own = providers.get(name).api_base.rstrip("/")
-    except Exception:                       # noqa: BLE001  (a provider this version does not know: not one of the rows)
-        return None
-    base = str(s.get("api_base") or own).rstrip("/")
-    if name == providers.RESPONSES and base == own:
-        return "chatgpt" if plan_signs(s) else "openai"
-    return fhl_config.service_of(name, base)
-
 def preset(service: str) -> dict[str, Any]:
     """The settings that pick *service* out of the others on its provider."""
     if service == "chatgpt":

@@ -15,32 +15,6 @@ def test_require_workbench_error_carries_status_and_code():
     assert str(got.value) == "nope" and got.value.status == 409 and got.value.code == "workbench"
 
 
-def test_read_json_handles_valid_invalid_missing_and_non_object(tmp_path):
-    path = tmp_path / "a.json"
-    path.write_text('{"x": 1}', encoding="utf-8")
-    assert workbench.read_json(path) == {"x": 1}
-    path.write_text("[1, 2]", encoding="utf-8")
-    assert workbench.read_json(path) == {}
-    path.write_text("not json", encoding="utf-8")
-    assert workbench.read_json(path) == {}
-    assert workbench.read_json(tmp_path / "missing.json") == {}
-
-
-def test_inside_checks_traversal_controls_and_existence(tmp_path):
-    root = tmp_path / "root"
-    root.mkdir()
-    (root / "file.txt").write_text("x", encoding="utf-8")
-    assert workbench.inside(root, "file.txt") == (root / "file.txt").resolve()
-    assert workbench.inside(root, ".") == root.resolve()
-    with pytest.raises(workbench.WorkbenchError, match="Invalid path"):
-        workbench.inside(root, "bad\nname")
-    with pytest.raises(workbench.WorkbenchError, match="outside") as got:
-        workbench.inside(root, "../outside")
-    assert got.value.status == 403
-    with pytest.raises(workbench.WorkbenchError, match="no longer exists") as got:
-        workbench.inside(root, "missing")
-    assert got.value.status == 404
-    assert workbench.inside(root, "new.txt", exists=False) == (root / "new.txt").resolve()
 
 
 @pytest.mark.parametrize("value", [
@@ -128,19 +102,6 @@ def test_validate_advanced_rejects_invalid_settings(values):
         workbench.validate_advanced(values)
 
 
-def test_locked_tracks_real_session_locks(tmp_path):
-    fcntl = pytest.importorskip("fcntl")
-    folder = tmp_path / "locked"
-    (folder / ".state").mkdir(parents=True)
-    lock_file = folder / ".state" / "session.lock"
-    lock_file.write_text("")
-    assert not workbench.locked(folder)
-    with lock_file.open("r") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert workbench.locked(folder)
-        fcntl.flock(stream, fcntl.LOCK_UN)
-    assert not workbench.locked(folder)
-
 
 def test_run_maps_timeouts_missing_programs_and_failures(monkeypatch):
     class Failed:
@@ -172,56 +133,3 @@ def test_run_maps_timeouts_missing_programs_and_failures(monkeypatch):
     monkeypatch.setattr(workbench.subprocess, "run", lambda *a, **k: SimpleNamespace(
         returncode=0, stdout="ok" * 1_000_000, stderr=""))
     assert len(workbench.run(Path("."), ["git"])) == 1_000_000
-
-
-def test_filters_and_no_filters_parse_git_config(monkeypatch):
-    monkeypatch.setattr(workbench.subprocess, "run", lambda *a, **k: SimpleNamespace(
-        stdout="filter.foo.clean\n\0filter.bar.process\0filter.x.y.z\0other.key\0"))
-    assert workbench.filters(Path(".")) == ["bar", "foo", "x.y"]
-    args = workbench.no_filters(["foo"])
-    assert args == ["-c", "filter.foo.clean=", "-c", "filter.foo.smudge=",
-                    "-c", "filter.foo.process=", "-c", "filter.foo.required=false"]
-
-    def fail(*args, **kwargs):
-        raise OSError("no git")
-
-    monkeypatch.setattr(workbench.subprocess, "run", fail)
-    assert workbench.filters(Path(".")) == []
-
-
-def test_status_rows_parses_renames_and_filter_markers(monkeypatch):
-    responses = iter([
-        " M a.txt\0R  new.txt\0old.txt\0?? b.txt\0",
-        "a.txt\0filter\0x\0b.txt\0filter\0y\0",
-    ])
-    monkeypatch.setattr(workbench, "read_git", lambda *a, **k: next(responses))
-    rows = workbench.status_rows(Path("."), ["x", "y"])
-    assert rows == [
-        {"index": " ", "worktree": "M", "path": "a.txt", "from": None, "unchecked": True},
-        {"index": "R", "worktree": " ", "path": "new.txt", "from": "old.txt", "unchecked": False},
-        {"index": "?", "worktree": "?", "path": "b.txt", "from": None, "unchecked": False},
-    ]
-    monkeypatch.setattr(workbench, "read_git", lambda *a, **k: " M c.txt\0")
-    assert workbench.status_rows(Path("."), []) == [
-        {"index": " ", "worktree": "M", "path": "c.txt", "from": None}]
-
-
-def test_push_target_reads_git_configuration(monkeypatch):
-    config = {"branch.main.remote": "origin", "branch.main.merge": "refs/heads/main"}
-    monkeypatch.setattr(workbench, "read_git", lambda root, *args, **kwargs: (
-        config.get(args[-1], "") + "\n" if args[:2] == ("config", "--get") else ""))
-    assert workbench.push_target(Path("."), "main", []) == ("origin", "refs/heads/main")
-    monkeypatch.setitem(config, "branch.main.pushRemote", "mirror")
-    assert workbench.push_target(Path("."), "main", []) == ("mirror", "refs/heads/main")
-    assert workbench.push_target(Path("."), "", []) is None
-    assert workbench.push_target(Path("."), "-bad", []) is None
-    assert workbench.push_target(Path("."), "feature", []) is None
-
-
-def test_git_root_finds_the_repository_root(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    nested = repo / "a" / "b"
-    nested.mkdir(parents=True)
-    assert workbench.git_root(nested) == repo.resolve()

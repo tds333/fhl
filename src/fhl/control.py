@@ -10,21 +10,17 @@ import base64
 import codecs
 import json
 import os
-import shutil
 import threading
 import time
 import uuid
-from collections import deque
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
-from fhl import attachments, export, hooks, inputs, session, ui
+from fhl import attachments, export, hooks, session, ui
 from fhl import config as fhl_config
-from fhl.runtime import imagefiles
 from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part
 from fhl.snapshots import SnapshotError, Snapshots
-from fhl.suggestions import Suggestions
 
 try:
     import fcntl
@@ -67,12 +63,10 @@ def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] |
     return was
 
 class ControlError(Exception):
-    """Something the person has to know about before a turn can start; the message is for them, *detail* (what a
-    tool said) for a bug report."""
+    """Something the person has to know about before a turn can start."""
 
-    def __init__(self, message: str = "", detail: str = "") -> None:
+    def __init__(self, message: str = "") -> None:
         super().__init__(message)
-        self.detail = detail
 
 def clip(text: str, limit: int = OUTPUT_MAX) -> str:
     if len(text) <= limit:
@@ -85,109 +79,6 @@ def edit_event(data: dict[str, Any], you: bool) -> dict[str, Any]:
     before, after = data.get("tokens_before"), data.get("tokens_after_est")
     return {"type": "context_edit", "you": you, "note": ui.edit_note(data),
             "tokens_before": before, "tokens_after": after}
-
-class TurnStart(NamedTuple):
-    offset: int
-    line: int
-    images: int
-    preview: str = ""
-    at: float = 0
-
-class HistoryIndex:
-    """Keep turn boundaries and a small parsed tail, never the (much larger) command outputs.
-
-    Journal writes append, even a rewind. Image files from withdrawn messages still occupy their original slots.
-    Older pages end at the next visible question, so a queued message and its work always travel together.
-    """
-    LINES = 420
-    BYTES = 512 * 1024
-    TURNS = 32
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.stamp: os.stat_result | None = None
-        self.turns: list[TurnStart] = []
-        self.tail: deque[tuple[int, dict[str, Any]]] = deque(maxlen=self.LINES)
-        self.lines = self.images = 0
-
-    def _extend(self, stream, stamp: os.stat_result) -> None:
-        prev = self.stamp
-        if prev and os.path.samestat(prev, stamp):
-            if prev.st_size == stamp.st_size and prev.st_mtime_ns == stamp.st_mtime_ns:
-                return
-            if prev.st_size < stamp.st_size:
-                stream.seek(prev.st_size)
-        if not stream.tell():
-            self.turns.clear()
-            self.tail.clear()
-            self.lines = self.images = 0
-        self.stamp = None
-        complete = True
-        while (offset := stream.tell()) < stamp.st_size:
-            raw = stream.readline(stamp.st_size - offset)
-            if not raw:
-                return
-            if not raw.endswith(b"\n"):
-                # A writer can still be finishing a record. Never cache that boundary.
-                complete = False
-            try:
-                ev = json.loads(raw)
-            except ValueError:
-                continue
-            if ev.get("kind") == "user":
-                if not ev.get("queued") and not ev.get("context_only"):
-                    preview = export.user_text(str(ev.get("text", "")))[:240]
-                    self.turns.append(TurnStart(offset, self.lines, self.images, preview, ev.get("ts") or 0))
-                self.images += int(ev.get("images") or 0)
-            elif ev.get("kind") == "rewind":
-                del self.turns[max(0, int(ev.get("users") or 0)):]
-            self.lines += 1
-            self.tail.append((offset, ev))
-            while self.tail and stream.tell() - self.tail[0][0] > self.BYTES:
-                self.tail.popleft()
-        if complete:
-            self.stamp = stamp
-
-    def page(self, d: Path, before: str = "", *, sent_only: bool = False) -> dict[str, Any] | None:
-        try:
-            stream = (d / "log" / "journal.jsonl").open("rb")
-        except FileNotFoundError:
-            return None if before else {"history": [], "older": None}
-        with stream, self.lock:
-            stamp = os.fstat(stream.fileno())
-            self._extend(stream, stamp)
-            end = len(self.turns)
-            stop = TurnStart(stamp.st_size, self.lines, self.images)
-            if before:
-                end = int(before.split(":")[0])
-                if not 0 < end < len(self.turns) or before != f"{end}:{self.turns[end].offset}":
-                    return None  # the selected turn was rewound, not merely followed by more turns
-                stop = self.turns[end]
-            first = max(0, end - 1)
-            while first > max(0, end - self.TURNS):
-                prev = self.turns[first - 1]
-                if stop.line - prev.line > self.LINES or stop.offset - prev.offset > self.BYTES:
-                    break
-                first -= 1
-            start = self.turns[first] if first else TurnStart(0, 0, 0)
-            previews = [] if before else [{"text": t.preview, "at": t.at} for t in self.turns[:first]]
-            if self.tail and start.offset >= self.tail[0][0]:
-                records = [ev for pos, ev in self.tail if start.offset <= pos < stop.offset]
-            else:
-                stream.seek(start.offset)
-                records = []
-                for raw in stream.read(stop.offset - start.offset).splitlines():
-                    try:
-                        records.append(json.loads(raw))
-                    except ValueError:
-                        continue
-        older = f"{first}:{start.offset}" if first else None
-        if sent_only:
-            # The composer needs full messages, including queued ones, but not the work between them.
-            inputs = (ev for ev in records if ev.get("kind") in ("user", "rewind"))
-            sent = [e["text"] for e in export.timeline(d, inputs, first) if e["kind"] == "user"]
-            return {"sent": sent, "older": older}
-        return {"history": history(d, records, first, start.images), "previews": previews, "older": older}
 
 def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0,
             image_offset: int = 0) -> list[dict[str, Any]]:
@@ -252,52 +143,11 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
             out.append(entry)
     return out
 
-def item_summary(item: Any) -> dict[str, Any]:
-    """One item of the transcript for the context view: what it is, how big, and how it starts. The three APIs keep
-    different shapes; this reads all of them."""
-    size = len(json.dumps(item, ensure_ascii=False))
-    kind, texts = "note", []
-    if isinstance(item, dict):
-        role, typ = item.get("role"), item.get("type")
-        content = item.get("content")
-        blocks = content if isinstance(content, list) else []
-        types = {b.get("type") for b in blocks if isinstance(b, dict)}
-        if typ == "reasoning" or types & {"thinking", "redacted_thinking"} and not types & {"text", "tool_use"}:
-            kind = "reasoning"
-        elif typ == "function_call" or role == "assistant" and (item.get("tool_calls") or "tool_use" in types):
-            kind = "call"
-        elif typ == "function_call_output" or role == "tool" or "tool_result" in types:
-            kind = "result"
-        elif role == "user":
-            kind = "user"
-        elif role == "assistant":
-            kind = "assistant"
-        if isinstance(content, str):
-            texts.append(content)
-        for b in blocks:
-            if isinstance(b, dict):
-                texts.append(str(b.get("text") or b.get("content") or (b.get("input") or {}).get("command") or ""))
-        texts.append(str(item.get("output") or ""))
-        texts += [str(part.get("text") or "") for part in item.get("summary") or [] if isinstance(part, dict)]
-        if typ == "function_call":
-            try:
-                texts.append(str(json.loads(item.get("arguments") or "{}").get("command") or item.get("arguments")))
-            except ValueError:
-                texts.append(str(item.get("arguments")))
-        for call in item.get("tool_calls") or []:
-            texts.append(str((call.get("function") or {}).get("arguments") or ""))
-    images = json.dumps(item).count('"input_image"') + json.dumps(item).count('"image"') if size < 5_000_000 else 0
-    preview = " ".join(" ".join(t for t in texts if t).split())[:160]
-    if kind == "user" and preview.startswith("[harness]"):
-        kind = "note"
-    return {"kind": kind, "chars": size, "preview": preview, "images": images}
-
 said_item = ui.said_item
 
 class Controller:
     def __init__(self, session_dir: Path, cwd: Path) -> None:
         self.dir, self.cwd = session_dir, cwd
-        self.history_index = HistoryIndex()
         self.agent = Agent(session_dir)
         self.agent.log_to_stderr = False
         self.agent.observer = self.observe
@@ -315,150 +165,29 @@ class Controller:
         self.queued: list[str] = []
         self.waiting: list[dict[str, Any]] = []
         self.deferred: list[tuple[str, list[tuple[str, bytes]]]] = []
-        self.shell_proc: list[Any] | None = None       # the `!command` running, for Esc to stop
-        self.shell_cancel: threading.Event | None = None
-        self.pending: dict[str, Any] = {}       # settings chosen mid-turn take effect once it is over
         self.tail: threading.Event | None = None          # set to stop reading the running command's output
         self._last_snap: threading.Event | None = None    # latest background snapshot, awaited by undo/rewind/branch
         self._turn_tools = 0                              # tools started in this turn (0 -> files unchanged)
-        self.retry: dict[str, Any] | None = None
-        self.doing: dict[str, Any] | None = None          # what a working turn is at now, for Activity to show
-        self.transport_notice: dict[str, Any] | None = None
-        self.seq = 0
-        self.buffer: deque[dict[str, Any]] = deque(maxlen=500)   # recent events for SSE Last-Event-ID replay
         self.titling = False
-        self.asked_at = 0.0                               # when the person last sent a message that started a turn
         self._said, self._said_at = "", -1                # the reply being streamed, and the items before it
         # Another fhl process (the terminal, a second server) may run a turn of this session: it holds the
         # session's lock, and what it does goes into the journal. A watcher follows it for an interface.
         self.elsewhere = self.locked_elsewhere()
-        self.elsewhere_since: float | None = None
         self.journal_size = self._journal_size()          # how much of the journal this process has accounted for
         self.closed = False
         self.mcp_names: list[str] | None = None
         self.mcp_refresh: str | None = None
-        self.suggestions = Suggestions(self.dir / ".state" / "suggestion.json", self.publish_suggestion)
-        try:
-            marker = json.loads((self.dir / ".state" / "workbench.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            marker = {}
-        self.suggestion_turn = (marker.get("turn_id") if isinstance(marker, dict)
-                                and marker.get("outcome") in ("replied", "done") else None)
         threading.Thread(target=self.watch, name="fhl-watch", daemon=True).start()
 
     # ---- what listeners get --------------------------------------------------------------------------------------- #
     def emit(self, event: dict[str, Any]) -> None:
-        if event.get("type") == "turn_end":
-            self.suggestion_turn = uuid.uuid4().hex if event.get("status") in ("replied", "done") else None
-            try:
-                fhl_config._atomic_write_json(self.dir / ".state" / "workbench.json",
-                                           {"outcome": event.get("status"), "time": time.time(),
-                                            "turn_id": self.suggestion_turn,
-                                            "summary": str(event.get("summary") or "")[:300]})
-            except OSError:
-                pass  # An optional inbox marker must not make an otherwise completed turn fail.
         with self.lock:
-            kind = event.get("type")
-            if kind == "retry":
-                self.retry = dict(event)
-            elif kind in ("model_call", "text", "reasoning", "tool_start", "retry_end", "turn_end",
-                          "transport_fallback"):
-                self.retry = None
-            self.doing = doing(event, self.doing)
-            if kind == "transport_fallback":
-                self.transport_notice = dict(event)
-            elif kind in ("model_call", "turn_end"):
-                self.transport_notice = None
-            self.seq += 1
-            event = {**event, "seq": self.seq}
-            self.buffer.append(event)
             listeners = list(self.listeners)
         for listener in listeners:
             try:
                 listener(event)
             except Exception:  # noqa: BLE001, S110  (an interface that went away must not stop the turn)
                 pass
-
-    def replay_after(self, last_seq: int) -> list[dict[str, Any]] | None:
-        """Events emitted after *last_seq* when still in the ring buffer, or None if the gap is too old."""
-        with self.lock:
-            if last_seq < 0 or last_seq > self.seq:
-                return None
-            if last_seq == self.seq:
-                return []
-            if not self.buffer or self.buffer[0]["seq"] > last_seq + 1:
-                return None
-            return [ev for ev in self.buffer if ev["seq"] > last_seq]
-
-    def state(self) -> dict[str, Any]:
-        """What an interface shows around the conversation: the model, the context, the cost."""
-        cfg, m = self.agent.cfg, self.agent.meta
-        info = session.info(self.dir)
-        with self.lock:
-            queued, waiting = list(self.queued), list(self.waiting)
-        return {"id": self.dir.name, "title": info.get("title") or "", "cwd": str(self.cwd), "busy": self.busy,
-                "project": session.project_path(info), "stopping": self.stopping,
-                "retry": self.retry, "transport_notice": self.transport_notice,
-                "elsewhere": bool(self.elsewhere and not self.busy),
-                "pinned": bool(info.get("pinned")), "archived": bool(info.get("archived")),
-                "image_max_bytes": attachments.budget(cfg),
-                "model": cfg.get("model"), "reasoning_effort": cfg.get("reasoning_effort"),
-                "efforts": fhl_config.model_efforts(cfg, self.pending.get("model") or cfg.get("model")),
-                "compaction": cfg.get("compaction"), "progress_updates": cfg.get("progress_updates") is True,
-                "next_question": cfg.get("next_question") is True, "suggestion_turn": self.suggestion_turn,
-                "provider": cfg.get("provider") or "openai-responses", "models_scope": ui.models_scope(cfg),
-                # which saved connection it runs on: the picker keeps recent and favorite models per connection
-                "connection": cfg.get("connection_id") or "current",
-                "account": self.account(), "service": ui.service_text(cfg, str(m.get("auth") or "")),
-                "context_tokens": m.get("last_context_tokens") or 0, "context_window": cfg.get("context_window"),
-                "context_share": ui.context_share(self.agent), "cost": ui.cost_text(self.agent, long=False),
-                "model_calls": m.get("model_calls", 0),
-                "since": self.asked_at if self.busy else self.elsewhere_since if self.elsewhere else None,
-                "steer": bool(hasattr(self.agent.provider, "steerable") and self.agent.provider.steerable(self.agent)),
-                "commands": m.get("bash_calls", 0), "items": len(self.agent.items),
-                "undo_off": self.snaps.disabled, "queued": queued,
-                "queued_messages": waiting, "pending": dict(self.pending)}
-
-    def invalidate_suggestion(self, *, persist: bool = True) -> None:
-        self.suggestions.cancel()
-        self.suggestion_turn = None
-        if not persist:
-            return
-        path = self.dir / ".state" / "workbench.json"
-        try:
-            marker = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(marker, dict):
-                return
-            marker.pop("turn_id", None)
-            fhl_config._atomic_write_json(path, marker)
-        except (OSError, ValueError):
-            pass
-
-    def suggest(self, turn: str, *, cancel: bool = False) -> dict[str, Any]:
-        with self.lock:
-            if not turn or turn != self.suggestion_turn:
-                return {"turn": turn, "status": "stale", "text": ""}
-            if cancel:
-                self.suggestions.cancel(turn)
-                return {"turn": turn, "status": "cancelled", "text": ""}
-            if self.closed or self.busy or self.elsewhere or self.agent.cfg.get("next_question") is not True:
-                return {"turn": turn, "status": "disabled", "text": ""}
-            return self.suggestions.request(turn, self.agent.cfg, history(self.dir))
-
-    def publish_suggestion(self, result: dict[str, Any]) -> None:
-        with self.lock:
-            if (not self.closed and not self.busy and result["turn"] == self.suggestion_turn
-                    and self.agent.cfg.get("next_question") is True):
-                self.emit({"type": "suggestion", **result})
-
-    def account(self) -> str:
-        """How this session signs its requests, in words for an interface: a service of its own address that needs no
-        key is not "not signed in"."""
-        text = ui.plan_text(self.agent)
-        if fhl_config.credentials_problem(self.agent.cfg) is None and (text.startswith("Not signed in")
-                                                                     or text.endswith(("no API key", ui.NAME_A_KEY))):
-            return f"Using {self.agent.cfg.get('api_base') or 'the configured service'}"
-        return text.replace("/login, or set", "sign in with fhl login, or set")
 
     # ---- another process at work on this session ------------------------------------------------------------------ #
     def _journal_size(self) -> int:
@@ -513,23 +242,18 @@ class Controller:
                     shown = history(self.dir)
                 except (OSError, ValueError):      # a line half written as it was read: looked at again next time
                     continue
-                self.invalidate_suggestion(persist=False)
                 self.journal_size = size
                 self.elsewhere = now
                 if not now:
                     self.agent.sync()
                     self.fresh = self.fresh and not self.agent.items
-                asks = [e for e in shown if e["type"] == "user" and not e.get("queued")]
-                self.elsewhere_since = ((asks[-1].get("at") if asks else None) or time.time()) if now else None
-                self.emit({"type": "external", "state": self.state(), "history": shown, "done": was and not now})
+                self.emit({"type": "external", "history": shown, "done": was and not now})
 
     def observe(self, kind: str, data: dict[str, Any]) -> None:
         if kind == "model_call":
             self._said, self._said_at = "", len(self.agent.items)
             self.emit({"type": "model_call", "turn": data.get("turn")})
         elif kind == "stream":
-            if self.retry:
-                self.emit({"type": "retry_end"})
             event, d = data["event"], data["data"]
             if event == "response.output_text.delta":
                 self._said += d.get("delta", "")
@@ -553,9 +277,9 @@ class Controller:
         elif kind == "compaction_start":
             self.emit({"type": kind})
         elif kind in ("compaction", "compaction_failed"):
-            self.emit({"type": "compaction", "note": ui.compaction_note(data), "state": self.state()})
+            self.emit({"type": "compaction", "note": ui.compaction_note(data)})
         elif kind == "transcript_edit":
-            self.emit({**edit_event(data, data.get("when") == "between turns"), "state": self.state()})
+            self.emit(edit_event(data, data.get("when") == "between turns"))
         elif kind == "delivered":
             text = str(data.get("text", ""))
             with self.lock:
@@ -635,7 +359,7 @@ class Controller:
                     self.deferred.append((text, list(images or [])))
                 else:
                     self.agent.queue_message(text, [p for p in parts if p])
-                self.emit({"type": "queue_changed", "state": self.state()})
+                self.emit({"type": "queue_changed"})
                 return "queued"
             if self.locked_elsewhere():
                 self.elsewhere = True
@@ -644,11 +368,9 @@ class Controller:
             problem = fhl_config.credentials_problem(self.agent.cfg)
             if problem:
                 raise ControlError(problem)
-            self.invalidate_suggestion()
             self.agent.reset_cancel()
             self.stopping = False
             self.busy = True
-            self.asked_at = time.time()
         self.emit({"type": "user", "text": text, "images": len(images or []), "n": len(self.asked())})
         self.worker = threading.Thread(target=self.work, args=(text, images or []), name="fhl-turn", daemon=True)
         self.worker.start()
@@ -681,8 +403,7 @@ class Controller:
                     if removed:
                         self.waiting.remove(removed)
                     self.queued.remove(text)
-                    self.emit({"type": "unqueued", "text": text, "queue_id": removed["id"] if removed else None,
-                               "state": self.state()})
+                    self.emit({"type": "unqueued", "text": text, "queue_id": removed["id"] if removed else None})
                     return
             if entry is not None:
                 matches = [e for e in self.waiting if e["mode"] == "steer" and e["text"] == text]
@@ -691,8 +412,7 @@ class Controller:
             if text not in self.queued or not self.agent.unqueue(text):
                 raise ControlError("The model has read it already.")
             removed = self.forget_waiting(text, "steer", latest=True)
-            self.emit({"type": "unqueued", "text": text, "queue_id": removed["id"] if removed else None,
-                       "state": self.state()})
+            self.emit({"type": "unqueued", "text": text, "queue_id": removed["id"] if removed else None})
 
     def name(self) -> None:
         """The session's name, from its first exchange, when the person has not given it one."""
@@ -743,25 +463,11 @@ class Controller:
                 self.queued.clear()
                 self.waiting.clear()
                 self.deferred.clear()
-                problem = self.apply_pending()
-                state = self.state()
                 # A visible "Stopped" receipt must mean rewind is safe, not that cleanup is still busy.
                 stopped, self._interrupted_event = self._interrupted_event, None
                 if stopped is not None:
-                    self.emit({**stopped, "state": state})
-                self.emit({"type": "idle", "state": state, **({"problem": problem} if problem else {})})
-
-    def apply_pending(self) -> str | None:
-        """The model or effort chosen while the turn ran, set now that it is over (what could not be, said)."""
-        pending, self.pending = self.pending, {}
-        for key, value in sorted(pending.items(), key=lambda kv: kv[0] != "model"):    # the effort is the model's
-            if key == "reasoning_effort":
-                value = fhl_config.fit_effort(value, fhl_config.model_efforts(self.agent.cfg))
-            try:
-                self.configure(key, value)
-            except ControlError as exc:
-                return str(exc)
-        return None
+                    self.emit(stopped)
+                self.emit({"type": "idle"})
 
     def turn(self, text: str, images: list[tuple[str, bytes]]) -> bool:
         self.agent.sync()                    # turns run meanwhile by another fhl on this session come first
@@ -879,14 +585,6 @@ class Controller:
 
     def interrupt(self) -> None:
         with self.lock:
-            shell = None if self.shell_proc is None else list(self.shell_proc)
-            if self.shell_cancel is not None:
-                self.shell_cancel.set()
-        if shell is not None:
-            if shell:
-                inputs.stop_shell(shell[0])
-            return
-        with self.lock:
             if not self.busy:
                 return
             first = not self.stopping
@@ -895,275 +593,7 @@ class Controller:
             self.emit({"type": "stopping"})
         self.agent.cancel()
 
-    def _wait_snapshot(self) -> None:
-        snap = self._last_snap
-        if snap is not None:
-            snap.wait()
-
-    def idle(self) -> None:
-        if self.busy:
-            raise ControlError("This waits until the model is done.")
-
     # ---- the person's own commands -------------------------------------------------------------------------------- #
-    def shell(self, command: str, share: bool = True) -> dict[str, Any]:
-        """`!command`: run in the person's shell, in the working directory; the model gets the output with the next
-        message unless *share* is off. The words the model reads are the terminal interface's."""
-        command = command.strip()
-        if not command:
-            raise ControlError("There is no command.")
-        box: list[Any] = []
-        cancel = threading.Event()
-        with self.lock:
-            if self.shell_proc is not None:
-                raise ControlError("A shell command is already running. Stop it before starting another.")
-            self.invalidate_suggestion()
-            self.shell_proc, self.shell_cancel = box, cancel
-
-        def started(proc: Any) -> None:
-            with self.lock:
-                box.append(proc)
-            if cancel.is_set():
-                inputs.stop_shell(proc)
-
-        try:
-            self.emit({"type": "shell_start", "command": command})
-            rc, output = inputs.run_shell(command, self.cwd, int(self.agent.cfg.get("tool_output_max_chars") or 40000),
-                                          started=started)
-        finally:
-            with self.lock:
-                self.shell_proc = self.shell_cancel = None
-        if box and box[0].returncode is not None and box[0].returncode < 0:
-            output += "\n[stopped]"
-        if share:
-            shared = f"I ran this command myself:\n$ {command}\n{output.rstrip()}\n[exit {rc}]"
-            with self.lock:
-                if self.busy:
-                    self.agent.queue_message(shared)
-                else:
-                    try:
-                        self.agent.add_user_context(shared)
-                    except SessionBusy:
-                        # another window runs a turn of this session: its transcript is not this one's to write now
-                        share, self.elsewhere = False, True
-                    else:
-                        self.mine()
-        event = {"type": "shell", "command": command, "rc": rc, "output": clip(output.rstrip("\n")), "shared": share}
-        self.emit(event)
-        return event
-
-    def changes(self, commit: str | None = None, to: str | None = None) -> dict[str, Any]:
-        """A diff of the working directory: between two checkpoints of a turn, or (with neither) since the person's
-        last message, which is what undo() would put back."""
-        self._wait_snapshot()
-        if self.snaps.disabled:
-            return {"off": self.snaps.disabled, "files": [], "patch": "", "label": ""}
-        label = ""
-        if commit is None:
-            entries = self.snaps.entries()
-            if not entries:
-                return {"files": [], "patch": "", "label": ""}
-            commit, label = entries[-1]["commit"], entries[-1]["label"]
-        try:
-            return {**self.snaps.diff(commit, to), "label": label}
-        except SnapshotError as exc:
-            raise ControlError("The saved checkpoint for these changes could not be read, so they cannot be shown "
-                               "here. The Git panel still shows the folder's uncommitted changes.",
-                               detail=str(exc)) from None
-
-    def undo(self) -> dict[str, Any]:
-        """Put the files back as they were before the person's last message; the model is told with the next one."""
-        self.idle()
-        self.invalidate_suggestion()
-        self._wait_snapshot()
-        if self.snaps.disabled:
-            raise ControlError(self.snaps.disabled)
-        entries = self.snaps.entries()
-        if not entries:
-            raise ControlError("Nothing to undo in this session.")
-        try:
-            last, done = self.snaps.undo(require_end=True) or (entries[-1], [])
-        except SnapshotError as exc:
-            raise ControlError(f"The files could not be restored: {exc}") from None
-        if done:
-            files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
-            self.agent.notes.append(f"[harness] the user undid the file changes made since their message "
-                                    f"“{last['label']}”; these files are back to their earlier state: {files}.")
-        return {"label": last["label"], "files": [{"status": s, "path": p} for s, p in done]}
-
-    def revert_files(self, paths: list[str]) -> dict[str, Any]:
-        """Put some of the files back as they were before the person's last message (a part of undo()); the model
-        is told with the next message, in the words undo uses."""
-        self.idle()
-        self.invalidate_suggestion()
-        self._wait_snapshot()
-        if self.snaps.disabled:
-            raise ControlError(self.snaps.disabled)
-        entries = self.snaps.entries()
-        if not entries:
-            raise ControlError("There is no checkpoint to put these files back to.")
-        last = entries[-1]
-        try:
-            done = self.snaps.restore_paths(last["commit"], paths)
-        except SnapshotError as exc:
-            raise ControlError(f"The files could not be restored: {exc}") from None
-        if done:
-            files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
-            self.agent.notes.append(f"[harness] the user undid the file changes made since their message "
-                                    f"“{last['label']}”; these files are back to their earlier state: {files}.")
-        return {"label": last["label"], "files": [{"status": s, "path": p} for s, p in done]}
-
-    def cut_point(self, record: dict[str, Any] | None, text: str, nth: int) -> int | None:
-        """Where the transcript goes back to: before the message's item. None when a context edit took it out."""
-        items, snippet = self.agent.items, text.strip()[:200]
-        found = [i for i, item in enumerate(items) if snippet and snippet in ui.user_item_text(item)]
-        if record is not None:
-            at = int(record.get("items") or 0)
-            if any(at <= i <= at + 2 for i in found):
-                return at
-        return found[min(nth, len(found) - 1)] if found else None
-
-    def rewind_preview(self, n: int) -> dict[str, Any]:
-        self.idle()
-        shown, records = self.asked(), self.messages()
-        if not 0 <= n < len(shown):
-            raise ControlError("There is no such message to go back to.")
-        at = n - (len(shown) - len(records))
-        record = records[at] if 0 <= at < len(records) else None
-        if self._last_snap is not None and not self._last_snap.is_set():
-            return {"files": [],
-                    "off": "The file checkpoint is still being saved. Only the conversation will be undone."}
-        if self.snaps.disabled or not record or not record.get("commit"):
-            return {"files": [], "off": self.snaps.disabled or "No saved file checkpoint for this message."}
-        try:
-            return {"files": self.snaps.preview_restore_to(record["commit"])}
-        except SnapshotError as exc:
-            return {"files": [], "off": str(exc)}
-
-    def rewind(self, n: int, what: str, force: bool = False) -> dict[str, Any]:
-        """Back to before the person's message number *n*: the "conversation", the "code", or "both". Returns the
-        message's text, for the input, and the files whose changes by someone else *force* overwrote (put_back()
-        restores them). The notes to the model are the terminal interface's."""
-        self.idle()
-        self.invalidate_suggestion()
-        self._wait_snapshot()
-        shown = self.asked()
-        if not 0 <= n < len(shown) or what not in ("conversation", "code", "both"):
-            raise ControlError("There is no such message to go back to.")
-        records = self.messages()
-        offset = len(shown) - len(records)                 # records line up with the newest messages
-        record = records[n - offset] if 0 <= n - offset < len(records) else None
-        firsts = [(e["text"].strip().splitlines() or [""])[0] for e in shown]
-        text = shown[n]["text"]
-        cut = self.cut_point(record, text, sum(1 for f in firsts[:n] if f == firsts[n]))
-        changes: list[tuple[str, str]] = []
-        if record and record.get("commit") and not self.snaps.disabled:
-            try:
-                changes = self.snaps.changes_since(record["commit"])
-            except SnapshotError:
-                changes = []
-        code, talk = what in ("code", "both"), what in ("conversation", "both")
-        if talk and cut is None:
-            raise ControlError("A context edit took this message out of the transcript; only the files can go back.")
-        if code and not talk and not changes:
-            raise ControlError("The files have not changed since this message.")
-        more = f" and {len(changes) - 20} more" if len(changes) > 20 else ""
-        listing = ", ".join(p for _, p in changes[:20]) + more
-        overwritten: list[str] = []
-        if code and record and changes:
-            try:
-                changes = self.snaps.restore_to(record["commit"], require_end=True, force=force)
-                overwritten = self.snaps.overwritten[1] if self.snaps.overwritten else []
-                more = f" and {len(changes) - 20} more" if len(changes) > 20 else ""
-                listing = ", ".join(p for _, p in changes[:20]) + more
-            except SnapshotError as exc:
-                raise ControlError(f"The files could not be restored: {exc}") from None
-        if talk and cut is not None:
-            with self.lock:
-                self.agent.items = self.agent.items[:cut]
-                self.agent.save_transcript()
-                self.agent.journal("rewind", users=n)
-                self.agent.save_meta()
-                self.mine()
-            self.save_messages(records[:max(n - offset, 0)])
-            self.fresh = self.fresh or cut == 0
-            if not code and changes:
-                self.agent.notes.append("[harness] the user rewound the conversation to before one of their messages; "
-                                        f"the files kept the changes made after it: {listing}.")
-        elif code and changes:
-            self.agent.notes.append(f"[harness] the user put the files back as they were before their message "
-                                    f"“{firsts[n][:80]}”: {listing}.")
-        return {"text": text if talk else "", "files": len(changes) if code else 0, "conversation": talk,
-                "overwritten": overwritten}
-
-    def put_back(self) -> dict[str, Any]:
-        """Put back the person's own changes that a forced rewind overwrote; the model is told with the next message."""
-        self.idle()
-        self.invalidate_suggestion()
-        self._wait_snapshot()
-        if not self.snaps.overwritten:
-            raise ControlError("There are no overwritten changes to put back.")
-        before, paths = self.snaps.overwritten
-        try:
-            done = self.snaps.restore_paths(before, paths)
-        except SnapshotError as exc:
-            raise ControlError(f"The files could not be restored: {exc}") from None
-        self.snaps.overwritten = None
-        if done:
-            files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
-            self.agent.notes.append(f"[harness] the user put back their own changes to these files: {files}.")
-        return {"files": [{"status": s, "path": p} for s, p in done]}
-
-    def branch(self, n: int) -> Path:
-        """A new session holding this one up to the end of the turn the person's message number *n* started: the
-        transcript, the journal it is shown from, the images and the file snapshots. This session is left as it is,
-        and so are the files in the folder: both sessions work on them."""
-        if self.busy:
-            raise ControlError("This waits until the model is done.")
-        self._wait_snapshot()
-        shown = self.asked()
-        if not 0 <= n < len(shown):
-            raise ControlError("There is no such reply to branch from.")
-        records = self.messages()
-        offset = len(shown) - len(records)                 # records line up with the newest messages
-        items, kept = list(self.agent.items), records[:max(n + 1 - offset, 0)]
-        if n + 1 < len(shown):                             # a reply before the last: cut before the next message
-            nxt = n + 1
-            record = records[nxt - offset] if 0 <= nxt - offset < len(records) else None
-            firsts = [(e["text"].strip().splitlines() or [""])[0] for e in shown]
-            cut = self.cut_point(record, shown[nxt]["text"], sum(1 for f in firsts[:nxt] if f == firsts[nxt]))
-            if cut is None:
-                raise ControlError("A context edit took the next message out of the transcript, so the conversation "
-                                   "cannot be cut after this reply.")
-            items = items[:cut]
-        d = session.create(self.cwd, interactive=True, project=session.project_path(session.info(self.dir)) is not None)
-        for name in ("config.json", "prompt.md", "snapshots.json"):
-            if (self.dir / name).exists():
-                shutil.copy2(self.dir / name, d / name)
-        for name in ("images", imagefiles.DIRECTORY, "snapshots.git"):
-            if (self.dir / name).is_dir():
-                shutil.copytree(self.dir / name, d / name)
-        (d / "log").mkdir(exist_ok=True)
-        journal = self.dir / "log" / "journal.jsonl"
-        if journal.exists():
-            shutil.copy2(journal, d / "log" / "journal.jsonl")
-        if n + 1 < len(shown):                             # what came after, taken back as a rewind takes it back
-            with open(d / "log" / "journal.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps({"ts": round(time.time(), 3), "turn": self.agent.meta.get("turn", 0),
-                                    "kind": "rewind", "users": n + 1}) + "\n")
-        fhl_config._atomic_write_json(d / "messages.json", kept)
-        (d / ".state").mkdir(exist_ok=True)
-        meta = {**self.agent.meta, "status": "idle", "finish_summary": None}
-        fhl_config._atomic_write_json(d / ".state" / "meta.json", meta)
-        copy = Agent(d)                                    # writes the transcript with its hash and last good copy
-        copy.log_to_stderr = False
-        copy.start()
-        copy.items = items
-        copy.save_transcript()
-        copy.save_meta()
-        title = session.info(self.dir).get("title") or "Untitled"
-        session.set_title(d, title if title.endswith("(branch)") else f"{title} (branch)")
-        return d
-
     IMAGE_FILE_MAX = 20_000_000
 
     def image_file(self, raw: str) -> tuple[bytes, str]:
@@ -1188,61 +618,3 @@ class Controller:
         if not kind:
             raise ControlError("That is not an image.")
         return data, kind
-
-    def context(self) -> dict[str, Any]:
-        """The transcript the model edits, item by item, for looking at: nothing here changes it."""
-        rows = [item_summary(item) for item in self.agent.items]
-        total = sum(r["chars"] for r in rows) or 1
-        tokens = self.agent.meta.get("last_context_tokens") or 0
-        for r in rows:                               # the API counts tokens for the whole; an item gets its share
-            r["tokens"] = round(tokens * r["chars"] / total) if tokens else round(r["chars"] / 4)
-        return {"items": rows, "tokens": tokens, "window": self.agent.cfg.get("context_window"),
-                "path": str(self.dir / "transcript.json")}
-
-    def configure(self, key: str, value: Any) -> None:
-        """The model or the reasoning effort of this session (and, like /model, of new ones). Chosen while the model
-        works, it is set when the turn is over: a turn does not change model halfway."""
-        if key == "reasoning_effort":
-            model = self.pending.get("model") or self.agent.cfg.get("model")
-            offered = fhl_config.model_efforts(self.agent.cfg, model)
-            if value not in offered:
-                raise ControlError(f"{model} takes the effort {ui.efforts_text(offered)}." if offered
-                                   else f"The reasoning effort of {model} cannot be set.")
-        if key in ("progress_updates", "next_question"):
-            if type(value) is not bool:
-                raise ControlError(f"{key} must be true or false.")
-        elif key == "compaction":
-            from fhl.runtime.compaction import validate
-            try:
-                value = validate(value)
-            except ValueError as exc:
-                raise ControlError(str(exc)) from None
-        elif key not in ("model", "reasoning_effort") or not isinstance(value, str) or not value:
-            raise ControlError(f"{key} cannot be set here.")
-        with self.lock:
-            if self.busy:
-                self.pending[key] = value
-                return
-        self.suggestions.cancel()
-        changes: dict[str, Any] = {key: value}
-        if key == "model" and isinstance(value, str):
-            gw = self.agent.cfg.get("gateway")
-            route = fhl_config.gateway_route(value, gw) if gw else None
-            if route and route["provider"] != self.agent.provider.name:
-                try:                                 # e.g. GPT -> Claude through one gateway: another transcript format
-                    self.agent.switch_api(value, **route)
-                except ValueError as exc:
-                    raise ControlError(str(exc)) from None
-                changes.update(route)
-            changes.update(fhl_config.model_changes(self.agent.cfg, value))
-        cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
-        cfg.update(changes)
-        fhl_config._atomic_write_json(self.dir / "config.json", cfg)
-        self.agent.cfg.update(changes)
-        if key == "progress_updates":
-            self.agent.load_prompt()
-        self.mine()                                  # a switch of API is journaled
-        if key in ("model", "reasoning_effort"):
-            fhl_config.save_session_setting(self.agent.cfg, key, value)
-        else:
-            fhl_config.save_setting(key, value)

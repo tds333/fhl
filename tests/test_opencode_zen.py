@@ -63,8 +63,6 @@ def test_opencode_zen_and_go_are_separate_connections_with_separate_keys(monkeyp
     assert configs["OpenCode Zen"]["api_base"] == BASE
     assert configs["OpenCode Go"]["api_key_env"] == "OPENCODE_API_KEY"
     assert configs["OpenCode Zen"]["api_key_env"] == "OPENCODE_ZEN_API_KEY"
-    assert connections.current_service(configs["OpenCode Go"]) == "opencode-go"
-    assert connections.current_service(configs["OpenCode Zen"]) == "opencode-zen"
     assert connections.label(configs["OpenCode Go"]) == "OpenCode Go"
     assert connections.label(configs["OpenCode Zen"]) == "OpenCode Zen"
 

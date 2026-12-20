@@ -249,7 +249,7 @@ def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp
     first_call = asked[0][1]
     assert first_call < taken["at"]                                       # the model was asked while it was taken
     assert (work / "made.txt").exists()
-    assert c.undo()["files"] == [{"status": "A", "path": "made.txt"}]    # and the command came after it
+    assert c.snaps.undo()[1] == [("A", "made.txt")]    # and the command came after it
     assert not (work / "made.txt").exists()
 
 def objects_in(git_dir: Path) -> int:
@@ -323,10 +323,6 @@ def test_rewind_takes_back_only_the_turns_lines_and_keeps_edits_made_between_the
     turn("turn 2", {"b.txt": "b1\n"})
     (work / "a.txt").write_text((work / "a.txt").read_text().replace("line 5\n", "mine 5\n"))
 
-    preview = {f["path"]: f for f in snaps.preview_restore_to(c1)}
-    assert preview["a.txt"]["kept"] and not preview["a.txt"]["conflict"]
-    assert (preview["a.txt"]["added"], preview["a.txt"]["deleted"]) == (1, 1)
-    assert not preview["b.txt"]["kept"]
     snaps.restore_to(c1, require_end=True)
     assert (work / "a.txt").read_text() == LINES.replace("line 8", "mine 8").replace("line 5", "mine 5")
     assert (work / "b.txt").read_text() == "b0\n"
@@ -358,7 +354,6 @@ def test_the_same_lines_changed_between_turns_stop_the_rewind_until_forced_and_c
     (work / "notes.txt").write_text("n1-human\n")
     turn("turn 2", {"b.txt": "b1-agent\n"})
 
-    assert {f["path"]: f["conflict"] for f in snaps.preview_restore_to(c1)} == {"a.txt": True, "b.txt": False}
     with pytest.raises(SnapshotConflict, match=r"a\.txt changed after the agent edited it") as stopped:
         snaps.restore_to(c1, require_end=True)
     assert stopped.value.paths == ["a.txt"]
@@ -394,5 +389,4 @@ def test_a_file_the_person_already_put_back_is_left_alone(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
     c1 = turn("turn 1", {"a.txt": "a1\n"})
     (work / "a.txt").write_text("a0\n")
-    assert snaps.preview_restore_to(c1) == []
     assert snaps.restore_to(c1, require_end=True) == []

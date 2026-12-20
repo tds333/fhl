@@ -64,7 +64,6 @@ def test_aimlapi_is_listed_next_to_openrouter_in_presets():
     }
     assert modelicons.icon_for("aimlapi") == "aimlapi"
     assert connections.label(aiml["config"]) == "AI/ML API"
-    assert connections.current_service(aiml["config"]) == "aimlapi"
     saved = connections.mutate({"name": "AI/ML API", "key": KEY, "default": True, "config": aiml["config"]})
     assert saved["ok"] and auth.Store().api_keys()["AIMLAPI_API_KEY"] == KEY
     settings = fhl_config.load_settings()

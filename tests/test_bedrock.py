@@ -57,9 +57,7 @@ def test_a_bedrock_connection_is_named_for_its_service_in_any_region_and_only_on
     bedrock = {"provider": "anthropic", "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
                "api_base": "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic"}
     assert connections.label(bedrock) == "Amazon Bedrock"
-    assert connections.current_service(bedrock) == "bedrock"
     chat = {**bedrock, "provider": "openai-chat", "api_base": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1"}
-    assert connections.current_service(chat) == "bedrock-openai"
     for base in ("https://bedrock-runtime.eu-central-1.amazonaws.com.evil.com/anthropic",
                  "https://evil.com/bedrock-runtime.us-east-1.amazonaws.com/anthropic"):
         assert fhl_config.service_of("anthropic", base) is None and connections.label({**bedrock, "api_base": base}) \

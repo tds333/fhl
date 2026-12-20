@@ -11,7 +11,6 @@ so not restored). Sessions from before this keep their own <session>/snapshots.g
 """
 
 import contextlib
-import difflib
 import hashlib
 import itertools
 import json
@@ -438,34 +437,6 @@ class Snapshots:
             self._save(entries[:-1])
         return last, changes
 
-    def preview_restore_to(self, commit: str) -> list[dict[str, Any]]:
-        """What rewinding to *commit* would do to each file, without doing it: its status and line counts, and
-        whether someone else's change in it is "kept" or in "conflict" with the turns' own edits."""
-        with self._locked():
-            entries = self.entries()
-            at = next((i for i, e in enumerate(entries) if e["commit"] == commit), len(entries))
-            planned = self.plan(entries[at:])
-            if planned is None:
-                raise SnapshotError("These checkpoints have no recorded turn end. Use Git to restore reviewed files.")
-            now, steps = planned
-            current = self._tree(now, [path for path, *_ in steps])
-            self._check_restore([(_status(current.get(path), result), path) for path, _, result, _ in steps])
-            stats: dict[str, dict[str, Any]] = {}
-            for source in {source for _, how, result, source in steps if not isinstance(result, bytes)}:
-                paths = [path for path, _, result, s in steps if s == source and not isinstance(result, bytes)]
-                stats.update({f["path"]: f for f in self.diff(now, source, max_chars=0, paths=paths)["files"]})
-            files = []
-            for path, how, result, _ in steps:
-                row = {"path": path, "status": _status(current.get(path), result), "kept": how == "kept",
-                       "conflict": how == "conflict", "binary": False, "added": 0, "deleted": 0}
-                if isinstance(result, bytes):
-                    old = self._text(current.get(path)) or b""
-                    row.update(zip(("added", "deleted"), _counts(old, result)))
-                elif path in stats:
-                    row.update({k: stats[path][k] for k in ("binary", "added", "deleted")})
-                files.append(row)
-            return files
-
     def restore_to(self, commit: str, require_end: bool = False, force: bool = False) -> list[tuple[str, str]]:
         """Rewind: take back the edits of the turns from *commit* on, which and the later checkpoints are dropped.
         A change someone else made to the same lines stops it (SnapshotConflict) unless *force*; the files as they
@@ -587,14 +558,6 @@ class Snapshots:
 def _status(now: Any, result: Any) -> str:
     """As changes_since() says it: A (the file is there now, and goes), D (it is not, and comes back), M."""
     return "D" if now is None else "A" if result is None else "M"
-
-def _counts(old: bytes, new: bytes) -> tuple[int, int]:
-    added = deleted = 0
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old.splitlines(), new.splitlines(),
-                                                      autojunk=False).get_opcodes():
-        deleted += (i2 - i1) if op in ("replace", "delete") else 0
-        added += (j2 - j1) if op in ("replace", "insert") else 0
-    return added, deleted
 
 def _literal(path: str) -> str:
     """A path as a gitignore pattern that matches only itself."""

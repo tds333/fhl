@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 from fhl import session
-from fhl.control import Controller
 
 def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isolated_home):
     first = session.create(None, interactive=True, overrides={"workdir": "/", "project_instructions": True})
@@ -19,6 +18,5 @@ def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isola
     assert not (Path(a["cwd"]) / "transcript.json").exists()
     output = Path(a["cwd"]) / "kept.txt"
     output.write_text("keep this")
-    assert Controller(first, Path(a["cwd"])).state()["project"] is None
     session.trash(first)
     assert output.read_text() == "keep this"

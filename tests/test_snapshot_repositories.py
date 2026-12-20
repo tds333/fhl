@@ -67,7 +67,7 @@ def test_undo_checks_the_whole_plan_before_touching_any_files(workspace, outer_g
     assert git(inner, "rev-parse", "HEAD") == head
     assert snaps.entries() == entries
 
-@pytest.mark.parametrize("operation", ["restore", "restore_paths", "restore_to", "preview_restore_to"])
+@pytest.mark.parametrize("operation", ["restore", "restore_paths", "restore_to"])
 def test_every_restore_entry_point_protects_the_repository(workspace, operation):
     snaps, work = workspace, workspace.workdir
     repository(work / "inner")

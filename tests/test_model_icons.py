@@ -57,7 +57,7 @@ def test_without_a_catalog_a_brand_named_in_the_model_name_is_used():
                                   *sorted({k.removesuffix("-cn") for k in fhl_config.SERVICES} - {"kimi"})])
 def test_every_service_offered_has_a_bundled_brand(word):
     slug = modelicons.icon_for(word)
-    assert slug and modelicons.svg(slug).startswith(b"<svg")
+    assert slug and modelicons.index()["svg"][slug].startswith("<svg")
 
 def test_every_icon_the_index_can_name_is_bundled_and_draws_nothing_but_shapes():
     data = modelicons.index()

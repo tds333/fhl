@@ -135,12 +135,3 @@ def icon_for(model: str, data: dict[str, Any] | None = None) -> str:
         if got:
             return got
     return ""
-
-def icons_for(names: list[str]) -> dict[str, str]:
-    data = index()
-    return {n: icon_for(n, data) for n in names}
-
-def svg(slug: str) -> bytes | None:
-    """The icon's SVG, as bundled."""
-    body = (index().get("svg") or {}).get(slug) if SLUG.match(slug) else None
-    return body.encode("utf-8") if isinstance(body, str) else None

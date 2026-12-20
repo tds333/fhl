@@ -1,6 +1,5 @@
-"""Git and configuration helpers shared by the runtime: path checks, repository reads and settings validation."""
+"""Git, endpoint and settings-validation helpers shared by the runtime."""
 
-import json
 import os
 import re
 import subprocess
@@ -21,21 +20,6 @@ def require(condition: Any, message: str, status: int = 400) -> None:
     if not condition:
         raise WorkbenchError(message, status)
 
-def read_json(path: Path) -> dict:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-def inside(root: Path, raw: str = ".", exists: bool = True) -> Path:
-    require(isinstance(raw, str) and not any(ord(c) < 32 for c in raw), "Invalid path.")
-    root = root.resolve()
-    path = (root / raw).resolve()
-    require(path == root or root in path.parents, "That path is outside this working folder.", 403)
-    require(not exists or path.exists(), "That path no longer exists.", 404)
-    return path
-
 def run(cwd: Path, args: list[str], timeout: int = 20) -> str:
     try:
         result = subprocess.run(args, check=False, cwd=cwd, stdin=subprocess.DEVNULL,
@@ -54,39 +38,9 @@ GIT = [*session.GIT, "-c", "credential.interactive=false"]
 # What reading a repository never needs, and what its own config could otherwise make a read start: hooks (a status
 # that refreshes the index runs post-index-change), a signature check (log.showSignature runs gpg.program), an
 # external diff. A refresh only reads, so it takes no optional lock and writes no index either.
-READ_ONLY = ["--no-optional-locks", "-c", f"core.hooksPath={os.devnull}", "-c", "log.showSignature=false"]
-
 def git(cwd: Path, *args: str, timeout: int = 20) -> str:
     """Git for what the person asked for (commit, push, merge...): their hooks, signing and credentials apply."""
     return run(cwd, [*GIT, *args], timeout)
-
-def filters(cwd: Path) -> list[str]:
-    """The content filters Git is configured with here (`filter.<name>.clean/smudge/process`), from any config file."""
-    try:
-        out = subprocess.run([*GIT, "config", "-z", "--includes", "--get-regexp", r"^filter\."], cwd=cwd,
-                             check=False,
-                             stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
-                             timeout=5, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
-    except (OSError, subprocess.SubprocessError):
-        return []
-    names = set()
-    for entry in out.stdout.split("\0"):
-        key = entry.split("\n", 1)[0]
-        if key.startswith("filter.") and key.count(".") >= 2:
-            names.add(key[len("filter."):key.rindex(".")])
-    return sorted(names)
-
-def no_filters(names: list[str]) -> list[str]:
-    return [arg for name in names for var, value in (("clean", ""), ("smudge", ""), ("process", ""),
-                                                      ("required", "false"))
-            for arg in ("-c", f"filter.{name}.{var}={value}")]
-
-def read_git(cwd: Path, *args: str, timeout: int = 20, names: list[str] | None = None) -> str:
-    """Git that only reads, for what the panels show by themselves (opening, switching, refreshing): no command the
-    repository's config names is run. Content filters are turned off, so a file one of them would have to convert
-    may look changed."""
-    names = filters(cwd) if names is None else names
-    return run(cwd, [*GIT, *READ_ONLY, *no_filters(names), *args], timeout)
 
 def in_related_worktree(cwd: Path, path: Path) -> bool:
     """Allow a resolved reply file only in another live, registered worktree of cwd's repository."""
@@ -120,54 +74,6 @@ def in_related_worktree(cwd: Path, path: Path) -> bool:
     except (WorkbenchError, OSError, ValueError, RuntimeError):
         return False
     return False
-
-def git_root(cwd: Path) -> Path:
-    return Path(read_git(cwd, "rev-parse", "--show-toplevel", names=[]).strip()).resolve()
-
-def status_rows(root: Path, names: list[str]) -> list[dict]:
-    """`git status`, read only. Submodules are compared by the commit they are at, not by running a status in each
-    (their own config is not read). A changed file whose attributes name a filter that was turned off is marked
-    `unchecked`: it may not really have changed."""
-    fields = read_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty",
-                      names=names).split("\0")
-    rows: list[dict[str, Any]] = []
-    while fields:
-        row = fields.pop(0)
-        if not row:
-            continue
-        old = fields.pop(0) if row[0] in "RC" or row[1] in "RC" else None
-        rows.append({"index": row[0], "worktree": row[1], "path": row[3:], "from": old})
-    if names and rows:
-        wanted, filtered = set(names), set()
-        paths = [r["path"] for r in rows]
-        for i in range(0, len(paths), 200):
-            out = read_git(root, "check-attr", "-z", "filter", "--", *paths[i:i + 200], names=names).split("\0")
-            filtered |= {out[j] for j in range(0, len(out) - 2, 3) if out[j + 2] in wanted}
-        for r in rows:
-            r["unchecked"] = r["path"] in filtered and r["worktree"] not in "?D"
-    return rows
-
-def push_target(root: Path, branch: str, names: list[str] | None = None) -> tuple[str, str] | None:
-    """(remote, remote ref) a push of *branch* that has an upstream goes to: the remote Git pushes to
-    (branch.<name>.pushRemote, remote.pushDefault, else its upstream's remote), and there the branch it tracks
-    when that is the upstream's remote, else the same name. fhl pushes exactly this one refspec, so it is also
-    what the person is shown before confirming. None without an upstream."""
-    if not branch or branch.startswith("-"):
-        return None
-
-    def config(key: str) -> str:
-        try:
-            return read_git(root, "config", "--get", key, names=[]).strip()
-        except WorkbenchError:
-            return ""
-
-    upstream_remote = config(f"branch.{branch}.remote")
-    if not upstream_remote or upstream_remote == ".":
-        return None
-    remote = config(f"branch.{branch}.pushRemote") or config("remote.pushDefault") or upstream_remote
-    merge = config(f"branch.{branch}.merge")
-    ref = merge if remote == upstream_remote and merge.startswith("refs/heads/") else f"refs/heads/{branch}"
-    return remote, ref
 
 def endpoint(value: Any) -> str:
     require(isinstance(value, str), "An endpoint must be a URL.")
@@ -246,16 +152,3 @@ def validate_advanced(values: dict) -> None:
             require(type(value) is bool, f"{key} must be true or false.")
         else:
             require(isinstance(value, str) and len(value) <= 1000, f"Invalid {key}.")
-
-def locked(path: Path) -> bool:
-    try:
-        import fcntl
-        with (path / ".state" / "session.lock").open("r") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                fcntl.flock(stream, fcntl.LOCK_UN)
-            except BlockingIOError:
-                return True
-    except (ImportError, OSError):
-        pass
-    return False

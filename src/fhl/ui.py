@@ -3127,13 +3127,6 @@ def efforts_text(offered: list[str]) -> str:
     names = [effort_label(e, offered) for e in offered]
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
-def models_reply(cfg: dict[str, Any]) -> dict[str, Any]:
-    """A model list for the connection picker (the saved list when there is one), with the reasoning efforts each
-    listed model takes at this service."""
-    models = offered_models(cfg)
-    return {"models": models, "current": cfg.get("model"), "models_scope": models_scope(cfg),
-            "efforts": {name: fhl_config.model_efforts(cfg, name) for name in models if isinstance(name, str)}}
-
 def models_now(cfg: dict[str, Any]) -> list[str]:
     """The list at once when it was fetched before (fetched again in the background when old), else fetched now."""
     hit = _models_seen.get(models_key(cfg))

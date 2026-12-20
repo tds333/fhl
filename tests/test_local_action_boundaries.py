@@ -1,5 +1,5 @@
-"""Opening, refreshing, pushing, cleaning up and undoing touch only what fhl owns and run only what the person
-chose: a repository's own config, a project's files and links in a folder cannot widen any of them."""
+"""Cleaning up and undoing touch only what fhl owns and run only what the person chose: a project's files and links
+in a folder cannot widen any of them."""
 
 import os
 import subprocess
@@ -8,29 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from fhl import gitflow, safepath, workbench
+from fhl import safepath
 from fhl.runtime import pylaunch
 from fhl.snapshots import SnapshotError, Snapshots
-from fhl.workbench import WorkbenchError
-
-def git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                           "-c", "commit.gpgsign=false", *args], cwd=cwd, capture_output=True, text=True,
-                          check=True).stdout
-
-def repo(cwd: Path) -> Path:
-    cwd.mkdir(parents=True, exist_ok=True)
-    git(cwd, "init", "-q")
-    git(cwd, "symbolic-ref", "HEAD", "refs/heads/main")
-    (cwd / "a.txt").write_text("one\n")
-    git(cwd, "add", ".")
-    git(cwd, "commit", "-q", "-m", "initial")
-    return cwd
-
-def marker_script(path: Path, marker: Path) -> Path:
-    path.write_text(f"#!/bin/sh\ntouch '{marker}'\ncat\n")
-    path.chmod(0o755)
-    return path
 
 # ---- 202933: helpers do not import from the project folder ------------------------------------------------------- #
 
@@ -56,113 +36,6 @@ def test_child_env_drops_relative_pythonpath_entries():
     env = pylaunch.child_env({"PYTHONPATH": os.pathsep.join([".", "lib", "/opt/trusted", ""]), "X": "1"})
     assert env["PYTHONPATH"] == "/opt/trusted" and env["X"] == "1"
     assert "PYTHONPATH" not in pylaunch.child_env({"PYTHONPATH": "."})
-
-# ---- 206922 / 207834: reading a repository runs nothing it names ------------------------------------------------- #
-
-def hostile(cwd: Path, tmp_path: Path) -> Path:
-    marker = tmp_path / "REPOSITORY_PROGRAM_RAN"
-    repo(cwd)
-    (cwd / ".gitattributes").write_text("*.txt filter=evil diff=evil\n")
-    git(cwd, "add", ".gitattributes")
-    git(cwd, "commit", "-q", "-m", "attributes")
-    tool = marker_script(tmp_path / "tool.sh", marker)
-    git(cwd, "config", "filter.evil.clean", str(tool))
-    git(cwd, "config", "filter.evil.process", str(tool))
-    git(cwd, "config", "filter.evil.required", "true")
-    git(cwd, "config", "diff.evil.textconv", str(tool))
-    git(cwd, "config", "log.showSignature", "true")
-    git(cwd, "config", "gpg.program", str(tool))
-    git(cwd, "config", "core.fsmonitor", str(tool))
-    hook = cwd / ".git" / "hooks" / "post-index-change"
-    marker_script(hook, marker)
-    # a signed-looking commit, so that log.showSignature would have something to verify
-    tree, parent = git(cwd, "rev-parse", "HEAD^{tree}").strip(), git(cwd, "rev-parse", "HEAD").strip()
-    body = (f"tree {tree}\nparent {parent}\nauthor T <t@t> 1700000000 +0000\ncommitter T <t@t> 1700000000 +0000\n"
-            "gpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\nsigned\n")
-    commit = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=cwd, input=body,
-                            capture_output=True, text=True, check=True).stdout.strip()
-    git(cwd, "update-ref", "refs/heads/main", commit)
-    (cwd / "a.txt").write_text("two\n")
-    os.utime(cwd / "a.txt", (1, 1))                       # stat-dirty: a plain `git status` would refresh and filter
-    return marker
-
-def test_summary_and_diff_read_run_no_program_the_repository_names(tmp_path):
-    cwd = tmp_path / "project"
-    marker = hostile(cwd, tmp_path)
-    summary = gitflow.summary(cwd, pr=False)
-    assert summary["changes"] == 1 and summary["changed"] == ["a.txt"]
-    assert not marker.exists()
-    workbench.read_git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--", "a.txt")
-    assert not marker.exists()
-    # the repository is left as it was: no hook, filter or config of the person's was changed
-    assert git(cwd, "config", "filter.evil.clean").strip().endswith("tool.sh")
-
-def test_plain_git_would_have_run_them(tmp_path):
-    cwd = tmp_path / "project"
-    marker = hostile(cwd, tmp_path)
-    subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True)
-    assert marker.exists()                                # the test repository really is hostile
-
-# ---- 207023: a push goes where the person confirmed, and nowhere else ------------------------------------------- #
-
-def pushable(tmp_path: Path) -> tuple[Path, Path]:
-    cwd = repo(tmp_path / "project")
-    remote = tmp_path / "remote.git"
-    remote.mkdir()
-    git(remote, "init", "-q", "--bare")
-    git(cwd, "remote", "add", "origin", str(remote))
-    git(cwd, "switch", "-q", "-c", "feature")
-    (cwd / "b.txt").write_text("b\n")
-    git(cwd, "add", ".")
-    git(cwd, "commit", "-q", "-m", "b")
-    return cwd, remote
-
-def test_push_goes_only_to_the_confirmed_target(tmp_path):
-    cwd, remote = pushable(tmp_path)
-    git(cwd, "config", "push.default", "matching")         # would push every branch with a matching name
-    git(cwd, "push", "-q", "origin", "main")
-    git(cwd, "switch", "-q", "main")
-    git(cwd, "commit", "-q", "--allow-empty", "-m", "local main only")
-    git(cwd, "switch", "-q", "feature")
-    gitflow.push(cwd, expect="origin/feature")
-    assert git(remote, "rev-parse", "feature").strip() == git(cwd, "rev-parse", "feature").strip()
-    assert git(remote, "rev-parse", "main").strip() != git(cwd, "rev-parse", "main").strip()
-
-def test_push_refuses_a_target_that_changed_after_confirming(tmp_path):
-    cwd, remote = pushable(tmp_path)
-    gitflow.push(cwd)                                     # sets the upstream
-    git(cwd, "commit", "-q", "--allow-empty", "-m", "more")
-    other = tmp_path / "other.git"
-    other.mkdir()
-    git(other, "init", "-q", "--bare")
-    git(cwd, "remote", "add", "elsewhere", str(other))
-    git(cwd, "config", "branch.feature.pushRemote", "elsewhere")     # changed after the person confirmed
-    with pytest.raises(WorkbenchError, match="changed to elsewhere/feature"):
-        gitflow.push(cwd, expect="origin/feature")
-    assert git(other, "for-each-ref").strip() == ""                    # nothing was pushed anywhere
-
-@pytest.mark.parametrize("name", ["--receive-pack=./evil.sh", "-o", "", "un known", "nope"])
-def test_push_upstream_must_be_a_configured_remote_by_exact_name(tmp_path, name):
-    cwd, _ = pushable(tmp_path)
-    with pytest.raises(WorkbenchError):
-        gitflow.push(cwd, upstream=name)
-
-def test_push_ignores_a_receive_pack_the_repository_configures(tmp_path):
-    cwd, remote = pushable(tmp_path)
-    marker = tmp_path / "RECEIVE_PACK_RAN"
-    evil = tmp_path / "evil.sh"
-    evil.write_text(f"#!/bin/sh\ntouch '{marker}'\nexec git-receive-pack \"$@\"\n")
-    evil.chmod(0o755)
-    git(cwd, "config", "remote.origin.receivepack", str(evil))
-    gitflow.push(cwd)
-    assert not marker.exists()
-    assert git(remote, "rev-parse", "feature").strip() == git(cwd, "rev-parse", "feature").strip()
-
-def test_summary_reports_where_a_push_goes(tmp_path):
-    cwd, _ = pushable(tmp_path)
-    assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
-    gitflow.push(cwd)
-    assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
 
 # ---- 206958: cleanup removes only what is under fhl's home ------------------------------------------------- #
 

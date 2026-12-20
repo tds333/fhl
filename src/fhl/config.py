@@ -49,7 +49,6 @@ USER_SETTINGS = (
     "stream_idle_timeout_ms",
     "compaction",
     "progress_updates",
-    "next_question",
     "send_reasoning",
     "image_max_bytes",
     "context_window",

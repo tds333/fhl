@@ -70,7 +70,6 @@ def test_opencode_go_is_listed_as_a_branded_service_preset():
     }
     assert modelicons.icon_for("opencode-go") == "opencode"
     assert connections.label(preset["config"]) == "OpenCode Go"
-    assert connections.current_service(preset["config"]) == "opencode-go"
     saved = connections.mutate({"name": "OpenCode Go", "key": KEY, "default": True, "config": preset["config"]})
     assert saved["ok"] and auth.Store().api_keys()["OPENCODE_API_KEY"] == KEY
     settings = fhl_config.load_settings()
