@@ -19,7 +19,6 @@ A normalized response is a dict with "output" (provider-native output), "usage" 
 
 Standard library only, except the Anthropic provider, which imports the official `anthropic` SDK when it is used.
 """
-from __future__ import annotations
 
 import base64
 import copy
@@ -50,7 +49,6 @@ except ImportError:                    # run as a script (container mode)
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
-
 class StreamFailure(Exception):
     """The stream reported a failure (`response.failed` or an `error` event) after the HTTP 200."""
 
@@ -67,14 +65,11 @@ class StreamFailure(Exception):
             except (ValueError, TypeError, KeyError, AttributeError):
                 pass
 
-
 class StreamInterrupted(Exception):
     """The stream ended before its final event; the request did not succeed."""
 
-
 class StreamStalled(TimeoutError):
     """The connection stayed alive on keep-alives, but no part of the reply came within the idle limit."""
-
 
 def iter_sse(lines: Any) -> Iterator[tuple[str | None, str]]:
     """(event, data) pairs from a server-sent-events byte stream."""
@@ -97,7 +92,6 @@ def iter_sse(lines: Any) -> Iterator[tuple[str | None, str]]:
             data.append(value)
     if data:
         yield event, "\n".join(data)
-
 
 def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | None = None) -> dict[str, Any]:
     """Assemble a streamed Responses API call into the response object a non-streamed call returns.
@@ -128,7 +122,6 @@ def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | Non
             raise StreamFailure(d.get("code") or (d.get("error") or {}).get("code"), data)
     raise StreamInterrupted("the stream ended before response.completed")
 
-
 def check_json_reply(data: Any, complete: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """A non-streamed reply that came with HTTP 200. Some services (gateways, compatible APIs) report failures in a
     200 body, or a connection cut short leaves a body that parses but is not a finished response: an "error" body is
@@ -143,9 +136,7 @@ def check_json_reply(data: Any, complete: Callable[[dict[str, Any]], bool]) -> d
         raise StreamInterrupted("the API returned an unfinished response: " + json.dumps(data)[:500])
     return data
 
-
 _REDIRECT_ERROR = "The API returned a redirect. Configure the final API address instead."
-
 
 class HTTPStatusError(Exception):
     """An API answered with an error status. call_model turns it into a ModelError and decides on retries."""
@@ -153,7 +144,6 @@ class HTTPStatusError(Exception):
     def __init__(self, status: int, body: str, retry_after: float | None = None) -> None:
         super().__init__(f"HTTP {status}")
         self.status, self.body, self.retry_after = status, body, retry_after
-
 
 def _retry_after(headers: Any) -> float | None:
     raw = headers.get("Retry-After") if headers else None
@@ -170,25 +160,20 @@ def _retry_after(headers: Any) -> float | None:
             return None
     return max(0.0, seconds) if math.isfinite(seconds) else None
 
-
 def response_timeout(agent: Any) -> float:
     value = agent.cfg.get("stream_idle_timeout_ms")
     return max(0.001, float(300000 if value is None else value) / 1000)
-
 
 # A model can be quiet for minutes while the service shows it is alive: Claude thinking with the thinking text omitted
 # sends nothing but pings until the block is signed, and a long tool argument is held back until it is whole. So a
 # connection with keep-alives gets several times the silent one's limit, enough for any reply, but not forever.
 KEEPALIVE_GRACE = 4
 
-
 def stall_timeout(agent: Any) -> float:
     """Seconds a stream may carry keep-alives without any part of the reply."""
     return response_timeout(agent) * KEEPALIVE_GRACE
 
-
 image_mime = imagefiles.image_mime
-
 
 def _data_url(url: str) -> tuple[str, str] | None:
     """(media type, base64 data) from a data: URL."""
@@ -197,15 +182,12 @@ def _data_url(url: str) -> tuple[str, str] | None:
     head, data = url[5:].split(";base64,", 1)
     return head, data
 
-
 def _text(parts: Any) -> str:
     if isinstance(parts, str):
         return parts
     return "".join(p.get("text", "") for p in parts or [] if isinstance(p, dict) and p.get("type") in ("text", "output_text"))
 
-
 IMAGE_REMOVED = "[harness] an attached image was removed because the API rejected it as invalid image data]"
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class Responses:
@@ -360,7 +342,6 @@ class Responses:
         return check_json_reply(out, lambda d: d.get("status") in ("completed", "incomplete")
                                 and isinstance(d.get("output", []), list))
 
-
     def steerable(self, agent: Any) -> bool:
         """Whether this call goes over the WebSocket mode, where a message typed while the model works steers the
         running response (`response.steer`) instead of waiting for the next call. Only for an interface someone types
@@ -491,14 +472,12 @@ class Responses:
         result["_steered"] = consumed
         return result
 
-
 def _wsclient() -> Any:
     try:
         from . import wsclient
     except ImportError:                  # the runtime run as a script: its own directory holds the siblings
         import wsclient  # type: ignore[no-redef]
     return wsclient
-
 
 def _abort_socket(sock: Any) -> None:
     """Wake a thread blocked in connect/handshake/recv without waiting for a socket timeout."""
@@ -511,7 +490,6 @@ def _abort_socket(sock: Any) -> None:
             sock.close()
         except OSError:
             pass
-
 
 class _SocketTracker:
     """Tracks live sockets of one in-flight call so cancel() cuts it even before response headers arrive."""
@@ -550,9 +528,7 @@ class _SocketTracker:
         if setter is not None:
             setter(None)
 
-
 _KEEPALIVE_DATA = re.compile(rb'data:\s*\{\s*"type"\s*:\s*"(?:ping|keepalive)"')
-
 
 class _StallWatch:
     """The idle limit of a stream, counted in reply data rather than in bytes.
@@ -621,7 +597,6 @@ class _StallWatch:
         if self.fired and isinstance(exc, Exception) and not isinstance(exc, (StreamFailure, HTTPStatusError)):
             raise self.error() from None
 
-
 def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
     def wrap_create(orig: Any) -> Any:
         def create(*args: Any, **kwargs: Any) -> Any:
@@ -651,7 +626,6 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
 
     return _auth.api_opener(_HTTPHandler(), _HTTPSHandler())
 
-
 class _TrackedNetStream:
     """Wraps an httpcore NetworkStream so raw and TLS-upgraded sockets are registered for cancel()."""
 
@@ -668,7 +642,6 @@ class _TrackedNetStream:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
-
 
 def _hook_httpx_sockets(client: Any, tracker: _SocketTracker) -> None:
     http_client = getattr(client, "_client", None)
@@ -690,7 +663,6 @@ def _hook_httpx_sockets(client: Any, tracker: _SocketTracker) -> None:
             return _TrackedNetStream(_orig(*args, **kwargs), tracker.track)
 
         backend.connect_tcp = connect_tcp
-
 
 def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], read_stream: Any) -> dict[str, Any]:
     """POST a JSON body; read a stream when one was asked for (the ChatGPT route sends no Content-Type), else JSON."""
@@ -721,7 +693,6 @@ def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], r
             raise HTTPStatusError(exc.code, _REDIRECT_ERROR) from None
         raise HTTPStatusError(exc.code, exc.read().decode("utf-8", "replace"), _retry_after(exc.headers)) from None
 
-
 # ----------------------------------------------------------------------------------------------------------------- #
 _INTERLEAVED_HOSTS = ("deepseek.com", "moonshot.ai", "moonshot.cn", "kimi.ai", "kimi.com", "bigmodel.cn", "z.ai",
                       "minimax.io", "minimax.cn", "minimaxi.com", "aliyuncs.com", "qwencloud.com")
@@ -730,13 +701,11 @@ _INTERLEAVED_RE = re.compile(
     r"minimax-m[2-9]|qwen[3-9]|qwq)", re.I)
 _MISTRAL_MODELS = ("mistral", "codestral", "devstral", "ministral", "pixtral")
 
-
 def _chat_target(api_base: Any, model: Any) -> tuple[str, str, str]:
     host = (urllib.parse.urlparse(str(api_base or "")).hostname or "").lower()
     raw = str(model or "").lower()
     slug = raw.rsplit("/", 1)[-1].split("@", 1)[0]
     return host, raw, slug
-
 
 def _chat_sends_reasoning(setting: Any, host: str, slug: str, items: list[dict[str, Any]]) -> tuple[bool, bool]:
     """(send_reasoning, fill_empty_on_tool_calls). DeepSeek, Moonshot/Kimi, Z.ai/GLM, MiniMax and Qwen expect earlier
@@ -753,7 +722,6 @@ def _chat_sends_reasoning(setting: Any, host: str, slug: str, items: list[dict[s
     if setting in (False, "off", "false", "never"):
         return False, False
     return interleaved or "openrouter.ai" in host, fill_empty
-
 
 def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
     """Use the provider's field names without changing effort levels. `request_extra` overrides these fields."""
@@ -822,7 +790,6 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
         return {"reasoning_effort": eff}
     return {}
 
-
 def _mistral_id(raw: Any, mapping: dict[str, str]) -> str:
     s = str(raw or "")
     if s in mapping:
@@ -835,7 +802,6 @@ def _mistral_id(raw: Any, mapping: dict[str, str]) -> str:
         cand = hashlib.sha256((cand + "x").encode("utf-8")).hexdigest()[:9]
     mapping[s] = cand
     return cand
-
 
 def _merge_stream_list(acc: list[dict[str, Any]], incoming: Any) -> None:
     """Accumulate streamed indexed dicts (such as OpenRouter `reasoning_details`)."""
@@ -855,7 +821,6 @@ def _merge_stream_list(acc: list[dict[str, Any]], incoming: Any) -> None:
         else:
             acc.append(dict(item))
 
-
 def _chat_mark_anthropic_cache(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """OpenRouter forwards Anthropic `cache_control` breakpoints on `anthropic/*` models."""
     out = [dict(m) for m in messages]
@@ -869,7 +834,6 @@ def _chat_mark_anthropic_cache(messages: list[dict[str, Any]]) -> list[dict[str,
             blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
             out[idx] = {**out[idx], "content": blocks}
     return out
-
 
 class Chat:
     """OpenAI-compatible Chat Completions (OpenRouter, Gemini, DeepSeek, Kimi, Qwen, vLLM, Ollama, ...). The transcript
@@ -1187,13 +1151,11 @@ CACHE_BREAKPOINTS = 4                  # the API's limit per request, the top-le
 SYSTEM_MESSAGES = ("claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5", "claude-haiku-5-5",
                    "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-mythos")
 
-
 def claude_name(model: Any) -> str:
     """The Claude model name inside a gateway's (my-gateway-claude-opus-5-5 -> claude-opus-5-5)."""
     name = str(model or "")
     i = name.find("claude-")
     return name[i:] if i >= 0 else name
-
 
 def deployment(model: Any, accounts: Any) -> str:
     """The name a request carries for *model*. *accounts* (config "accounts") maps a gateway prefix to one account
@@ -1206,17 +1168,14 @@ def deployment(model: Any, accounts: Any) -> str:
             return f"{prefix.rstrip('-')}/{name[len(prefix):]}@{account}"
     return name
 
-
 def takes_system(model: str) -> bool:
     name = claude_name(model).lower()
     return name.startswith(SYSTEM_MESSAGES) or bool(
         re.match(r"^claude-(?:opus|sonnet|haiku|fable)-(?:[6-9]|\d{2,})", name)
     )
 
-
 NO_ADAPTIVE_THINKING = ("claude-haiku-4-5", "claude-sonnet-4-5", "claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-0",
                         "claude-sonnet-4-0", "claude-3")
-
 
 def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout: float = 300) -> Any:
     """An SDK client. Loopback addresses (a local gateway, a test double) never go through a proxy: the SDK mounts the
@@ -1230,7 +1189,6 @@ def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout:
         mounts = {"all://127.0.0.1": None, "all://localhost": None, "all://[::1]": None}
     kwargs["http_client"] = anthropic.DefaultHttpxClient(follow_redirects=False, mounts=mounts)
     return anthropic.Anthropic(api_key=api_key, **kwargs)
-
 
 class Anthropic:
     """Claude through the Messages API, using the official `anthropic` SDK. The transcript is the `messages` list
@@ -1622,15 +1580,12 @@ class Anthropic:
         else:
             agent._check_cancel()
 
-
 PROVIDERS = {RESPONSES: Responses, CHAT: Chat, ANTHROPIC: Anthropic}
-
 
 # ---- switching APIs mid-session (/model across Responses, Anthropic Messages and Chat Completions) ----------------- #
 FORMAT_NAMES = {RESPONSES: "OpenAI Responses", ANTHROPIC: "Anthropic Messages", CHAT: "Chat Completions"}
 _OTHER_URL_IMAGE = "[harness] an image that was not inline data was left out when the transcript changed format"
 _ANTHROPIC_TOOL_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
-
 
 def _anthropic_id(raw: Any, mapping: dict[str, str]) -> str:
     """Anthropic rejects tool_use IDs outside `^[a-zA-Z0-9_-]{1,64}$` (Responses IDs may have `|` or >64 chars)."""
@@ -1645,13 +1600,11 @@ def _anthropic_id(raw: Any, mapping: dict[str, str]) -> str:
     mapping[s] = cand
     return cand
 
-
 def _plain(content: Any) -> str:
     if isinstance(content, str):
         return content
     return "".join(str(p.get("text") or "") for p in content or []
                    if isinstance(p, dict) and p.get("type") in ("text", "input_text", "output_text"))
-
 
 def _anthropic_parts(content: Any) -> list[dict[str, Any]]:
     if isinstance(content, str):
@@ -1673,7 +1626,6 @@ def _anthropic_parts(content: Any) -> list[dict[str, Any]]:
             out.append({"type": "image", "source": {"type": "base64", "media_type": data[0], "data": data[1]}}
                        if data else {"type": "text", "text": _OTHER_URL_IMAGE})
     return out
-
 
 def to_anthropic(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A Responses transcript as Messages API messages. Encrypted reasoning only works for the model that wrote it,
@@ -1710,7 +1662,6 @@ def to_anthropic(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             push(role, _anthropic_parts(it.get("content")))
     return out
 
-
 def _responses_parts(blocks: list[Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for b in blocks:
@@ -1732,7 +1683,6 @@ def _responses_parts(blocks: list[Any]) -> list[dict[str, Any]]:
         elif t == "input_image" and b.get("image_url"):
             out.append({"type": "input_image", "image_url": str(b["image_url"])})
     return out
-
 
 def to_responses(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A Messages API transcript as Responses items. Thinking blocks only verify for the model that wrote them, so
@@ -1774,7 +1724,6 @@ def to_responses(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 out.append({"type": "message", "role": "user", "content": parts})
     return out
 
-
 def responses_to_chat(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A Responses transcript as Chat Completions messages. Encrypted reasoning is dropped."""
     out: list[dict[str, Any]] = []
@@ -1808,7 +1757,6 @@ def responses_to_chat(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     out.append({"role": "assistant", "content": text})
     return out
 
-
 def chat_to_responses(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A Chat Completions transcript as Responses items. Vendor-specific reasoning fields are left out."""
     out: list[dict[str, Any]] = []
@@ -1833,7 +1781,6 @@ def chat_to_responses(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                         "output": c if isinstance(c, str) else _plain(c)})
     return out
 
-
 def convert(items: list[dict[str, Any]], src: str, dst: str) -> list[dict[str, Any]] | None:
     """*items* in the transcript format of *dst*, or None when *src* or *dst* is unknown."""
     if src == dst and src in PROVIDERS:
@@ -1850,7 +1797,6 @@ def get(name: str | None) -> Any:
     except KeyError:
         raise ValueError(f"unknown provider {name!r}; choose one of {', '.join(PROVIDERS)}") from None
 
-
 def key_env(cfg: dict[str, Any], provider: Any) -> str | None:
     """The variable that holds the API key of a session with this config. One the config names is used as named. The
     provider's own (OPENAI_API_KEY, ANTHROPIC_API_KEY) stands in only at the provider's own address: that key is
@@ -1860,7 +1806,6 @@ def key_env(cfg: dict[str, Any], provider: Any) -> str | None:
         return str(named)
     own = str(provider.api_base or "").rstrip("/")
     return provider.api_key_env if own and str(cfg.get("api_base") or own).rstrip("/") == own else None
-
 
 def api_key(env_name: str | None) -> str | None:
     """The key named *env_name*: from the environment, else the one saved under that name with `fhl login
@@ -1874,7 +1819,6 @@ def api_key(env_name: str | None) -> str | None:
         except Exception:  # noqa: BLE001  (a task container without a home directory has no saved keys)
             return None
     return value.strip() if value else None
-
 
 def request_key(env_name: str | None) -> str | None:
     """Validate only the selected key, not unrelated settings checked while choosing a sign-in."""

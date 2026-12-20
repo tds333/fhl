@@ -1,12 +1,9 @@
 """The header's Git action, worktree conversations, project scripts and putting single files back: all started by
 the person, offline, with no model call."""
-from __future__ import annotations
 
 import pytest
 
 from fhl import gitflow
-
-
 
 @pytest.mark.parametrize("state, expected", [
     ({"repo": False}, None),
@@ -31,19 +28,9 @@ def test_the_quick_action_follows_the_branch(state, expected):
     assert found["action"] == expected and found["label"]
     assert expected or found["hint"]
 
-
 def test_web_addresses_of_remotes():
     assert gitflow.web_url("git@github.com:me/proj.git") == "https://github.com/me/proj"
     assert gitflow.web_url("https://github.com/me/proj.git") == "https://github.com/me/proj"
     assert gitflow.web_url("ssh://git@gitlab.example.com:22/team/proj.git") == "https://gitlab.example.com/team/proj"
     assert gitflow.web_url("/some/local/path") is None
-
-
-
-
-
-
-
-
-
 

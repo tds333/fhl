@@ -1,5 +1,4 @@
 """The terminal's /provider command switches the saved connection for this conversation and new sessions."""
-from __future__ import annotations
 
 import json
 
@@ -9,12 +8,10 @@ from fhl import config as fhl_config
 from repl_driver import wait_until
 from test_terminal import Session
 
-
 def add(name, config, default=False):
     result = connections.mutate({"name": name, "config": config, "default": default})
     assert result["ok"]
     return result["id"]
-
 
 def test_provider_switches_the_session_and_new_sessions_to_a_saved_connection(tmp_path):
     first = add("First", {"provider": providers.CHAT, "api_base": "https://first.example/v1",
@@ -37,7 +34,6 @@ def test_provider_switches_the_session_and_new_sessions_to_a_saved_connection(tm
     assert "Provider: First" in drv.out
     drv.quit()
 
-
 def test_provider_picker_switches_to_the_picked_connection(tmp_path):
     add("First", {"provider": providers.CHAT, "api_base": "https://first.example/v1",
                   "model": "first-model", "auth": "none"})
@@ -56,7 +52,6 @@ def test_provider_picker_switches_to_the_picked_connection(tmp_path):
     assert drv.app.agent.cfg["model"] == "first-model"
     assert "Provider: First" in drv.out
     drv.quit()
-
 
 def test_provider_moves_the_session_to_another_api_format(tmp_path):
     auth.Store().set_api_key("ANTHROPIC_API_KEY", "fixture-account-only")

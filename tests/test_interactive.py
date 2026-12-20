@@ -1,5 +1,4 @@
 """Interactive sessions: turns that end on a reply, interrupts, sessions on disk, the display and the REPL."""
-from __future__ import annotations
 
 import io
 import json
@@ -20,7 +19,6 @@ from fhl import cli, session, ui
 from fhl.runtime import agent as runtime, progress
 from fhl import config as fhl_config
 
-
 # ---- turns ------------------------------------------------------------------------------------------------------------ #
 def test_a_reply_without_tools_ends_the_turn_and_the_next_message_continues(tmp_path):
     srv = FakeResponses([[say("Hi! What should I do?")],
@@ -38,7 +36,6 @@ def test_a_reply_without_tools_ends_the_turn_and_the_next_message_continues(tmp_
     assert [u["content"][0]["text"] for u in users] == ["hello", "create hello.txt"]
     assert not any("no tool was called" in t for t in developer_texts(srv.requests[1]["input"]))
     assert json.loads((h / ".state" / "meta.json").read_text())["status"] == "idle"
-
 
 def test_a_session_open_in_two_processes_takes_up_the_others_turns_and_counts(tmp_path):
     # The terminal (/resume) and the browser on one session: each turn of one is in the other's next request, is not
@@ -64,7 +61,6 @@ def test_a_session_open_in_two_processes_takes_up_the_others_turns_and_counts(tm
     users = [i["content"][0]["text"] for i in transcript(h) if i.get("role") == "user"]
     assert users == ["hello", "Remember the word BANANA.", "Which word?", "And now?"]
 
-
 def test_finish_is_not_a_tool_and_a_reply_ends_the_turn(tmp_path):
     srv = FakeResponses([[call("finish", 1, summary="all done")], [say("all done")]])
     try:
@@ -77,7 +73,6 @@ def test_finish_is_not_a_tool_and_a_reply_ends_the_turn(tmp_path):
     assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]
     outs = [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
     assert outs == ["unknown tool finish"]
-
 
 def test_an_interrupt_closes_open_tool_calls_and_tells_the_model(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo one"), call("bash", 2, command="echo two")], [say("ok")]])
@@ -103,7 +98,6 @@ def test_an_interrupt_closes_open_tool_calls_and_tells_the_model(tmp_path):
     assert calls == set(outputs) and "interrupted by the user" in outputs["call_bash_2"]
     assert any("interrupted your previous turn" in t for t in developer_texts(sent))
 
-
 def test_ctrl_c_during_a_command_kills_its_process_group(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 30")]])
     try:
@@ -119,7 +113,6 @@ def test_ctrl_c_during_a_command_kills_its_process_group(tmp_path):
     time.sleep(0.2)
     alive = subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
     assert not alive
-
 
 def test_reasoning_items_rejected_after_a_model_switch_are_dropped(tmp_path):
     from http.server import BaseHTTPRequestHandler
@@ -154,14 +147,12 @@ def test_reasoning_items_rejected_after_a_model_switch_are_dropped(tmp_path):
         server.server_close()
     assert len(requests) == 2 and not any(i.get("type") == "reasoning" for i in transcript(h))
 
-
 def test_bash_tool_names_the_real_account(tmp_path):
     mod = load_runtime(tmp_path / "s")
     assert "as root in the workdir" in mod.TOOLS[0]["description"]
     agent = mod.Agent(tmp_path / "s")
     import getpass
     assert f"as {getpass.getuser()} in the workdir" in agent.tools[0]["description"]
-
 
 # ---- sessions --------------------------------------------------------------------------------------------------------- #
 def test_interactive_session_layout_and_user_settings(tmp_path):
@@ -175,7 +166,6 @@ def test_interactive_session_layout_and_user_settings(tmp_path):
     headless = session.create(tmp_path, interactive=False)
     assert (headless / "prompt.md").read_text() == session.PROMPT.read_text()
     assert "max_turns" not in json.loads((headless / "config.json").read_text())
-
 
 def test_project_instructions_from_repo_root_down_to_cwd_and_one_level_up(tmp_path):
     repo = tmp_path / "repo"
@@ -197,7 +187,6 @@ def test_project_instructions_from_repo_root_down_to_cwd_and_one_level_up(tmp_pa
     assert block.startswith("<context>\n<environment>\ncwd: ") and "git repository:" in block
     assert block.index("root rules") < block.index("pkg rules") < block.index("mod rules")
     assert "ignored" not in block
-
 
 def test_sessions_are_listed_per_directory_most_recent_first(tmp_path):
     srv = FakeResponses([[say("one")], [say("two")]])
@@ -221,7 +210,6 @@ def test_sessions_are_listed_per_directory_most_recent_first(tmp_path):
     assert [s["path"] for s in found] == [second, first]
     assert found[1]["title"] == "first task"
 
-
 # ---- display ------------------------------------------------------------------------------------------------------------ #
 def test_renderer_shows_text_commands_output_and_context_edits():
     buf = io.StringIO()
@@ -236,7 +224,6 @@ def test_renderer_shows_text_commands_output_and_context_edits():
     assert " ├─ Checking the tests." in out and " ├─ $ pytest -q · timeout 10m 00s" in out
     assert " │    line 0" in out and "… +15 lines" in out and "line 19" in out and "exit 1 · 2.0s" in out
     assert " ◆ The model edited its own context · 40 → 12 items" in out
-
 
 def test_live_commands_fold_into_one_summary_line_and_thinking_stays_out():
     """A run of shell commands folds into "Read 1 file, listed 1 directory, ran 1 shell command" once
@@ -261,7 +248,6 @@ def test_live_commands_fold_into_one_summary_line_and_thinking_stays_out():
     assert out.index("ran 1 shell command") < out.index("Done.")
     assert ui.command_kind("rg -n foo src") == "search" and ui.command_kind("python3 x.py") == "run"
 
-
 @pytest.mark.parametrize("command, kind", [
     ("cat > calc.py << 'EOF'\ndef add(a, b):\n    return a + b\nEOF\n", "run"),   # Claude Haiku's edit, read as "Read"
     ("cat a >> b", "run"), ("echo x | tee out.txt", "run"), ("sed -i '' 's/a/b/' f.py", "run"),
@@ -271,7 +257,6 @@ def test_live_commands_fold_into_one_summary_line_and_thinking_stays_out():
 ])
 def test_a_command_that_writes_a_file_is_not_summed_up_as_reading_it(command, kind):
     assert ui.command_kind(command) == kind
-
 
 # ---- REPL and CLI ------------------------------------------------------------------------------------------------------- #
 def test_repl_sends_a_message_with_context_runs_a_command_and_quits(tmp_path):
@@ -293,7 +278,6 @@ def test_repl_sends_a_message_with_context_runs_a_command_and_quits(tmp_path):
     assert sent["instructions"].endswith(session.INTERACTIVE_NOTE + progress.PROMPT)    # progress updates: on
     assert sent["reasoning"]["summary"] == "auto"
     assert "Hello from the model." in drv.out and "Session saved" in drv.out
-
 
 def test_typing_while_the_model_works_is_delivered_at_its_next_step(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 1.5; echo slept")], [say("Checked both.")]])
@@ -317,7 +301,6 @@ def test_typing_while_the_model_works_is_delivered_at_its_next_step(tmp_path):
     user_at = max(n for n, i in enumerate(second) if i.get("role") == "user")
     assert user_at > out_at and "Checked both." in drv.out
     assert drv.out.index("also check b") < drv.out.index("Checked both.")      # shown when the model received it
-
 
 def test_esc_stops_a_running_command_and_the_session_goes_on(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 30")], [say("Stopped, as you asked.")]])
@@ -343,7 +326,6 @@ def test_esc_stops_a_running_command_and_the_session_goes_on(tmp_path):
     outputs = [i["output"] for i in sent if i.get("type") == "function_call_output"]
     assert outputs == ["[interrupted by the user before this finished]"]
     assert any("interrupted your previous turn" in t for t in developer_texts(sent))
-
 
 def test_ctrl_c_cuts_a_model_response_that_is_still_streaming(tmp_path):
     from http.server import BaseHTTPRequestHandler
@@ -381,7 +363,6 @@ def test_ctrl_c_cuts_a_model_response_that_is_still_streaming(tmp_path):
         server.shutdown()
         server.server_close()
 
-
 def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")]])
     try:
@@ -395,7 +376,6 @@ def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
     assert captured.out == "said hi\n" and " ├─ $ echo hi" in captured.err
     assert srv.requests[0]["model"] == "test-model"
     assert srv.requests[0]["input"][0]["content"][0]["text"].endswith("</context>\n\nsay hi\n")
-
 
 def test_replies_render_as_markdown_blocks():
     buf = io.StringIO()
@@ -411,7 +391,6 @@ def test_replies_render_as_markdown_blocks():
     assert "│ a │ b │" in out and "├───┼───┤" in out                         # tables in full boxes
     assert "x = 1" in out and "y = 2" in out and "```" not in out           # the blank line stayed inside the block
     assert out.index("x = 1") < out.index("y = 2") < out.index("after")
-
 
 def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_path):
     """Esc Esc on an empty input lists your messages; going back before one restores the
@@ -449,7 +428,6 @@ def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_
     users = [e["text"] for e in ui.export.timeline(d) if e["kind"] == "user"]
     assert users == ["first message"]
     assert "Rewound to before “second message”" in drv.out
-
 
 def test_the_terminal_names_a_session_after_its_first_exchange(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "auto_titles", lambda: True)

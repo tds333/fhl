@@ -9,7 +9,6 @@ sources, so nothing is fetched while fhl runs:
   ("openai", "xai", "meta"), in colour where there is one. Only the icons some name leads to are kept.
 A name neither knows gets no icon.
 """
-from __future__ import annotations
 
 import json
 import re
@@ -25,11 +24,9 @@ DATED = re.compile(r"-(\d{8}|\d{4}-\d{2}-\d{2}|\d{4}|latest|preview|free|thinkin
 _lock = threading.Lock()
 _index: dict[str, Any] | None = None
 
-
 def norm(name: str) -> str:
     """"Claude-Opus-4.5" and "claude_opus_4_5" are one name: lower case, words joined by "-"."""
     return "-".join(w for w in re.split(r"[^a-z0-9]+", str(name).lower()) if w)
-
 
 def base(name: str) -> str:
     """A model's own name, without the date, a "latest" or the ":free" a service adds."""
@@ -38,11 +35,9 @@ def base(name: str) -> str:
         name = DATED.sub("", name)
     return name
 
-
 def _vote(table: dict[str, Counter], key: str, maker: str, weight: int = 1) -> None:
     if key and maker:
         table[key][maker] += weight
-
 
 def build(catalog: dict[str, Any], icons: list[str], version: str) -> dict[str, Any]:
     """The index the names are looked up in: model -> maker, family -> maker, model -> family, and the icons."""
@@ -71,7 +66,6 @@ def build(catalog: dict[str, Any], icons: list[str], version: str) -> dict[str, 
             "models": pick(models), "families": pick(families), "family_of": pick(family_of),
             "heads": sorted(h for h in heads if re.search(r"[a-z]{3}", h))}
 
-
 def index() -> dict[str, Any]:
     """The bundled index, read once."""
     global _index
@@ -82,7 +76,6 @@ def index() -> dict[str, Any]:
             except (OSError, ValueError):
                 _index = {}
         return _index
-
 
 def _brand(word: str, icons: set[str], loose: bool = False) -> str:
     """The icon of a family or maker word: "qwen3" is qwen, "x-ai" xai, "mistralai" mistral, "meta-llama" meta;
@@ -99,7 +92,6 @@ def _brand(word: str, icons: set[str], loose: bool = False) -> str:
         return next((i for i in sorted(icons) if i.startswith(word.replace("-", "")) and i.endswith("-color")),
                     next((i for i in sorted(icons) if i.startswith(word.replace("-", ""))), ""))
     return ""
-
 
 def icon_for(model: str, data: dict[str, Any] | None = None) -> str:
     """The icon's name for a model's name, or "" when neither source knows it.
@@ -144,11 +136,9 @@ def icon_for(model: str, data: dict[str, Any] | None = None) -> str:
             return got
     return ""
 
-
 def icons_for(names: list[str]) -> dict[str, str]:
     data = index()
     return {n: icon_for(n, data) for n in names}
-
 
 def svg(slug: str) -> bytes | None:
     """The icon's SVG, as bundled."""

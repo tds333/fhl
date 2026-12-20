@@ -1,5 +1,4 @@
 """Command line entry point: the interactive session, headless runs and the subcommands."""
-from __future__ import annotations
 
 import argparse
 import contextlib
@@ -55,7 +54,6 @@ UNTRUSTED_HEADLESS = ("This folder is not trusted, so its AGENTS.md and project 
 CHECK_TASK = ("This is a connectivity check of the fhl harness. Call the bash tool with command "
               "'echo fhl-check && cat check_token.txt' right now, then reply with its output.")
 
-
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
     import urllib.request
@@ -84,10 +82,8 @@ def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, s
     second = call(items + kept + answer + [user("Add 1 hour 5 minutes to that. Time only.")])
     return second.get("status") == "completed", f"{len(kept)} item(s) returned and accepted on the next request"
 
-
 def plan_line() -> str:
     return f"Using ChatGPT plan · Manage usage: {auth.USAGE_URL}"
-
 
 def read_secret(prompt: str) -> str:
     """A key typed without echo, or the first line of a pipe; never an argument, which the shell would record."""
@@ -96,13 +92,11 @@ def read_secret(prompt: str) -> str:
         return getpass.getpass(prompt).strip()
     return sys.stdin.readline().strip()
 
-
 def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
     """What `login`/`logout` act on when it is an API key: (label, provider or None, variable name)."""
     if args.key_env:
         return args.key_env, None, args.key_env
     return KEY_SERVICES.get(args.service)
-
 
 def save_key(label: str, provider: str | None, name: str, key: str, default: bool = False,
              service: str | None = None, places: dict[str, str] | None = None,
@@ -128,14 +122,12 @@ def save_key(label: str, provider: str | None, name: str, key: str, default: boo
         return said, False
     return said, not same_service
 
-
 def read_line(prompt: str, offered: str = "") -> str:
     """A line typed at a terminal, or *offered* when nothing is typed or nobody is there to type it."""
     if not sys.stdin.isatty():
         return offered
     print(f"{prompt} [{offered}]: " if offered else f"{prompt}: ", end="", flush=True)
     return sys.stdin.readline().strip() or offered
-
 
 def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
     """The places the service's address leaves open, from the flags or typed at a terminal; None (said why) when one
@@ -148,8 +140,6 @@ def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
             print(problem + (f" Pass --{place}." if not places[place] else ""), file=sys.stderr)
             return None
     return places
-
-
 
 def login_key(args: argparse.Namespace, label: str, provider: str | None, name: str) -> int:
     preset = {} if args.key_env else fhl_config.SERVICES.get(args.service) or {}
@@ -193,7 +183,6 @@ def login_key(args: argparse.Namespace, label: str, provider: str | None, name: 
         print(f"Use it with `fhl {flags}`, or make it the default: `fhl login {args.service} --default`.")
     return 0
 
-
 def remote_sign_in(port: int = auth.DEFAULT_PORT) -> str | None:
     """On a machine reached over SSH, or in a container, the browser that signs in is on another computer, and the
     sign-in ends at 127.0.0.1 on this one, which that browser cannot reach. What to do about it, or None here."""
@@ -204,8 +193,6 @@ def remote_sign_in(port: int = auth.DEFAULT_PORT) -> str | None:
         return (f"This is a container: the sign-in ends at 127.0.0.1:{port} inside it, which your browser cannot "
                 "reach. Sign in on your own machine instead (see docs/container.md), or publish the port.")
     return None
-
-
 
 def cmd_login(args: argparse.Namespace) -> int:
     target = key_target(args)
@@ -235,7 +222,6 @@ def cmd_login(args: argparse.Namespace) -> int:
         fhl_config.set_default_provider(providers.RESPONSES)
     return 0
 
-
 def cmd_logout(args: argparse.Namespace) -> int:
     store = auth.Store()
     target = key_target(args)
@@ -252,7 +238,6 @@ def cmd_logout(args: argparse.Namespace) -> int:
         print("Signed out locally, but revocation could not be confirmed. To be sure, disconnect fhl in ChatGPT "
               "Settings > Security and login > Sign in with ChatGPT.")
     return 0
-
 
 def new_session_provider(settings: dict[str, Any]) -> str:
     """What new sessions use, in words: the active connection's name, or the service or host at its address."""
@@ -294,7 +279,6 @@ def new_session_provider(settings: dict[str, Any]) -> str:
         return urlsplit(base).netloc or base
     return providers.FORMAT_NAMES.get(name, name)
 
-
 def cmd_status(args: argparse.Namespace) -> int:
     """Every credential fhl could use, without showing any of them."""
     import os
@@ -323,7 +307,6 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"Provider of new sessions: {new_session_provider(settings)}")
     print(f"Credentials: {store.path}")
     return 0 if signed_in or found else 1
-
 
 def cmd_models(args: argparse.Namespace) -> int:
     """The models of the provider new sessions use (or --provider), with whatever credential a session would."""
@@ -383,7 +366,6 @@ def cmd_models(args: argparse.Namespace) -> int:
         print(m["slug"] if m["name"] == m["slug"] else f"{m['slug']}  ({m['name']})")
     return 0
 
-
 def _tool_outputs(items: list[dict[str, Any]], prov_name: str) -> list[str]:
     if prov_name == providers.RESPONSES:
         return [str(i.get("output") or "") for i in items if i.get("type") == "function_call_output"]
@@ -392,7 +374,6 @@ def _tool_outputs(items: list[dict[str, Any]], prov_name: str) -> list[str]:
                 if i.get("role") == "user" and isinstance(i.get("content"), list)
                 for b in i["content"] if isinstance(b, dict) and b.get("type") == "tool_result"]
     return [str(i.get("content") or "") for i in items if i.get("role") == "tool"]
-
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Live check of a provider or the ChatGPT sign-in: model list, then a tiny agent run that streams, calls bash,
@@ -510,7 +491,6 @@ def cmd_check(args: argparse.Namespace) -> int:
     print("All checks passed." if ok and rc == 0 else "Some checks failed.")
     return 0 if ok and rc == 0 else 1
 
-
 def ask_trust(cwd: Path) -> bool | None:
     """The first time in a folder: whether the person trusts what is in it. None when they backed out."""
     from fhl import session, style, tui
@@ -524,7 +504,6 @@ def ask_trust(cwd: Path) -> bool | None:
         return None
     session.set_trust(cwd, pick == 0)
     return pick == 0
-
 
 def run_print(task: str, cwd: Path, overrides: dict[str, Any], as_json: bool = False, *, cont: bool = False,
               resume: str | None = None) -> int:
@@ -586,9 +565,7 @@ def run_print(task: str, cwd: Path, overrides: dict[str, Any], as_json: bool = F
         print(summary, file=sys.stdout if rc == 0 else sys.stderr)
     return rc
 
-
 VALUE_OPTIONS = {"-p", "--print", "--model", "--effort", "--provider", "--api-base", "--api-key-env"}
-
 
 def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str | None]:
     """`fhl "fix the failing test"`: a first word that is not a subcommand is treated as the session's first
@@ -608,7 +585,6 @@ def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str |
         return argv[:i] + argv[i + 1:], arg
     return argv, None
 
-
 def parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
     """`mcp add NAME -- COMMAND ...`: before Python 3.12 argparse rejects what follows `--` once options came before
     it, so the server's command is taken off first and handed over as it is."""
@@ -619,7 +595,6 @@ def parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespac
             args.argv = argv[cut + 1:]
             return args
     return parser.parse_args(argv)
-
 
 def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     from fhl import session
@@ -641,7 +616,6 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     pick = tui.select("Resume a session", ui.session_rows(found), style=style.pt_style(palette),
                       subtitle="Esc starts a new session")
     return found[pick]["path"] if pick is not None else None
-
 
 def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, Any]) -> int:
     if not sys.stdin.isatty():
@@ -667,7 +641,6 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
             if key not in bound:
                 app.agent.cfg[key] = value
     return app.run()
-
 
 def cmd_sessions(args: argparse.Namespace) -> int:
     from fhl import session
@@ -718,7 +691,6 @@ def cmd_sessions(args: argparse.Namespace) -> int:
     if not rows:
         print("No sessions here yet." if not args.all else "No sessions yet.")
     return 0
-
 
 def cmd_trace(args: argparse.Namespace) -> int:
     """What every model call of a session was sent and got back, from its log/trace (see runtime/calltrace.py)."""
@@ -777,7 +749,6 @@ def cmd_trace(args: argparse.Namespace) -> int:
     print("fhl trace ID --request N prints a request exactly as sent; --verify checks them all.")
     return 0
 
-
 def cmd_skills(args: argparse.Namespace) -> int:
     """The skills a session started here would be told about, and where they are looked for."""
     from fhl import session
@@ -793,7 +764,6 @@ def cmd_skills(args: argparse.Namespace) -> int:
     if not trusted:
         print("This folder is not trusted, so its own skills are left out.")
     return 0
-
 
 def cmd_mcp(args: argparse.Namespace) -> int:
     """The person's MCP servers: list, add, remove; and what the model runs from bash: tools, call."""
@@ -893,14 +863,12 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return 1
     return 0
 
-
 def cmd_acp(args: argparse.Namespace) -> int:
     from fhl import acp
     overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
                                   ("provider", args.provider), ("api_base", args.api_base),
                                   ("api_key_env", args.api_key_env)) if v}
     return acp.run(overrides)
-
 
 def _dir_bytes(path: Path) -> int:
     total = 0
@@ -919,14 +887,12 @@ def _dir_bytes(path: Path) -> int:
                 pass
     return total
 
-
 def _fmt_bytes(n: int) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
             return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
         n /= 1024  # type: ignore[assignment]
     return f"{n} B"
-
 
 def _proxy_display(value: str) -> str:
     """Remove user information from a proxy URL before it is shown in a support diagnostic."""
@@ -937,7 +903,6 @@ def _proxy_display(value: str) -> str:
     # and such a setting works. Nothing is parsed, so a malformed value is shown rather than stopping the check.
     at = value.rfind("@")
     return f"{value[:start]}***{value[at:]}" if at >= start else value
-
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Offline environment and security self-check: zero API calls, zero cost."""
@@ -991,7 +956,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     detail = f"{_fmt_bytes(total)} ({parts})" if parts else "0 B (empty)"
     row(None if total > 1_000_000_000 else True, "disk", detail + (" — run `fhl gc`" if total > 1e9 else ""))
     return 0 if ok else 1
-
 
 def cmd_gc(args: argparse.Namespace) -> int:
     """Reclaim disk space under the data home (old trash, orphan traces, stale snapshots, rotated logs, old outputs)."""
@@ -1087,7 +1051,6 @@ def cmd_gc(args: argparse.Namespace) -> int:
         print(f"Nothing to clean (threshold: {args.days:g} days).")
     return 0
 
-
 def cmd_stats(args: argparse.Namespace) -> int:
     from fhl import stats
     by = stats.collect(args.days)
@@ -1097,7 +1060,6 @@ def cmd_stats(args: argparse.Namespace) -> int:
     if not by:
         print("Nothing recorded in this period.")
     return 0
-
 
 def update_command(prefix: Path, package_file: Path) -> list[str] | None:
     """How to upgrade this installation, judged by what installed it; None for a source checkout."""
@@ -1109,7 +1071,6 @@ def update_command(prefix: Path, package_file: Path) -> list[str] | None:
         return ["pipx", "upgrade", DIST]
     # pip keeps an installation from a Git URL whose version has not changed, which is most new commits
     return [sys.executable, "-m", "pip", "install", "--upgrade", "--force-reinstall", SOURCE]
-
 
 def cmd_update(args: argparse.Namespace) -> int:
     import fhl
@@ -1123,7 +1084,6 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 1
     print(f"fhl {package_version("fhl")}: {' '.join(cmd)}")
     return subprocess.call(cmd)
-
 
 def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)

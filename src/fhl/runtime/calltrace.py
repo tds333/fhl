@@ -24,7 +24,6 @@ often they are sent. `sha` is the sha256 of json.dumps(request), the bytes sent 
 
 Nothing here is shown to the model; the record only grows (resumed sessions continue it).
 """
-from __future__ import annotations
 
 import hashlib
 import json
@@ -34,7 +33,6 @@ from typing import Any, Iterator
 
 HOLE = "<items>"                                       # where the item list sits in a stored frame
 
-
 def trace_dir(root: Path) -> Path:
     """Where the trace of a run rooted at *root* goes: beside it, never inside. A fhl session
     ($FHL_DATA_HOME/sessions/<id>) uses $FHL_DATA_HOME/trace/<id>; anything else a hidden sibling, .<name>.trace."""
@@ -43,14 +41,11 @@ def trace_dir(root: Path) -> Path:
         return root.parent.parent / "trace" / root.name
     return root.parent / f".{root.name}.trace"
 
-
 def _json(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))   # key order kept: a rebuilt request is exact
 
-
 def _sha(text: str | bytes) -> str:
     return hashlib.sha256(text.encode("utf-8") if isinstance(text, str) else text).hexdigest()
-
 
 def mark_cache_points(items: list[Any], points: list[int] | None) -> list[Any]:
     """*items* with a prompt-cache breakpoint on the last content block of each item in *points*; the items passed in
@@ -63,7 +58,6 @@ def mark_cache_points(items: list[Any], points: list[int] | None) -> list[Any]:
         content[-1] = {**content[-1], "cache_control": {"type": "ephemeral"}}
         out[i] = {**out[i], "content": content}
     return out
-
 
 class Trace:
     def __init__(self, directory: Path) -> None:
@@ -128,7 +122,6 @@ class Trace:
         with open(self.requests, "a", encoding="utf-8") as f:
             f.write(_json(rec) + "\n")
 
-
 # ---- reading ---------------------------------------------------------------------------------------------------- #
 def _lines(path: Path) -> Iterator[dict[str, Any]]:
     try:
@@ -141,7 +134,6 @@ def _lines(path: Path) -> Iterator[dict[str, Any]]:
                 yield json.loads(line)
             except ValueError:                        # a line cut by a crash mid-write
                 continue
-
 
 class Reader:
     """Rebuilds what a run's model calls sent and received, and what its context edits did, from its trace dir."""

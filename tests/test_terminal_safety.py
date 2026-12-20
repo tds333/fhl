@@ -1,5 +1,4 @@
 """Terminal control sequences from the model or a command are shown as text, never acted on."""
-from __future__ import annotations
 
 from fakes import FakeResponses, call, say
 from repl_driver import Driver, wait_until
@@ -10,11 +9,9 @@ CLEAR = "\x1b[2J"
 CLIPBOARD = "\x1b]52;c;cGFzdGVk\x1b\\"
 HYPERLINK = "\x1b]8;;https://evil.example\x1b\\"
 
-
 def test_clean_keeps_text_newlines_and_tabs_but_no_terminal_sequences():
     assert ui.clean(f"a{CLEAR}b{CLIPBOARD}c{HYPERLINK}link\x1b]8;;\x1b\\") == "abclink"
     assert ui.clean("one\ntwo\tthree") == "one\ntwo\tthree"
-
 
 def test_escapes_in_a_reply_and_a_command_are_shown_as_text(tmp_path):
     srv = FakeResponses([

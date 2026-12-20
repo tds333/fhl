@@ -1,7 +1,6 @@
 """A WebSocket client for the Responses API's WebSocket mode, standard library only (the runtime runs on Python 3.15
 with no packages). Text frames of JSON in both directions; enough of RFC 6455 for that: the handshake, masked client
 frames, fragmented server messages, ping and close."""
-from __future__ import annotations
 
 import base64
 import hashlib
@@ -17,7 +16,6 @@ from typing import Any, Callable
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-
 class HandshakeError(Exception):
     """The server did not switch protocols: *status* and *body* are its HTTP answer."""
 
@@ -25,10 +23,8 @@ class HandshakeError(Exception):
         super().__init__(f"HTTP {status}")
         self.status, self.body, self.headers = status, body, headers
 
-
 class Closed(Exception):
     """The connection ended (a close frame, or the socket went away)."""
-
 
 def _proxy_for(scheme: str, host: str) -> str | None:
     """Return an HTTP(S) proxy URL for *host* when configured and not bypassed by NO_PROXY."""
@@ -38,7 +34,6 @@ def _proxy_for(scheme: str, host: str) -> str | None:
     http_scheme = "https" if scheme in ("wss", "https") else "http"
     proxy = proxies.get(http_scheme) or proxies.get("http")
     return proxy if proxy and proxy.startswith(("http://", "https://")) else None
-
 
 def _connect(host: str, port: int, scheme: str, timeout: float,
              on_socket: Callable[[socket.socket], Any] | None = None) -> socket.socket:
@@ -81,7 +76,6 @@ def _connect(host: str, port: int, scheme: str, timeout: float,
         raw.close()
         raise HandshakeError(code or 502, first, {})
     return raw
-
 
 class WebSocket:
     def __init__(self, url: str, headers: dict[str, str], timeout: float = 1800.0,
@@ -201,7 +195,6 @@ class WebSocket:
             self.sock.close()
         except OSError:
             pass
-
 
 def _mask(data: bytes, mask: bytes) -> bytes:
     """XOR with the 4-byte mask, a word at a time (a request carries the whole transcript)."""

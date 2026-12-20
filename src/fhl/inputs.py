@@ -1,5 +1,4 @@
 """What the person types: slash-command and @file completion, image paths in a message, and `!command`."""
-from __future__ import annotations
 
 import os
 import re
@@ -30,7 +29,6 @@ GENERATED = re.compile(r"(^|/)(__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_ca
 IMAGE_RE = re.compile(r"""'([^']+?\.(?:png|jpe?g|gif|webp))'|"([^"]+?\.(?:png|jpe?g|gif|webp))"|"""
                       r"""((?:[^\s'"\\]|[\u00a0\u202f]|\\.)+\.(?:png|jpe?g|gif|webp))(?=$|[\s,.;:)!?])""", re.I)
 
-
 def existing(raw: str, cwd: Path) -> Path | None:
     """The file *raw* names, relative to *cwd* unless absolute; a typed or copied screenshot name with a plain space
     before AM/PM also finds the file macOS wrote with a narrow no-break space there, and the other way round."""
@@ -43,7 +41,6 @@ def existing(raw: str, cwd: Path) -> Path | None:
         if other != path and other.is_file():
             return other
     return None
-
 
 def _image_file(raw: str, cwd: Path, *, shell_escaped: bool) -> Path | None:
     """Try the literal filename first: backslashes may be part of a POSIX name or a Windows path separator."""
@@ -67,7 +64,6 @@ def _image_file(raw: str, cwd: Path, *, shell_escaped: bool) -> Path | None:
         if unescaped != raw:
             return existing(unescaped, cwd)
     return None
-
 
 class FileIndex:
     """The project's files for @ completion: `git ls-files` (tracked and untracked, not ignored) in a repository,
@@ -125,7 +121,6 @@ class FileIndex:
         scored = [(r, len(p), p) for p in files + self.dirs for r in [rank(p.rstrip("/"))] if r is not None]
         return [p for _, _, p in sorted(scored)[:limit]]
 
-
 class ProjectHistory(FileHistory):
     """What was sent, from every folder, in one file (FileHistory's format, each entry's comment line naming the
     folder it was sent from): ↑ and Ctrl-R go through this folder's messages first, newest first, then the rest."""
@@ -165,7 +160,6 @@ class ProjectHistory(FileHistory):
             for line in string.split("\n"):
                 f.write(f"+{line}\n".encode("utf-8", errors="replace"))
 
-
 class InputCompleter(Completer):
     def __init__(self, commands: Iterable[str], files: FileIndex) -> None:
         self.commands = sorted(commands)
@@ -182,7 +176,6 @@ class InputCompleter(Completer):
         if word.startswith("@"):
             for path in self.files.matches(word[1:]):
                 yield Completion("@" + path, start_position=-len(word), display=path)
-
 
 def find_images(text: str, cwd: Path, max_bytes: int = attachments.OUTPUT_MAX, *,
                 remaining: int = attachments.IMAGES_MAX) -> tuple[list[tuple[Path, bytes]], list[str]]:
@@ -204,7 +197,6 @@ def find_images(text: str, cwd: Path, max_bytes: int = attachments.OUTPUT_MAX, *
         except (ValueError, OSError) as exc:
             problems.append(f"{path} was not attached ({exc})")
     return images, problems
-
 
 def clipboard_image() -> bytes | None:
     """The image on the clipboard as PNG bytes, or None. macOS reads it with osascript (PNG, or TIFF converted with
@@ -240,7 +232,6 @@ def clipboard_image() -> bytes | None:
         return None
     return None
 
-
 def image_path(text: str, cwd: Path) -> Path | None:
     """The image file that *text* names, when the whole text is one path (a file dragged into the terminal)."""
     raw = text.strip()
@@ -250,7 +241,6 @@ def image_path(text: str, cwd: Path) -> Path | None:
     if "\n" in raw or not re.search(r"\.(png|jpe?g|gif|webp)$", raw, re.I):
         return None
     return _image_file(raw, cwd, shell_escaped=not quoted)
-
 
 def run_shell(command: str, cwd: Path, max_chars: int = 40000,
               started: Any = None, output: list[bytes] | None = None) -> tuple[int, str]:
@@ -275,13 +265,11 @@ def run_shell(command: str, cwd: Path, max_chars: int = 40000,
         raise
     return proc.returncode, truncate_middle(b"".join(chunks).decode("utf-8", "replace"), max_chars, None)
 
-
 def shown_so_far(chunks: list[bytes], limit: int = 200_000) -> str:
     """The end of what a running command has written, as text, for its live tail: a line a progress bar redraws
     with carriage returns as it now stands."""
     text = b"".join(chunks[-200:])[-limit:].decode("utf-8", "replace").replace("\r\n", "\n")
     return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n"))
-
 
 def stop_shell(proc: Any) -> None:
     import signal

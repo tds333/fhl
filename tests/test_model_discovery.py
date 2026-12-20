@@ -1,5 +1,4 @@
 """Every model picker shares safe errors and short, offline discovery requests."""
-from __future__ import annotations
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +17,6 @@ from fhl.runtime import auth
 from fhl import config as fhl_config
 
 PRIVATE = "fixture-private-response"
-
 
 @pytest.fixture
 def model_service():
@@ -57,19 +55,10 @@ def model_service():
         thread.join(timeout=2)
         assert all(path.startswith("/v1/models") for path in paths), paths
 
-
-
 def command():
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
     return subprocess.run([sys.executable, "-m", "fhl", "models"],
                           capture_output=True, text=True, env=env, timeout=12)
-
-
-
-
-
-
-
 
 def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     fhl_config.write_settings({"provider": "openai-responses", "auth": "chatgpt"})
@@ -90,5 +79,4 @@ def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     assert cli.cmd_models(argparse.Namespace(provider=None, sync=False)) == 0
     assert calls == [("token", 60), ("list", 5), ("metadata", 5)]
     assert not capsys.readouterr().err
-
 

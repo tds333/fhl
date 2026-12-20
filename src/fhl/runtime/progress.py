@@ -1,5 +1,4 @@
 """Opt-in progress communication; reminders ride existing model requests, never start their own."""
-from __future__ import annotations
 
 import time
 from typing import Callable
@@ -22,7 +21,6 @@ REMINDER = ("[harness] The user hasn't heard from you in a while. As you continu
 SILENT_RESPONSES = 5
 SILENT_SECONDS = 60
 MAX_REMINDERS = 3
-
 
 class Reminder:
     """One user turn's silence budget. Tool output and reasoning are not user-facing progress reports."""

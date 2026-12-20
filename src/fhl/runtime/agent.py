@@ -18,7 +18,6 @@ calltrace.trace_dir(root), where the model does not look for the context it remo
 
 Standard library only, Python 3.15+: the runtime is copied into task containers that have Python 3.15.
 """
-from __future__ import annotations
 
 import base64
 import contextlib
@@ -97,7 +96,6 @@ USAGE_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded"
 def _per_million(inp: float, cached: float, write: float, out: float) -> dict[str, float]:
     return {"input": inp / 1e6, "cached_input": cached / 1e6, "cache_write": write / 1e6, "output": out / 1e6}
 
-
 # USD per token, the prices the model sees in its status line; unknown models show no cost rather than a wrong one.
 # Official standard rates (developers.openai.com/api/docs/pricing, read 2026-10-11): input, cached input, cache write,
 # output. A request with more than LONG_CONTEXT_ABOVE input tokens is billed entirely at its "long" rates.
@@ -164,7 +162,6 @@ PRICING: dict[str, dict[str, Any]] = {
     "grok-4": _per_million(3.00, 0.75, 3.00, 15.00),
 }
 
-
 def cached_pricing(model: str) -> dict[str, Any] | None:
     """Per-token pricing from models.json (populated by `fhl models --sync`), when not in PRICING."""
     try:
@@ -180,7 +177,6 @@ def cached_pricing(model: str) -> dict[str, Any] | None:
     except (OSError, ValueError):
         pass
     return None
-
 
 def base_model(model: Any) -> str:
     """The model's own name without a gateway or provider prefix, for the built-in tables: gw-gpt-6-astra ->
@@ -307,7 +303,6 @@ def tool_specs(user: str = "root", *, interactive: bool = True) -> list[dict[str
     params["required"].append("description")
     return specs
 
-
 def _tool_specs(user: str) -> list[dict[str, Any]]:
     return [
     {
@@ -330,18 +325,14 @@ def _tool_specs(user: str) -> list[dict[str, Any]]:
     },
     ]
 
-
 TOOLS: list[dict[str, Any]] = tool_specs("root")
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 def now() -> float:
     return time.time()
 
-
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
 
 def read_json(path: Path, default: Any) -> Any:
     try:
@@ -349,14 +340,12 @@ def read_json(path: Path, default: Any) -> Any:
     except FileNotFoundError:
         return default
 
-
 def write_json(path: Path, data: Any) -> bytes:
     raw = (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_bytes(raw)
     os.replace(tmp, path)
     return raw
-
 
 def src_hash(src: Path) -> str:
     h = hashlib.sha256()
@@ -366,7 +355,6 @@ def src_hash(src: Path) -> str:
             h.update(p.read_bytes())
     return h.hexdigest()
 
-
 def image_part(data: bytes) -> dict[str, Any] | None:
     """An input_image part for *data*, or None when it is not a png/jpeg/gif/webp image."""
     mime = image_mime(data)
@@ -375,14 +363,12 @@ def image_part(data: bytes) -> dict[str, Any] | None:
     return {"type": "input_image", "image_url": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}",
             "detail": "auto"}
 
-
 REQUIRED_ARGS = {"bash": ("command",)}
 NO_RESULT = "[harness] this tool call has no result: the agent process stopped before it returned"
 # The APIs' answers to a tool call without a result (Messages, Responses, Chat Completions).
 UNPAIRED = re.compile(r"`tool_use` ids were found without `tool_result` blocks|No tool output found for function call|"
                       r"must be followed by tool messages responding to each|number of function response parts|"
                       r"not the same number of function calls and responses", re.I)
-
 
 def invalid_arguments(name: str | None, args: Any) -> str | None:
     """Why a tool call cannot run as given, or None. Streamed tool inputs can arrive truncated or mistyped."""
@@ -396,9 +382,7 @@ def invalid_arguments(name: str | None, args: Any) -> str | None:
         return "bash: timeout_s must be a number of seconds; nothing was run"
     return None
 
-
 IMAGE_TOKENS_EST = 1500                # a rough per-image figure for the display's estimate (not billed, not sent)
-
 
 def text_size(value: Any) -> tuple[int, int]:
     """(JSON characters without image data, number of images) of transcript items. An image is hundreds of KB of
@@ -418,7 +402,6 @@ def text_size(value: Any) -> tuple[int, int]:
 
     return len(json.dumps(strip(value), ensure_ascii=False)), images
 
-
 def estimate_tokens(t0: int, before: list[Any], after: list[Any]) -> tuple[int | None, int, int]:
     """The context after an edit, from the context before it (*t0* tokens): text scaled by its size, images counted.
     Returns (estimate, images before, images after)."""
@@ -428,11 +411,9 @@ def estimate_tokens(t0: int, before: list[Any], after: list[Any]) -> tuple[int |
     text = max(t0 - bi * IMAGE_TOKENS_EST, 0)
     return round(text * a / b + ai * IMAGE_TOKENS_EST), bi, ai
 
-
 IMAGE_TYPES = ("input_image", "image", "image_url")     # Responses, Messages, Chat Completions
 TEXT_TYPES = (None, "text", "input_text", "output_text")
 VIEW_LABEL_CHARS = 400                 # text a model may add beside the images it views ("[screenshot of ...]")
-
 
 def image_payload(part: dict[str, Any]) -> str:
     """An image part's data (a data: URL, base64, or a URL), whichever of the three formats it is in."""
@@ -441,7 +422,6 @@ def image_payload(part: dict[str, Any]) -> str:
         return str(src.get("data") or src.get("url") or "")
     url = part.get("image_url")
     return str((url.get("url") if isinstance(url, dict) else url) or "")
-
 
 def image_size(payload: str) -> dict[str, int]:
     """{"kb": size, "w": width, "h": height} of a base64 image (width and height when the header gives them)."""
@@ -465,7 +445,6 @@ def image_size(payload: str) -> dict[str, int]:
             i += 2 + length
     return out
 
-
 def _edit_tokens(value: Any, out: list[tuple[str, str]]) -> None:
     """A transcript flattened for comparing two versions of it: ("t", text), ("i", image data), ("u", a user
     message's own fields) and ("o", anything else's own fields). A string content and a list of one text block are
@@ -487,7 +466,6 @@ def _edit_tokens(value: Any, out: list[tuple[str, str]]) -> None:
             _edit_tokens(value.get("content"), out)
     elif value is not None:
         out.append(("o", json.dumps(value)))
-
 
 def viewed_images(before: list[Any], after: list[Any]) -> list[dict[str, int]] | None:
     """When an edit only puts images into the transcript, the way the prompt tells the model to view one, the new
@@ -514,7 +492,6 @@ def viewed_images(before: list[Any], after: list[Any]) -> list[dict[str, int]] |
         return None
     return [image_size(d) for d in added]
 
-
 def strip_image_parts(items: list[dict[str, Any]]) -> int:
     """Replace every input_image part in *items* with a short text stand-in. Returns how many were removed."""
     removed = 0
@@ -533,7 +510,6 @@ def strip_image_parts(items: list[dict[str, Any]]) -> int:
         it["content"] = kept
     return removed
 
-
 def strip_reasoning_items(items: list[dict[str, Any]]) -> int:
     """Remove every reasoning item from *items* in place. Returns how many were removed."""
     kept = [it for it in items if it.get("type") != "reasoning"]
@@ -541,14 +517,11 @@ def strip_reasoning_items(items: list[dict[str, Any]]) -> int:
     items[:] = kept
     return removed
 
-
 def dev_message(text: str) -> dict[str, Any]:
     return {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": text}]}
 
-
 def user_message(parts: list[dict[str, Any]]) -> dict[str, Any]:
     return {"type": "message", "role": "user", "content": parts}
-
 
 def truncate_middle(text: str, limit: int, full_path: str | None) -> str:
     if limit <= 0 or len(text) <= limit:
@@ -558,7 +531,6 @@ def truncate_middle(text: str, limit: int, full_path: str | None) -> str:
     removed = len(text) - head - tail
     where = f"; full output: {full_path}" if full_path else ""
     return text[:head] + f"\n…[{removed} chars truncated{where}]…\n" + text[-tail:]
-
 
 class ModelError(Exception):
     """An API call that failed for good. *status* 0: no answer at all (the connection, not the service)."""
@@ -586,7 +558,6 @@ class ModelError(Exception):
         return ("no tool call found for function call output" in message.lower()
                 or bool(UNPAIRED.search(message)))
 
-
 def image_input_error(body: str) -> bool:
     """Some gateways report image validation as an HTTP 200 stream with an unknown error code."""
     # A generic processing failure can also be transient. Only treat an explicit input rejection as permanent.
@@ -595,7 +566,6 @@ def image_input_error(body: str) -> bool:
         return True
     return bool(re.search(r"input_image image_url normalization error|\binvalid_image(?:_[a-z]+)?\b|"
                           r"\binvalid image\b|\bimage data\b.*\b(?:invalid|valid image|decode)\b", body, re.I))
-
 
 def _connection_problem(exc: BaseException | None) -> str:
     """What went wrong with a connection, in words rather than an exception's repr."""
@@ -618,9 +588,7 @@ def _connection_problem(exc: BaseException | None) -> str:
         return f"the connection failed ({type(exc).__name__}: {exc})" if str(exc) else "the connection failed"
     return str(exc) if exc else "no answer"
 
-
 LOCAL_REFUSED_TRIES = 3          # attempts at an address on this machine that refuses, before the turn says so
-
 
 def refused_here(exc: BaseException, api_base: Any) -> bool:
     """A connection refused by an address on this machine (localhost, 127.x, ::1): nothing listens there."""
@@ -630,7 +598,6 @@ def refused_here(exc: BaseException, api_base: Any) -> bool:
         or "errno 61" in str(exc).lower() or "errno 111" in str(exc).lower()
     host = (urlparse(str(api_base or "")).hostname or "").lower()
     return refused and (host in ("localhost", "::1", "0.0.0.0") or host.startswith("127."))
-
 
 def error_detail(body: str) -> str:
     """The message inside a service's error body: {"error": {"message"}} (OpenAI, Anthropic, most gateways), a list
@@ -658,7 +625,6 @@ def error_detail(body: str) -> str:
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip()
     return text[:400] or "no details"
 
-
 def _innermost(message: str) -> str:
     """A gateway (LiteLLM, say) puts the service's whole error body inside its own message: "litellm.APIError: …
     {"error": {"message": "You have exceeded your monthly quota"}} … model group failed". The service's message is
@@ -675,29 +641,23 @@ def _innermost(message: str) -> str:
                 return deeper
     return re.sub(r"\s+", " ", message).strip()[:400]
 
-
 def retry_delay(attempt: int) -> float:
     return RETRY_DELAY_S * 2 ** min(attempt, 32) * random.uniform(0.9, 1.1)
-
 
 def connection_failure(exc: BaseException) -> bool:
     cause = getattr(exc, "reason", exc)
     return isinstance(cause, (ConnectionError, socket.gaierror)) or getattr(cause, "errno", None) in (
         errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH)
 
-
 def network_error(exc: BaseException) -> bool:
     return connection_failure(exc) or isinstance(exc, (
         urllib.error.URLError, TimeoutError, http.client.HTTPException, ssl.SSLError))
 
-
 class Cancelled(Exception):
     """The person stopped the turn (Agent.cancel from another thread)."""
 
-
 class SessionBusy(RuntimeError):
     """Another fhl process is currently running a turn in this session directory."""
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 def plan_signs(cfg: dict[str, Any]) -> bool:
@@ -716,7 +676,6 @@ def plan_signs(cfg: dict[str, Any]) -> bool:
     if env and env != default.api_key_env and _providers.api_key(str(env)):
         return False
     return _auth.Store().has_login()
-
 
 class Agent:
     # Session metadata can retain an older version after an upgrade.
@@ -2056,7 +2015,6 @@ class Agent:
             if not calls and resp.get("status") != "incomplete":
                 return ("replied" if interactive else "done"), reply
 
-
 def main() -> int:
     agent = Agent()
     try:
@@ -2081,7 +2039,6 @@ def main() -> int:
                 pass
         (agent.state_dir / "last_error.txt").write_text(tb, encoding="utf-8")
         return 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,5 +1,4 @@
 """Built-in slash commands that are messages: /init and /review only."""
-from __future__ import annotations
 
 import io
 from rich.console import Console
@@ -7,7 +6,6 @@ from rich.console import Console
 from fhl import config as fhl_config
 from fhl import commands, hooks, session, ui
 from fhl.runtime import agent as rt, auth
-
 
 def test_only_builtin_message_commands_remain(tmp_path, isolated_home):
     mine = auth.config_home() / "commands"
@@ -29,7 +27,6 @@ def test_only_builtin_message_commands_remain(tmp_path, isolated_home):
     assert "Do not change any file." in commands.expand(project, "/review", project=False)
     assert commands.expand(project, "/init custom", project=False).endswith("\n\ncustom")
     assert commands.expand(project, "/nothing here", project=False) is None
-
 
 def test_run_headless_uses_session_workdir_for_hooks_renderer_and_commands(tmp_path, isolated_home, monkeypatch):
     project = tmp_path / "proj"

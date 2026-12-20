@@ -7,7 +7,6 @@ hints on the right.
 When the model shrinks its context the bar moves up to a stage above the input, plays a slam there (meter.py) and
 moves back.
 """
-from __future__ import annotations
 
 import os
 import re
@@ -79,19 +78,16 @@ WORD = re.compile(r"[\w./~:@%+=-]+")                  # what a double click sele
 mouse_capture = [True]                                # off (/mouse): the terminal's own selection works
 _questions: list[Application[Any]] = []                # the questions (pickers, waits) on screen, newest last
 
-
 def pad(text: str, width: int) -> str:
     """*text* padded with spaces to *width* terminal cells: str.ljust counts characters, and a row with CJK or an
     emoji in it came out wider than the rest."""
     return text + " " * max(width - get_cwidth(text), 0)
-
 
 def redraw_questions() -> None:
     """A question on screen draws the log above it again: what the model prints while a picker is open shows."""
     for app in list(_questions):
         if app.is_running:
             app.invalidate()
-
 
 def run_question(app: Application[Any], **kwargs: Any) -> Any:
     _questions.append(app)
@@ -100,7 +96,6 @@ def run_question(app: Application[Any], **kwargs: Any) -> Any:
     finally:
         if app in _questions:
             _questions.remove(app)
-
 
 class Host(Protocol):
     busy: bool
@@ -114,7 +109,6 @@ class Host(Protocol):
     def expand_last(self) -> None: ...
     def take_back(self) -> str | None: ...
 
-
 def fit(text: str, width: int) -> str:
     """Cut *text* to *width* terminal cells, ending with … when cut."""
     if get_cwidth(text) <= width:
@@ -126,7 +120,6 @@ def fit(text: str, width: int) -> str:
             break
         out, used = out + ch, used + w
     return out + "…"
-
 
 def hold_screen(app: Application[Any]) -> None:
     """Keep the alternate screen when `app` ends: the session's apps run one after another on one fixed screen,
@@ -154,9 +147,7 @@ def hold_screen(app: Application[Any]) -> None:
     renderer.reset = lambda _scroll=False, leave_alternate_screen=True: reset(_scroll, False)  # type: ignore[method-assign]
     renderer.erase = erase  # type: ignore[method-assign]
 
-
 Pos = tuple[int, int]                          # (line in the log, cell in the line)
-
 
 class ScreenLog:
     """Everything the session prints, for the full screen: the Console writes here as to a terminal and the pane
@@ -420,7 +411,6 @@ class ScreenLog:
     def window(self) -> Window:
         return Window(LogControl(self), wrap_lines=False)
 
-
 def cells(text: str, start: int, end: int) -> str:
     """The characters of *text* that sit in terminal cells start..end (end not included)."""
     out, col = [], 0
@@ -429,7 +419,6 @@ def cells(text: str, start: int, end: int) -> str:
             out.append(ch)
         col += get_cwidth(ch)
     return "".join(out)
-
 
 def highlight(frags: Fragments, start: int, end: int, mark: str = " reverse") -> Fragments:
     """*frags* with cells start..end shown reversed (a selection), or in the style *mark* (a match)."""
@@ -440,7 +429,6 @@ def highlight(frags: Fragments, start: int, end: int, mark: str = " reverse") ->
             out.append((st + mark if start <= col < end else st, ch))
             col += get_cwidth(ch)
     return out
-
 
 class LogConsole:
     """Wraps the session's rich Console on the full screen: every print is kept, with the log line it starts on, so
@@ -527,7 +515,6 @@ class LogConsole:
                 line += text.count("\n")
             self.log.splice(self.starts[n], "".join(texts), whole=n == 0 and not preserve_view)
 
-
 class LogControl(UIControl):
     def __init__(self, log: ScreenLog) -> None:
         self.log = log
@@ -558,7 +545,6 @@ class LogControl(UIControl):
     def is_focusable(self) -> bool:
         return False
 
-
 def copy_to_clipboard(text: str, output: Any) -> None:
     """pbcopy, xclip or wl-copy when there is one; otherwise OSC 52, which asks the terminal itself (also over ssh)."""
     import base64
@@ -574,7 +560,6 @@ def copy_to_clipboard(text: str, output: Any) -> None:
     output.write_raw("\x1b]52;c;" + base64.b64encode(text.encode()).decode() + "\x07")
     output.flush()
 
-
 class ShellMark(Processor):
     """In shell mode the `!` (or `!!`) the input starts with is the prompt: coloured, and set off from the command
     by a space where the `› ` was. Drawn after a mark of its own as well, it read "! !ls"."""
@@ -588,7 +573,6 @@ class ShellMark(Processor):
         return Transformation([("class:prompt.shell", "!" * n + " ")] + list(frags[n:]),
                               source_to_display=lambda i: i if i < n else i + 1,
                               display_to_source=lambda i: min(i, n) if i <= n else i - 1)
-
 
 def editor_command(path: str, text: str) -> list[str]:
     """$VISUAL or $EDITOR (else nano or vi) on *path*, told to put the cursor at the end of *text* where its
@@ -611,7 +595,6 @@ def editor_command(path: str, text: str) -> list[str]:
     elif name in ("emacs", "emacsclient", "micro"):
         argv.append(f"+{line}:{col}")
     return argv + [path]
-
 
 class InputBuffer(Buffer):
     """Collapsed pastes and images are single editable units, including vi edits and the kill ring."""
@@ -732,7 +715,6 @@ class InputBuffer(Buffer):
         deleted = self.text[start:end]
         self.restore_document(Document(self.text[:start] + self.text[end:], start))
         return deleted
-
 
 class InputArea:
     """One Application, run once per message: `read()` returns the text when Enter sends it."""
@@ -1421,12 +1403,10 @@ class InputArea:
             out += [(c.style(), c.ch) for c in row]
         return out
 
-
 # ---- pickers ---------------------------------------------------------------------------------------------------- #
 PICKER_ROWS = 10
 PICKER_SHORT = 6                                      # rows: a list this short is shown whole, wrapped if need be
 PICKER_LABEL = 36                                     # cells: beside labels longer than this, details drift too far
-
 
 def wrap(text: str, width: int) -> list[str]:
     """*text* in lines of at most *width* cells, broken at spaces where there are some: a command the person is
@@ -1444,7 +1424,6 @@ def wrap(text: str, width: int) -> list[str]:
         else:
             line = f"{line} {word}" if line else word
     return lines + [line] if line or not lines else lines
-
 
 def picker_body(title: str, rows: list[tuple[str, str]], shown: list[int], at: int, width: int, *,
                 subtitle: str = "", hint: str = "", height: int | None = None) -> Fragments:
@@ -1507,7 +1486,6 @@ def picker_body(title: str, rows: list[tuple[str, str]], shown: list[int], at: i
         out.append(("class:dim", " " + fit(hint, max(width - 2, 1))))
     return out
 
-
 def _modal(parts: list[Any], kb: KeyBindings, *, style: Any, input: Any, output: Any, log: ScreenLog | None,
            focus: Any = None, refresh: float | None = None) -> Application[Any]:
     """One question on the screen in place of the input: under the log on the full screen, else where the input was."""
@@ -1526,13 +1504,11 @@ def _modal(parts: list[Any], kb: KeyBindings, *, style: Any, input: Any, output:
     app.ttimeoutlen = 0.05
     return app
 
-
 def _columns(app: Application[Any]) -> int:
     try:
         return app.output.get_size().columns
     except Exception:  # noqa: BLE001
         return 80
-
 
 def select(title: str, rows: list[tuple[str, str]], *, style: Any, subtitle: str = "", initial: int = 0,
            filterable: bool = True, input: Any = None, output: Any = None, log: ScreenLog | None = None,
@@ -1622,18 +1598,15 @@ def select(title: str, rows: list[tuple[str, str]], *, style: Any, subtitle: str
     except (KeyboardInterrupt, EOFError):
         return None
 
-
 def confirm(question: str, *, style: Any, yes: str = "Yes", no: str = "No", input: Any = None,
             output: Any = None) -> bool:
     return select(question, [(yes, ""), (no, "")], style=style, filterable=False, input=input, output=output) == 0
-
 
 def secret(title: str, *, style: Any, subtitle: str = "", input: Any = None, output: Any = None,
            log: ScreenLog | None = None) -> str | None:
     """A line typed or pasted without being shown, a dot per character: Enter returns it, Esc gives it up (None).
     It is held in this one buffer only, which has no history and is gone when the question closes."""
     return ask(title, style=style, subtitle=subtitle, input=input, output=output, log=log, hidden=True)
-
 
 def ask(title: str, *, style: Any, subtitle: str = "", default: str = "", input: Any = None, output: Any = None,
         log: ScreenLog | None = None, hidden: bool = False) -> str | None:
@@ -1682,9 +1655,7 @@ def ask(title: str, *, style: Any, subtitle: str = "", default: str = "", input:
     finally:
         buffer.reset()
 
-
 TAIL_LINES = 5                                        # of a running command's output, while it runs
-
 
 def wait(label: str, work: Callable[[], Any], *, style: Any, input: Any = None, output: Any = None,
          log: ScreenLog | None = None, tail: Callable[[], str] | None = None) -> tuple[bool, Any]:
@@ -1753,13 +1724,11 @@ def wait(label: str, work: Callable[[], Any], *, style: Any, input: Any = None, 
         raise box["error"]
     return True, box.get("result")
 
-
 def _rows(app: Application[Any]) -> int:
     try:
         return app.output.get_size().rows
     except Exception:  # noqa: BLE001
         return 24
-
 
 def ago(ts: float, now: Callable[[], float] = time.time) -> str:
     s = max(0, int(now() - ts))
@@ -1772,7 +1741,6 @@ def ago(ts: float, now: Callable[[], float] = time.time) -> str:
     if s < 2 * 86400:
         return "yesterday"
     return f"{s // 86400}d ago" if s < 30 * 86400 else time.strftime("%Y-%m-%d", time.localtime(ts))
-
 
 def duration(seconds: float) -> str:
     s = int(seconds)

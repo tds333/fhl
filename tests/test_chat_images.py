@@ -1,5 +1,4 @@
 """Malformed image wrappers must not poison Chat Completions requests or resumed conversations (#70)."""
-from __future__ import annotations
 
 import ast
 import copy
@@ -12,7 +11,6 @@ import pytest
 from fake_providers import FakeChat
 from fakes import load_runtime, make_session, meta, transcript
 from fhl.runtime import providers
-
 
 DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII="
 URL = "data:image/png;base64," + DATA
@@ -30,19 +28,15 @@ FORMS = [
     pytest.param({"type": "image", "source": {"type": "url", "url": URL}}, id="anthropic-url"),
 ]
 
-
 def messages(block):
     return [{"role": "user", "content": [{"type": "text", "text": "Keep the investigation."}, block]}]
-
 
 def parts(items):
     return [p for item in items if isinstance(item.get("content"), list) for p in item["content"]]
 
-
 def body(items, **config):
     agent = SimpleNamespace(items=items, cfg={"model": "deepseek-v4-pro", **config}, prompt="test", tools=[])
     return providers.Chat().body(agent)["messages"][1:]
-
 
 def edit_command(additions):
     return "\n".join([
@@ -50,10 +44,8 @@ def edit_command(additions):
         "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'", "t = json.loads(p.read_text())",
         f"t['items'].extend(json.loads({json.dumps(additions)!r}))", "p.write_text(json.dumps(t))", "PY"])
 
-
 def journal(h):
     return [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
-
 
 @pytest.mark.parametrize("block", FORMS)
 def test_image_shapes_are_normalized_only_on_the_wire(block):
@@ -62,7 +54,6 @@ def test_image_shapes_are_normalized_only_on_the_wire(block):
     assert body(items) == messages(NATIVE)
     assert items == original
     assert body(items) == messages(NATIVE)
-
 
 def test_responses_text_parts_are_normalized_on_the_wire():
     items = [{"role": "user", "content": [
@@ -73,7 +64,6 @@ def test_responses_text_parts_are_normalized_on_the_wire():
         {"type": "text", "text": "渲染检查：手册首屏截图"}, NATIVE]}]
     assert items == original
 
-
 @pytest.mark.parametrize("block", [
     {"type": "image_url", "image_url": {"url": "https://example.invalid/a.png", "detail": "low"}},
     {"type": "image_url", "image_url": {"url": URL, "detail": "high"}, "cache_control": {"type": "ephemeral"}},
@@ -82,7 +72,6 @@ def test_native_images_keep_urls_bytes_details_and_cache_markers(block):
     items = messages(block)
     original = copy.deepcopy(items)
     assert body(items) == original and items == original
-
 
 @pytest.mark.parametrize("block", [
     {"type": "input_image", "image_url": URL, "detail": "high"},
@@ -96,7 +85,6 @@ def test_repaired_images_keep_detail_and_cache_control(block):
         "type": "image_url", "image_url": {"url": URL, "detail": "high"},
         "cache_control": {"type": "ephemeral"}}
     assert items == original
-
 
 @pytest.mark.parametrize("block", [
     {"type": "image_url"}, {"type": "image_url", "image_url": None},
@@ -117,7 +105,6 @@ def test_unusable_images_become_text_without_changing_original_items(block):
                                      "cache_control": {"type": "ephemeral"}}
     assert items == original
 
-
 def test_only_content_images_are_changed():
     items = [
         {"role": "assistant", "content": "", "reasoning_content": "keep reasoning", "tool_calls": [
@@ -129,14 +116,12 @@ def test_only_content_images_are_changed():
     original = copy.deepcopy(items)
     assert body(items) == original and items == original
 
-
 def test_openrouter_cache_marking_follows_normalization_without_changing_items():
     items = messages({"type": "image_url", "image_url": URL})
     original = copy.deepcopy(items)
     sent = body(items, api_base="https://openrouter.ai/api/v1", model="anthropic/claude-opus-5-5")
     assert parts(sent)[-1] == {**NATIVE, "cache_control": {"type": "ephemeral"}}
     assert items == original
-
 
 @pytest.mark.parametrize("block", FORMS + [pytest.param({"type": "image_url"}, id="unusable")])
 @pytest.mark.parametrize("edited", [False, True], ids=["resumed", "edited"])
@@ -180,7 +165,6 @@ def test_strict_gateway_accepts_images_and_continue_after_restart(tmp_path, bloc
         assert (NATIVE if block.get("image_url") or block.get("source") else
                 {"type": "text", "text": UNAVAILABLE}) in sent
 
-
 @pytest.mark.parametrize("block", FORMS)
 def test_rejected_image_data_is_removed_even_when_transcript_uses_another_shape(tmp_path, block):
     srv = FakeChat([("error", 422, {"error": {"message": "invalid image data"}}), {"content": "recovered"}])
@@ -199,7 +183,6 @@ def test_rejected_image_data_is_removed_even_when_transcript_uses_another_shape(
     assert not any(p.get("type") in ("image_url", "image", "input_image") for p in parts(transcript(h)))
     assert {"type": "text", "text": providers.IMAGE_REMOVED} in parts(srv.requests[1]["messages"])
     assert len([e for e in journal(h) if e["kind"] == "image_strip"]) == 1
-
 
 @pytest.mark.parametrize("rejection", [
     MISSING_URL, "messages[1].content: unknown variant `unsupported_attachment`",
@@ -230,7 +213,6 @@ def test_422_content_schema_rejection_reverts_only_a_pending_edit(tmp_path, reje
     assert len([e for e in journal(h) if e["kind"] == "transcript_revert"]) == 1
     assert "HTTP 422" in json.dumps(srv.requests[-1]["messages"])
 
-
 def test_422_missing_tool_call_id_restores_last_accepted_transcript(tmp_path):
     additions = [{"role": "tool", "content": "result without an id"}]
     edit = {"tool_calls": [("bash", {"command": edit_command(additions)})]}
@@ -248,7 +230,6 @@ def test_422_missing_tool_call_id_restores_last_accepted_transcript(tmp_path):
     assert not any(item.get("role") == "tool" and not item.get("tool_call_id") for item in transcript(h))
     assert len([e for e in journal(h) if e["kind"] == "transcript_revert"]) == 1
     assert "HTTP 422" in json.dumps(srv.requests[-1]["messages"])
-
 
 @pytest.mark.parametrize("message,reverted", [
     ("tools[0]: missing field `name`", False),
@@ -273,7 +254,6 @@ def test_422_recovery_is_bounded_and_unrelated_errors_do_not_revert(tmp_path, me
     assert len([e for e in journal(h) if e["kind"] == "transcript_revert"]) == int(reverted)
     assert not any(e["kind"] == "image_strip" for e in journal(h))
 
-
 def test_a_schema_error_naming_image_url_is_not_an_image_rejection(tmp_path):
     message = ("Failed to deserialize the JSON body into the target type: messages[1]: unknown variant "
                "`input_text`, expected one of `text`, `image_url`, `file`")
@@ -292,7 +272,6 @@ def test_a_schema_error_naming_image_url_is_not_an_image_rejection(tmp_path):
     assert len(srv.requests) == 1
     assert NATIVE in parts(transcript(h))
     assert not [e for e in journal(h) if e["kind"] == "image_strip"]
-
 
 def test_runtime_changes_stay_python315_compatible():
     for name in ("providers.py", "agent.py"):

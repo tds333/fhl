@@ -1,5 +1,4 @@
 """Large screenshots go to the scripted model as bounded copies, not the originals."""
-from __future__ import annotations
 
 import base64
 import os
@@ -67,7 +66,6 @@ JPEG = base64.b64decode(
     'ASEUBIRQEhFASEUBIRQEhFASEUBIRQEhFASEUBIRQEhFASEUBIRQEhFASEUBIRQEhFASEUBIRQEh'
     'FASEUBIRQEhFASEUBIRQEhFAf//Z')
 
-
 @pytest.fixture()
 def screenshot(tmp_path):
     def chunk(name, data):
@@ -82,7 +80,6 @@ def screenshot(tmp_path):
     assert 4_000_000 < path.stat().st_size < 20_000_000
     return path
 
-
 def sent_image(model):
     part = model.requests[0]['input'][-1]['content'][-1]
     assert part['type'] == 'input_image' and part['image_url'].startswith('data:image/png;base64,')
@@ -92,7 +89,6 @@ def sent_image(model):
     w, h = struct.unpack_from('!II', data, 16)
     assert 0 < w < 1800 and abs(w - 2 * h) <= 1
     return data
-
 
 @requires_tool
 @pytest.mark.parametrize('kind', ['named', 'clipboard', 'drop'])
@@ -121,7 +117,6 @@ def test_terminal_large_image(tmp_path, screenshot, monkeypatch, kind):
     finally:
         model.close()
 
-
 @requires_tool
 def test_fitting_bytes_are_untouched_and_smaller_gateway_budgets_keep_jpeg():
     assert attachments.prepare(PNG, len(PNG)) is PNG
@@ -131,7 +126,6 @@ def test_fitting_bytes_are_untouched_and_smaller_gateway_budgets_keep_jpeg():
     assert copy.startswith(b'\xff\xd8\xff')
     w, h = attachments._image_size(copy, 'image/jpeg')
     assert w > 0 and abs(w - 2 * h) <= 1
-
 
 def test_large_corrupt_and_oversize_terminal_images_are_not_attached(tmp_path):
     path = tmp_path / 'bad.png'
@@ -145,12 +139,10 @@ def test_large_corrupt_and_oversize_terminal_images_are_not_attached(tmp_path):
     found, notes = inputs.find_images(path.name, tmp_path)
     assert not found and 'could not read' in notes[0]
 
-
 def test_missing_resizer_explains_the_requirement(monkeypatch):
     monkeypatch.setattr(attachments.shutil, 'which', lambda name: None)
     with pytest.raises(ValueError, match=r'too large .*ImageMagick'):
         attachments.prepare(PNG + b'\0' * 2048, 1024)
-
 
 def test_resizing_uses_an_external_tool(tmp_path, monkeypatch):
     binary = tmp_path / 'bin'
@@ -171,7 +163,6 @@ def test_resizing_uses_an_external_tool(tmp_path, monkeypatch):
     assert attachments.prepare(PNG + b'\0' * 2048, 1024) == PNG
     args = log.read_text().splitlines()
     assert args[args.index('-resize') + 1] == '1x1'
-
 
 def test_multiple_named_images_respect_the_space_left_by_pastes(tmp_path):
     for number in range(3):

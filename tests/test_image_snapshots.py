@@ -1,5 +1,4 @@
 """An explicit local image is a snapshot of what was seen, not a live link to a changing file."""
-from __future__ import annotations
 
 import base64
 import hashlib
@@ -14,10 +13,8 @@ from fhl.runtime import providers
 from fhl.runtime.agent import Agent
 from test_anthropic_images import GIF, JPEG, PNG, WEBP
 
-
 def picture(url):
     return {"type": "image_url", "image_url": {"url": url, "detail": "low"}}
-
 
 def add(h, *parts):
     path = h / "transcript.json"
@@ -25,11 +22,9 @@ def add(h, *parts):
     items.append({"role": "user", "content": [{"type": "text", "text": "inspect"}, *parts]})
     path.write_text(json.dumps({"items": items}))
 
-
 def sent_images(body):
     return [p["image_url"] for m in body["messages"] if isinstance(m.get("content"), list)
             for p in m["content"] if p.get("type") == "image_url"]
-
 
 def test_snapshot_is_stable_across_edits_restarts_and_same_name_reuse(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 3)
@@ -57,7 +52,6 @@ def test_snapshot_is_stable_across_edits_restarts_and_same_name_reuse(tmp_path):
     finally:
         srv.close()
 
-
 def test_missing_or_invalid_image_does_not_remove_valid_neighbors(tmp_path):
     srv = FakeResponses([[say("ok")]])
     try:
@@ -78,7 +72,6 @@ def test_missing_or_invalid_image_does_not_remove_valid_neighbors(tmp_path):
         assert parts[3]["image_url"] == "https://example.test/ok.png"
     finally:
         srv.close()
-
 
 def test_fork_and_provider_switch_replay_the_same_snapshot(tmp_path):
     from fhl.runtime import imagefiles
@@ -101,7 +94,6 @@ def test_fork_and_provider_switch_replay_the_same_snapshot(tmp_path):
         assert base64.b64encode(PNG).decode() in json.dumps(wire)
         assert "base64" not in (branch / "transcript.json").read_text()
 
-
 @pytest.mark.parametrize("bad", ["file://other-host/shot.png", "file:///etc/shot.png", "fhl-image:invalid"])
 def test_only_explicit_local_user_attachments_are_read(tmp_path, bad):
     srv = FakeChat([{"content": "ok"}])
@@ -118,7 +110,6 @@ def test_only_explicit_local_user_attachments_are_read(tmp_path, bad):
         assert not (h / "image-blobs").exists()
     finally:
         srv.close()
-
 
 def test_oversize_and_damaged_snapshots_are_not_sent(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 2)
@@ -138,7 +129,6 @@ def test_oversize_and_damaged_snapshots_are_not_sent(tmp_path):
     finally:
         srv.close()
 
-
 def test_legacy_history_resolves_localhost_uri_before_first_request(tmp_path):
     srv = FakeChat([{"content": "ok"}])
     try:
@@ -152,7 +142,6 @@ def test_legacy_history_resolves_localhost_uri_before_first_request(tmp_path):
         assert "fhl-image:" in json.dumps(transcript(h))
     finally:
         srv.close()
-
 
 @pytest.mark.parametrize("damaged", [PNG[:8], PNG[:-1], PNG[:-13] + bytes([PNG[-13] ^ 1]) + PNG[-12:],
                                      JPEG[:-2], GIF[:-1], WEBP[:-1]],
@@ -177,7 +166,6 @@ def test_damaged_local_image_is_not_frozen_or_sent_beside_a_valid_image(tmp_path
         assert [p.read_bytes() for p in (h / "image-blobs").iterdir()] == [PNG]
     finally:
         srv.close()
-
 
 def test_old_snapshot_of_an_incomplete_png_is_skipped_on_resume(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 2)

@@ -1,5 +1,4 @@
 """AI/ML API: an OpenAI-compatible chat preset listed next to OpenRouter in More services."""
-from __future__ import annotations
 
 import io
 import json
@@ -15,20 +14,16 @@ from fhl import config as fhl_config
 
 KEY = "aimlapi-key-never-shown"
 
-
 @pytest.fixture(autouse=True)
 def no_aimlapi_key(monkeypatch):
     monkeypatch.delenv("AIMLAPI_API_KEY", raising=False)
-
 
 def login(monkeypatch, *args):
     monkeypatch.setattr(sys, "stdin", io.StringIO(KEY + "\n"))
     return cli.main(["login", *args])
 
-
 def new_config(tmp_path):
     return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
-
 
 def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default_login(tmp_path, monkeypatch, capsys):
     seen = []
@@ -46,7 +41,6 @@ def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default
     assert cfg["model"] == "anthropic/claude-opus-5.5"
     assert fhl_config.credentials_problem(cfg) is None
 
-
 def test_login_aimlapi_keeps_existing_default_unless_default_flag_is_passed(monkeypatch, capsys):
     auth.Store().set_api_key("OPENAI_API_KEY", "sk-openai-existing")
     fhl_config.set_default_provider(providers.RESPONSES)
@@ -57,7 +51,6 @@ def test_login_aimlapi_keeps_existing_default_unless_default_flag_is_passed(monk
     assert login(monkeypatch, "aimlapi", "--default") == 0
     assert fhl_config.load_settings()["provider"] == providers.CHAT
     assert fhl_config.load_settings()["api_base"] == "https://api.aimlapi.com/v1"
-
 
 def test_aimlapi_is_listed_next_to_openrouter_in_presets():
     presets = connections.overview()["presets"]
@@ -77,7 +70,6 @@ def test_aimlapi_is_listed_next_to_openrouter_in_presets():
     settings = fhl_config.load_settings()
     assert settings["provider"] == providers.CHAT and settings["api_base"] == "https://api.aimlapi.com/v1"
     assert settings["api_key_env"] == "AIMLAPI_API_KEY" and settings["model"] == "anthropic/claude-opus-5.5"
-
 
 def test_aimlapi_sends_bearer_key_to_chat_completions(tmp_path, monkeypatch):
     monkeypatch.setenv("AIMLAPI_API_KEY", KEY)

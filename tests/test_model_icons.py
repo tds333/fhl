@@ -1,5 +1,4 @@
 """Brand icons for model names (modelicons.py), worked out from a scripted catalog and icon set: no network."""
-from __future__ import annotations
 
 import re
 from pathlib import Path
@@ -28,11 +27,9 @@ ICONS = ["claude", "claude-color", "anthropic", "openai", "meta", "meta-color", 
          "mistral", "mistral-color", "groq", "codex", "codex-color"]
 SVG = b'<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h24v24H0z"/></svg>'
 
-
 @pytest.fixture()
 def index():
     return modelicons.build(CATALOG, ICONS, "1.0.0")
-
 
 @pytest.mark.parametrize("name, icon", [
     ("claude-opus-4-5", "claude-color"),                          # a family's own mark before its maker's
@@ -49,14 +46,11 @@ def index():
 def test_a_model_name_gets_the_icon_of_its_family_or_maker(index, name, icon):
     assert modelicons.icon_for(name, index) == icon
 
-
 def test_without_a_catalog_a_brand_named_in_the_model_name_is_used():
     index = modelicons.build({}, ICONS, "1.0.0")
     assert modelicons.icon_for("claude-opus-4-5", index) == "claude-color"
     assert modelicons.icon_for("mystery-7b", index) == ""
     assert modelicons.icon_for("gpt-5", modelicons.build(CATALOG, [], "1.0.0")) == ""   # no icon set, no icons
-
-
 
 # what the interface asks for besides model names: a service's brand
 @pytest.mark.parametrize("word", ["openai", "claude", "moonshot", "ollama", "lmstudio",
@@ -64,7 +58,6 @@ def test_without_a_catalog_a_brand_named_in_the_model_name_is_used():
 def test_every_service_offered_has_a_bundled_brand(word):
     slug = modelicons.icon_for(word)
     assert slug and modelicons.svg(slug).startswith(b"<svg")
-
 
 def test_every_icon_the_index_can_name_is_bundled_and_draws_nothing_but_shapes():
     data = modelicons.index()

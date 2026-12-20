@@ -1,5 +1,4 @@
 """Test helpers: a scripted Responses API and a session directory laid out the way container mode uses it."""
-from __future__ import annotations
 
 import base64
 import importlib.util
@@ -22,7 +21,6 @@ RUNTIME = PKG / "runtime"
 PROMPT = PKG / "prompt.md"
 TEST_PRICING = {"input": 1e-5, "cached_input": 1e-6, "output": 5e-5}
 
-
 def load_runtime(session: Path):
     os.environ["FHL_SESSION"] = str(session)
     spec = importlib.util.spec_from_file_location("fhl_runtime_under_test", RUNTIME / "agent.py")
@@ -30,7 +28,6 @@ def load_runtime(session: Path):
     sys.modules["fhl_runtime_under_test"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def send_json(handler, status, payload, headers=None):
     data = json.dumps(payload).encode()
@@ -41,7 +38,6 @@ def send_json(handler, status, payload, headers=None):
         handler.send_header(k, v)
     handler.end_headers()
     handler.wfile.write(data)
-
 
 def stream_events(resp):
     """The event sequence a streamed Responses call produces for *resp*. The final response.completed carries usage
@@ -55,7 +51,6 @@ def stream_events(resp):
         yield {"type": "response.output_item.done", "output_index": i, "item": item}
     yield {"type": "response.completed", "response": {**resp, "output": []}}
 
-
 def send_sse(handler, events, content_type="text/event-stream"):
     handler.send_response(200)
     if content_type:                      # the ChatGPT sign-in route sends no Content-Type at all
@@ -64,7 +59,6 @@ def send_sse(handler, events, content_type="text/event-stream"):
     for ev in events:
         handler.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
     handler.wfile.flush()
-
 
 class FakeResponses:
     """Scripted Responses API: each entry is a list of output items (or a callable returning one) for one request.
@@ -110,16 +104,13 @@ class FakeResponses:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-
 def call(name, k, **args):
     return {"type": "function_call", "id": f"fc_{name}_{k}", "call_id": f"call_{name}_{k}", "name": name,
             "arguments": json.dumps(args)}
 
-
 def say(text):
     return {"type": "message", "id": "msg1", "role": "assistant", "status": "completed",
             "content": [{"type": "output_text", "text": text, "annotations": []}]}
-
 
 def make_session(tmp_path: Path, url: str, **config) -> Path:
     """A session dir as container mode lays it out: src/ (the runtime), prompt.md, task.md, config.json."""
@@ -135,32 +126,25 @@ def make_session(tmp_path: Path, url: str, **config) -> Path:
     (h / "config.json").write_text(json.dumps(cfg))
     return h
 
-
 def run_runner(h: Path, timeout=120) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", str(h / "src" / "run.sh")], env={**os.environ, "FHL_SESSION": str(h)},
                           capture_output=True, text=True, timeout=timeout)
 
-
 def expected_prompt(h: Path, image_part: str = "an input_image part") -> str:
     return PROMPT.read_text().replace("{transcript_path}", str(h / "transcript.json")).replace("{image_part}", image_part)
-
 
 def transcript(h: Path):
     return json.loads((h / "transcript.json").read_text())["items"]
 
-
 def meta(h: Path):
     return json.loads((h / ".state" / "meta.json").read_text())
-
 
 def developer_texts(items):
     return [c.get("text", "") for i in items if i.get("role") == "developer" for c in i["content"]]
 
-
 def fake_jwt(claims):
     enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
     return f"{enc({'alg': 'none'})}.{enc(claims)}.sig"
-
 
 class FakeAuth:
     """OpenAI's sign-in endpoints as far as fhl uses them: token (code exchange and refresh), OIDC discovery,
@@ -233,7 +217,6 @@ class FakeAuth:
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
-
 
 def signed_in_store(home: Path, *, access="access-0", expires_in=3600.0, client_id="oaiapp_test", plan=True):
     """Write an auth.json for an already signed-in account."""

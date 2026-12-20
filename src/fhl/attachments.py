@@ -1,5 +1,4 @@
 """Budgets for user-attached images, separate from file previews and model tool output."""
-from __future__ import annotations
 
 import math
 import shutil
@@ -16,17 +15,14 @@ IMAGES_MAX = 8
 OUTPUT_MAX = 4_000_000
 OUTPUT_MIN = 1024
 
-
 def budget(cfg: dict[str, Any]) -> int:
     """A session may need a smaller copy for its model or gateway."""
     limit = cfg.get("image_max_bytes")
     return min(limit, OUTPUT_MAX) if type(limit) is int and limit > 0 else OUTPUT_MAX
 
-
 def read(path: Path) -> bytes:
     with path.open("rb") as f:
         return f.read(INPUT_MAX + 1)
-
 
 def _image_size(data: bytes, mime: str) -> tuple[int, int] | None:
     if mime == "image/png" and len(data) >= 24:
@@ -75,7 +71,6 @@ def _image_size(data: bytes, mime: str) -> tuple[int, int] | None:
             return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
     return None
 
-
 def _tool() -> tuple[str, str] | None:
     for name in ("magick", "convert"):
         path = shutil.which(name)
@@ -83,7 +78,6 @@ def _tool() -> tuple[str, str] | None:
             return "imagemagick", path
     path = shutil.which("sips")
     return ("sips", path) if path else None
-
 
 def _run_tool(kind: str, path: str, source: Path, target: Path, width: int,
               height: int, jpeg: bool) -> None:
@@ -109,7 +103,6 @@ def _run_tool(kind: str, path: str, source: Path, target: Path, width: int,
         raise ValueError("could not read this image") from exc
     if done.returncode != 0:
         raise ValueError("could not read this image")
-
 
 def _resize(data: bytes, mime: str, limit: int) -> bytes:
     size = _image_size(data, mime)
@@ -149,7 +142,6 @@ def _resize(data: bytes, mime: str, limit: int) -> bytes:
             if small == (1, 1):
                 break
     raise ValueError("too large after resizing")
-
 
 def prepare(data: bytes, limit: int) -> bytes:
     """Prepare a user-attached image for the model without re-encoding a fitting

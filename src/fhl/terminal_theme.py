@@ -1,5 +1,4 @@
 """Terminal appearance reports share the keyboard's input stream, including while a picker is open."""
-from __future__ import annotations
 
 import re
 from typing import Any, Callable
@@ -14,7 +13,6 @@ _REPORT = re.compile(r"\x1b\[\?997;([0-9;]*)n|\x1b\[\?2031;([0-9;]*)\$y|"
 _STARTS = ("\x1b[?997;", "\x1b[?2031;", "\x1b]11;")
 _PASTE = "\x1b[200~"
 _PARTIAL = re.compile(r"\x1b\[\?997;[0-9;]*|\x1b\[\?2031;[0-9;]*\$?|\x1b\]11;[^\x07\x1b]*\x1b?")
-
 
 class ColorParser(Vt100Parser):
     """Keep reports out of key bindings without treating pasted escape sequences as terminal reports."""
@@ -59,7 +57,6 @@ class ColorParser(Vt100Parser):
             data, self.pending = self.pending, ""
             super().feed(data)
         super().flush()
-
 
 class TerminalTheme:
     """Negotiate mode 2031; unsupported terminals still answer explicit OSC 11 refreshes if they can."""

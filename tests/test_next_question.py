@@ -1,5 +1,4 @@
 """Single, optional requests to local scripted providers; nothing here contacts a model service."""
-from __future__ import annotations
 
 import json
 import threading
@@ -12,12 +11,9 @@ from repl_driver import wait_until
 from fhl import suggestions
 from fhl.runtime.agent import Agent
 
-
-
 def finished(manager):
     wait_until(lambda: manager.saved.get("status") != "pending", what="the background suggestion")
     return manager.saved
-
 
 @pytest.mark.parametrize("provider", ["openai-responses", "openai-chat", "anthropic"])
 @pytest.mark.parametrize("tools", [False, True])
@@ -58,7 +54,6 @@ def test_one_tool_free_request_uses_public_text_and_never_executes_tools(tmp_pat
         manager.cancel()
         srv.close()
 
-
 def test_context_is_bounded_and_only_recent_public_messages_are_sent():
     entries = [{"type": "user", "text": "old message"}] + [
         {"type": "assistant" if i % 2 else "user", "text": str(i) + "x" * 10000} for i in range(20)]
@@ -67,11 +62,9 @@ def test_context_is_bounded_and_only_recent_public_messages_are_sent():
     assert 1 <= len(json.loads(packed)) <= 8
     assert "old message" not in packed and "private" not in packed
 
-
 @pytest.mark.parametrize("reply", ["", "  ", "x" * 161, "one\ntwo", "```bad```", "# Heading", "- Option"])
 def test_empty_or_malformed_suggestions_are_not_displayed(reply):
     assert suggestions.clean(reply) == ""
-
 
 def test_pending_on_service_restart_and_cancellation_before_request_do_not_retry(tmp_path):
     path = tmp_path / "suggestion.json"
@@ -80,7 +73,6 @@ def test_pending_on_service_restart_and_cancellation_before_request_do_not_retry
     assert manager.request("one", {}, []) == {"turn": "one", "status": "cancelled", "text": ""}
     manager.cancel("two")
     assert manager.request("two", {}, []) == {"turn": "two", "status": "cancelled", "text": ""}
-
 
 @pytest.mark.parametrize("timeout", [False, True])
 def test_running_request_can_be_cut_and_late_results_are_discarded(tmp_path, monkeypatch, timeout):

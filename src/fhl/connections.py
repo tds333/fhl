@@ -1,5 +1,4 @@
 """Named, human-managed model connections. Flat settings remain the active connection for CLI compatibility."""
-from __future__ import annotations
 
 import json
 import os
@@ -17,10 +16,8 @@ from fhl.workbench import WorkbenchError, endpoint, require, validate_advanced
 KEYS = {name: (f"{spec['label']} API key", spec["provider"], spec["api_key_env"])
         for name, spec in fhl_config.SERVICES.items() if spec.get("api_key_env")}
 
-
 def config_of(settings: dict) -> dict:
     return {k: deepcopy(settings[k]) for k in fhl_config.CONNECTION_SETTINGS if k in settings}
-
 
 def label(config: dict) -> str:
     if config.get("gateway"):
@@ -30,7 +27,6 @@ def label(config: dict) -> str:
     if found and env == identity(fhl_config.SERVICES[found])[2]:
         return fhl_config.SERVICES[found]["label"]
     return "Current connection"
-
 
 def identity(config: dict) -> tuple:
     if not config.get("provider") and not config.get("api_base"):
@@ -43,7 +39,6 @@ def identity(config: dict) -> tuple:
         mode = "api_key"
     return (name, base, providers.key_env(config, prov) or "", mode,
             config.get("gateway"))
-
 
 def materialize(settings: dict) -> dict:
     """Migration happens only on an explicit write; merely opening Settings changes no files."""
@@ -62,7 +57,6 @@ def materialize(settings: dict) -> dict:
     fhl_config.sync_connection(data)
     return data
 
-
 def activate(data: dict, cid: str) -> None:
     require(cid in data["connections"], "Connection not found.", 404)
     # Only the outgoing active connection's profile is brought in step with the flat settings; the incoming one
@@ -75,7 +69,6 @@ def activate(data: dict, cid: str) -> None:
     if not data.get("provider") and not data.get("api_base"):
         data.update(fhl_config.default_route())
     data["active_connection"] = cid
-
 
 def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[str]]:
     data = materialize(settings)
@@ -91,7 +84,6 @@ def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[
         data["connections"][cid] = {"name": label(config), "config": config}
         activate(data, cid)
     return data, dropped
-
 
 def credential(config: dict) -> dict:
     prov = providers.get(config.get("provider") or providers.RESPONSES)
@@ -110,7 +102,6 @@ def credential(config: dict) -> dict:
             source = "saved"
     return {"source": source, "variable": env, "ready": bool(source),
             "saved": bool(auth.Store().api_keys().get(env))}
-
 
 def service_preset(name: str, spec: dict) -> dict:
     """A built-in service as the connection picker offers it. An address that leaves places open ("{region}") comes
@@ -135,7 +126,6 @@ def service_preset(name: str, spec: dict) -> dict:
                               "variable": env, "present": present}
     return result
 
-
 def overview() -> dict:
     data = materialize(fhl_config.read_settings())
     presets = [service_preset(name, spec) for name, spec in fhl_config.SERVICES.items()]
@@ -155,7 +145,6 @@ def overview() -> dict:
     ]
     return {"active": data["active_connection"], "items": items, "presets": presets}
 
-
 def validate(config: Any) -> dict:
     require(isinstance(config, dict) and set(config) <= set(fhl_config.CONNECTION_SETTINGS),
             "Unknown connection setting.")
@@ -174,7 +163,6 @@ def validate(config: Any) -> dict:
         require("{" not in str(config["api_base"]), "Fill in the region or resource in the service's address.")
         config["api_base"] = endpoint(config["api_base"])
     return config
-
 
 def clean_models(models: Any) -> list[str]:
     """The model list a connection saves: nonempty IDs without control characters, de-duplicated in order,
@@ -198,7 +186,6 @@ def clean_models(models: Any) -> list[str]:
             f"models is a list whose JSON is up to 100000 characters (got {len(json.dumps(clean))}).")
     return clean
 
-
 def saved_models(cfg: dict) -> list[str] | None:
     """The model list saved for the connection a config names, when the profile still describes the same
     service: an old session whose profile's endpoint was edited keeps discovering, as does a config without
@@ -216,7 +203,6 @@ def saved_models(cfg: dict) -> list[str] | None:
     if not cfg.get("gateway") and identity(cfg) != identity(config):
         return None
     return list(models)
-
 
 def mutate(request: dict) -> dict:
     operation = request.get("operation", "save")
@@ -318,7 +304,6 @@ def mutate(request: dict) -> dict:
                     "check disk permissions and try again.", 500)
     return {"id": cid, "ok": True, "check_required": check_required}
 
-
 def picker_config(cid: str | None, cwd: Path) -> dict:
     """The config a new session would get were *cid* active: the models route answers what a saved connection's
     picker shows without activating it. The active connection's gateway and overrides must not leak into it."""
@@ -345,7 +330,6 @@ def picker_config(cid: str | None, cwd: Path) -> dict:
     cfg["connection_id"] = cid
     return cfg
 
-
 def models(request: dict, cwd: Path) -> dict:
     from fhl import ui
     cfg = picker_config(request.get("id"), cwd)
@@ -358,10 +342,8 @@ def models(request: dict, cwd: Path) -> dict:
         code, message = discovery_error(exc)
         raise WorkbenchError(message, 502, code="discovery_" + code) from None
 
-
 class DiscoveryGuidance(LookupError):
     """fhl's own model-discovery advice, rather than an untrusted service error."""
-
 
 def discovery_error(exc: Exception) -> tuple[str, str]:
     if isinstance(exc, DiscoveryGuidance):
@@ -391,7 +373,6 @@ def discovery_error(exc: Exception) -> tuple[str, str]:
     return "unknown", ("Could not load models. This service may not support model discovery; "
                        "a model ID can still be entered manually.")
 
-
 def current_service(s: dict[str, Any]) -> str | None:
     """Which row of credentials() new sessions use: None for a gateway or an endpoint of the person's own."""
     if s.get("gateway"):
@@ -409,7 +390,6 @@ def current_service(s: dict[str, Any]) -> str | None:
         return "chatgpt" if plan_signs(s) else "openai"
     return fhl_config.service_of(name, base)
 
-
 def preset(service: str) -> dict[str, Any]:
     """The settings that pick *service* out of the others on its provider."""
     if service == "chatgpt":
@@ -417,7 +397,6 @@ def preset(service: str) -> dict[str, Any]:
     if service == "openai":
         return {"auth": "api_key"}
     return fhl_config.service_settings(service)
-
 
 def credentials() -> list[dict[str, Any]]:
     """Every credential fhl could use; never the credentials themselves."""

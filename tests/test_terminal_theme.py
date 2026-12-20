@@ -1,5 +1,4 @@
 """Appearance changes are terminal input, not keystrokes or messages to the model."""
-from __future__ import annotations
 
 import io
 import os
@@ -26,7 +25,6 @@ from fhl.terminal_theme import ColorParser, TerminalTheme
 from pty_driver import Pty, environment
 from repl_driver import Driver, wait_until
 
-
 @pytest.mark.parametrize("reply,expected", [
     ("rgb:0/0/0", "dark"), ("rgb:f/f/f", "light"),
     ("rgb:00/00/00", "dark"), ("rgb:ff/ff/ff", "light"),
@@ -37,7 +35,6 @@ from repl_driver import Driver, wait_until
 ])
 def test_background_replies(reply, expected):
     assert style.background_theme(reply) == expected
-
 
 @pytest.mark.parametrize("report", ["\x1b[?997;2n", "\x1b[?2031;2$y", "\x1b]11;rgb:ffff/ffff/ffff\x1b\\",
                                     "\x1b]11;rgb:0/0/0\x07"])
@@ -54,7 +51,6 @@ def test_reports_can_split_at_every_byte_without_becoming_keys(report):
         assert "".join(k.data for k in keys[:-1]) == "beforeafter"
         assert keys[-1].key == Keys.Left
 
-
 def test_slow_reports_survive_escape_timeout_but_escape_and_alt_keys_still_work():
     keys, reports = [], []
     parser = ColorParser(keys.append, lambda m: reports.append(m.group()))
@@ -66,7 +62,6 @@ def test_slow_reports_survive_escape_timeout_but_escape_and_alt_keys_still_work(
     parser.feed_and_flush("\x1bp")
     assert reports == ["\x1b[?997;2n"]
     assert [k.key for k in keys] == [Keys.Escape, Keys.Escape, "p"]
-
 
 @pytest.mark.parametrize("chunk_size", [1, 3, 1000])
 def test_pasted_reports_remain_literal_text(chunk_size):
@@ -80,14 +75,12 @@ def test_pasted_reports_remain_literal_text(chunk_size):
     assert [(k.key, k.data) for k in keys] == [(Keys.BracketedPaste, pasted), ("!", "!")]
     assert reports == ["\x1b[?997;1n"]
 
-
 class Output(DummyOutput):
     def __init__(self):
         self.writes = []
 
     def write_raw(self, text):
         self.writes.append(text)
-
 
 @pytest.mark.parametrize("mode,subscribes,owns", [("0", False, False), ("1", True, False), ("2", True, True),
                                                  ("3", True, False), ("4", False, False), ("9", False, False)])
@@ -114,7 +107,6 @@ def test_negotiation_and_cleanup_restore_the_original_mode(mode, subscribes, own
     assert inp.vt100_parser is original
     assert output.writes.count("\x1b[?2031l") == (2 if owns else 0)
 
-
 def test_late_capability_reply_does_not_override_explicit_theme():
     keys, output, changes = [], Output(), []
     inp = SimpleNamespace(vt100_parser=Vt100Parser(keys.append))
@@ -129,7 +121,6 @@ def test_late_capability_reply_does_not_override_explicit_theme():
     assert keys == changes == []
     monitor.close()
 
-
 def configure(tmp_path, theme="auto", api_base="http://127.0.0.1:1"):
     fhl_config.save_setting("auth", "none")
     fhl_config.save_setting("provider", "openai-responses")
@@ -137,7 +128,6 @@ def configure(tmp_path, theme="auto", api_base="http://127.0.0.1:1"):
     fhl_config.save_setting("theme", theme)
     session.set_trust(tmp_path, True)
     return session.create(tmp_path, interactive=True)
-
 
 def test_notifications_preserve_a_draft_and_work_while_a_picker_is_open(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
@@ -174,7 +164,6 @@ def test_notifications_preserve_a_draft_and_work_while_a_picker_is_open(tmp_path
         wait_until(lambda: not drv.app.prompt.buffer.text)
         drv.quit()
 
-
 def test_auto_requests_fresh_background_without_blocking_or_eating_typeahead(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", [])
     monkeypatch.setattr(style, "ask_background", lambda: pytest.fail("must use the interactive input stream"))
@@ -197,7 +186,6 @@ def test_auto_requests_fresh_background_without_blocking_or_eating_typeahead(tmp
         drv.send("\x05\x15")
         wait_until(lambda: not drv.app.prompt.buffer.text)
         drv.quit()
-
 
 def test_repainting_history_preserves_scroll_selection_search_and_partial_stream(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
@@ -239,7 +227,6 @@ def test_repainting_history_preserves_scroll_selection_search_and_partial_stream
         monkeypatch.setattr(logc, "redraw_from", lambda *a, **kw: pytest.fail("duplicate report must not repaint"))
         app.terminal_appearance("light")
 
-
 class ColorTerminal(Pty):
     """Answer the actual CLI's queries; no graphical terminal or model service is required."""
 
@@ -278,7 +265,6 @@ class ColorTerminal(Pty):
                 os.write(self.master, answer.encode())
             pending = pending[end:][-64:]
 
-
 @pytest.mark.parametrize("notifications", [False, True])
 def test_fullscreen_cli_follows_or_rechecks_background_and_restores_terminal(tmp_path, isolated_home, notifications):
     configure(tmp_path)
@@ -315,7 +301,6 @@ def test_fullscreen_cli_follows_or_rechecks_background_and_restores_terminal(tmp
     finally:
         term.close()
 
-
 def test_exit_on_exception_disables_notifications_and_restores_parser(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
     with create_pipe_input() as inp:
@@ -334,7 +319,6 @@ def test_exit_on_exception_disables_notifications_and_restores_parser(tmp_path, 
         assert output.writes[-1] == "\x1b[?2031l"
         assert inp.vt100_parser is original
 
-
 def test_no_response_keeps_the_current_palette_and_input_usable(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
     drv = Driver(configure(tmp_path, "light"), tmp_path)
@@ -348,7 +332,6 @@ def test_no_response_keeps_the_current_palette_and_input_usable(tmp_path, monkey
         drv.send("\x05\x15")
         wait_until(lambda: not drv.app.prompt.buffer.text)
         drv.quit()
-
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_explicit_theme_at_startup_never_subscribes(tmp_path, isolated_home, theme):
@@ -366,7 +349,6 @@ def test_explicit_theme_at_startup_never_subscribes(tmp_path, isolated_home, the
     finally:
         term.close()
 
-
 def test_plain_text_output_and_non_vt_input_do_not_send_terminal_queries():
     original = Vt100Parser(lambda key: None)
     inp, output = SimpleNamespace(vt100_parser=original), io.StringIO()
@@ -381,7 +363,6 @@ def test_plain_text_output_and_non_vt_input_do_not_send_terminal_queries():
     monitor.refresh()
     monitor.close()
     assert dummy.writes == []
-
 
 def test_appearance_changes_while_the_model_works_do_not_interrupt_or_send_a_message(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
@@ -414,7 +395,6 @@ def test_appearance_changes_while_the_model_works_do_not_interrupt_or_send_a_mes
         wait_until(lambda: not drv.app.prompt.buffer.text)
         drv.quit()
         srv.close()
-
 
 @pytest.mark.parametrize("data", ["普通文字\x1b[A\x1b[Dend", "\x1b[1;1R\x1b[<0;2;3M", "\x1b[13;2u\x1b[3~",
                                   "\x1b]8;link\x07\x1bp", "\x1b[200~pasted text\x1b[201~"])

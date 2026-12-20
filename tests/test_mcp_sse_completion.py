@@ -1,5 +1,4 @@
 """A complete MCP reply need not wait for the event stream to close."""
-from __future__ import annotations
 
 import json
 import threading
@@ -8,7 +7,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from fhl import mcp
-
 
 @pytest.mark.parametrize("failed", [False, True])
 def test_http_returns_the_matching_reply_before_a_long_lived_stream_closes(failed):

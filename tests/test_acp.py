@@ -1,5 +1,4 @@
 """ACP is tested through its real stdio entry point, with offline providers and MCP servers."""
-from __future__ import annotations
 
 import json
 import os
@@ -14,7 +13,6 @@ import pytest
 from fakes import FakeResponses, call, say
 from fhl import session
 from fhl import config as fhl_config
-
 
 class Peer:
     def __init__(self):
@@ -86,7 +84,6 @@ class Peer:
         assert "Traceback" not in err, err
         assert self.proc.returncode == 0, err
 
-
 @pytest.fixture
 def peers():
     made = []
@@ -100,16 +97,13 @@ def peers():
     for peer in made:
         peer.close()
 
-
 def configure(srv):
     fhl_config.write_settings({"api_base": srv.url, "provider": "openai-responses", "api_key_env": "ACP_TEST_KEY",
                             "model": "offline", "session_titles": "off"})
 
-
 def updates(peer, kind):
     return [m["params"]["update"] for m in peer.seen if m.get("method") == "session/update"
             and m["params"]["update"]["sessionUpdate"] == kind]
-
 
 def test_initialize_validation_and_stdout(peers, tmp_path):
     peer = peers()
@@ -125,7 +119,6 @@ def test_initialize_validation_and_stdout(peers, tmp_path):
     sid = peer.new(tmp_path)
     assert (session.sessions_dir() / sid / "config.json").is_file()
     assert not json.loads((session.sessions_dir() / sid / "config.json").read_text())["project_instructions"]
-
 
 def test_prompt_bash_stream_and_reload(peers, tmp_path):
     srv = FakeResponses([[call("bash", 1, command="printf acp-demo > result.txt; printf running")],
@@ -153,7 +146,6 @@ def test_prompt_bash_stream_and_reload(peers, tmp_path):
     finally:
         srv.close()
 
-
 def test_cancel_running_command_and_continue(peers, tmp_path):
     command = "echo $$ > command.pid; printf started; sleep 20; touch should-not-exist"
     srv = FakeResponses([[call("bash", 1, command=command)], [say("Again")]])
@@ -179,7 +171,6 @@ def test_cancel_running_command_and_continue(peers, tmp_path):
         assert peer.response(peer.prompt(sid, "continue"))["result"]["stopReason"] == "end_turn"
     finally:
         srv.close()
-
 
 def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypatch):
     import shlex
@@ -214,7 +205,6 @@ def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypa
     finally:
         srv.close()
 
-
 def test_image_and_embedded_context_survive_reload(peers, tmp_path):
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
     srv = FakeResponses([[say("Saw context")]])
@@ -237,7 +227,6 @@ def test_image_and_embedded_context_survive_reload(peers, tmp_path):
         assert any(u["content"].get("data") == png for u in updates(peer, "user_message_chunk"))
     finally:
         srv.close()
-
 
 def test_load_refreshes_only_session_mcp_names(peers, tmp_path):
     srv = FakeResponses([[say("First")], [say("Second")], [say("Third")]])
@@ -262,7 +251,6 @@ def test_load_refreshes_only_session_mcp_names(peers, tmp_path):
     finally:
         srv.close()
 
-
 def test_load_replays_a_history_longer_than_the_output_queue(peers, tmp_path):
     peer = peers()
     peer.initialize()
@@ -281,7 +269,6 @@ def test_load_replays_a_history_longer_than_the_output_queue(peers, tmp_path):
     assert asked == [f"question {n}" for n in range(turns)]
     assert answered == [f"answer {n}" for n in range(turns)]
 
-
 def test_prompt_rejects_bad_content_and_load_rejects_traversal(peers, tmp_path):
     peer = peers()
     peer.initialize()
@@ -297,7 +284,6 @@ def test_prompt_rejects_bad_content_and_load_rejects_traversal(peers, tmp_path):
     reply = peer.response(peer.send("session/load", {"sessionId": sid, "cwd": "/tmp", "mcpServers": []}))
     assert reply["error"]["code"] == -32602
     assert peer.response(peer.prompt(sid, "no credentials"))["error"]["code"] == -32000
-
 
 def test_cancel_model_wait_and_stream_then_continue(peers, tmp_path, monkeypatch):
     import fakes
@@ -332,7 +318,6 @@ def test_cancel_model_wait_and_stream_then_continue(peers, tmp_path, monkeypatch
         release.set()
         srv.close()
 
-
 def test_eof_during_a_command_stops_it(peers, tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 20; touch should-not-exist")]])
     configure(srv)
@@ -346,7 +331,6 @@ def test_eof_during_a_command_stops_it(peers, tmp_path):
         assert not (tmp_path / "should-not-exist").exists()
     finally:
         srv.close()
-
 
 def test_two_prompts_run_concurrently_with_distinct_cwds_and_mcp(peers, tmp_path):
     from test_acp_mcp import http_server
@@ -385,7 +369,6 @@ def test_two_prompts_run_concurrently_with_distinct_cwds_and_mcp(peers, tmp_path
         left.close()
         right.close()
 
-
 def test_bad_json_notifications_and_large_frame(peers):
     peer = peers()
     peer.proc.stdin.write(b'{bad json}\n[]\n')
@@ -402,7 +385,6 @@ def test_bad_json_notifications_and_large_frame(peers):
     peer.proc.stdin.flush()
     assert peer.until(lambda m: m.get("error", {}).get("code") == -32600)["id"] is None
     peer.close()
-
 
 def test_cancel_while_waiting_for_model_response(peers, tmp_path):
     entered, release = threading.Event(), threading.Event()
@@ -428,7 +410,6 @@ def test_cancel_while_waiting_for_model_response(peers, tmp_path):
         release.set()
         srv.close()
 
-
 def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
     env = {k: v for k, v in os.environ.items()
            if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))}
@@ -447,7 +428,6 @@ def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
         if proc.poll() is None:
             proc.kill()
         proc.wait()
-
 
 def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
     import fcntl
@@ -491,7 +471,6 @@ def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
         server.close()
         srv.close()
 
-
 def test_a_sender_waiting_for_room_is_released_when_the_client_stops_reading(monkeypatch):
     from fhl import acp
     read_end, write_end = os.pipe()                    # a client that never reads: the pipe fills, then nothing moves
@@ -510,7 +489,6 @@ def test_a_sender_waiting_for_room_is_released_when_the_client_stops_reading(mon
         wire.thread.join(2)
         os.close(read_end)
         sys.stdout.close()
-
 
 @pytest.mark.parametrize("event", ["retry", "transport_fallback"])
 def test_retry_notice_separates_repeated_partial_text_without_echoing_errors(tmp_path, event):

@@ -12,7 +12,6 @@ sparks fly above and below and the stage shakes by a column, before a damped wob
 which a terminal cannot draw, become brighter cells and round font-dot sparks; backgrounds stay untouched so the effect
 works on any terminal colours.
 """
-from __future__ import annotations
 
 import math
 import random
@@ -29,12 +28,10 @@ REFRESH = 60                                          # redraws a second while a
 STAGE_ROWS = 4                                        # sparks, the label, the bar, sparks
 WHITE = "#ffffff"
 
-
 def blend(a: str, b: str, t: float) -> str:
     t = max(0.0, min(1.0, t))
     x, y = [int(a[i:i + 2], 16) for i in (1, 3, 5)], [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(u + (v - u) * t):02x}" for u, v in zip(x, y))
-
 
 def _oklch(c: str) -> tuple[float, float, float]:
     r, g, b = [(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in
@@ -45,7 +42,6 @@ def _oklch(c: str) -> tuple[float, float, float]:
     L, a, bb = (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
                 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
     return L, math.hypot(a, bb), math.atan2(bb, a)
-
 
 def _hex(L: float, C: float, h: float) -> str | None:
     a, b = C * math.cos(h), C * math.sin(h)
@@ -58,7 +54,6 @@ def _hex(L: float, C: float, h: float) -> str | None:
     return "#" + "".join(f"{round(255 * (12.92 * v if v <= 0.0031308 else 1.055 * max(v, 0) ** (1 / 2.4) - 0.055)):02x}"
                          for v in (min(max(v, 0.0), 1.0) for v in rgb))
 
-
 def tint(grey: str, colour: str, t: float, lift: float = 0.0) -> str:
     """From *grey* (its lightness only) to *colour* along that colour's own hue, so every step in between is the same
     colour, only greyer, never drifting toward yellow or blue the way a plain RGB blend does. *lift* moves the far end's
@@ -69,7 +64,6 @@ def tint(grey: str, colour: str, t: float, lift: float = 0.0) -> str:
     while C > 0 and _hex(L, C, h) is None:
         C -= 0.005
     return _hex(L, max(C, 0.0), h) or blend(grey, colour, t)
-
 
 def shimmer(n: int, secs: float, p: dict[str, str], dark: bool) -> list[str]:
     """Colours for n letters with a band of light sweeping slowly along them: grey letters lit toward white on a dark
@@ -83,24 +77,19 @@ def shimmer(n: int, secs: float, p: dict[str, str], dark: bool) -> list[str]:
         out.append(blend(p["dim"], peak, 0.9 * lit))
     return out
 
-
 def is_dark(p: dict[str, str]) -> bool:
     return _oklch(p["text"])[0] > 0.6
-
 
 def hot(p: dict[str, str]) -> str:
     """What a flash of light heads for: white on a dark terminal; on a light one white would vanish, so the text."""
     return WHITE if is_dark(p) else p["text"]
 
-
 def ease(u: float) -> float:
     u = max(0.0, min(1.0, u))
     return u * u * (3 - 2 * u)
 
-
 KINDS = ("line", "wide", "block")                     # a thin line; a longer thin line; a solid bar in 1/8 cells
 PARTS = " ▏▎▍▌▋▊▉█"
-
 
 def bar_width(columns: int, kind: str = "line") -> int:
     """How many cells the footer's bar gets in a footer this wide (0: no room for a bar)."""
@@ -109,7 +98,6 @@ def bar_width(columns: int, kind: str = "line") -> int:
     if kind == "wide":
         return 16 if columns < 90 else 24 if columns < 100 else 40 if columns < 140 else 48
     return 12 if columns < 90 else 16 if columns < 100 else 24 if columns < 140 else 32
-
 
 @dataclass
 class Cell:
@@ -121,7 +109,6 @@ class Cell:
     def style(self) -> str:
         return " ".join(s for s in (f"fg:{self.fg}" if self.fg else "", f"bg:{self.bg}" if self.bg else "",
                                     "bold" if self.bold else "") if s)
-
 
 class Slam:
     """One context edit, from the share of the window in use before it to the share after (0..1). `note` follows
@@ -166,24 +153,20 @@ class Slam:
         t = f - HIT
         return max(0.0, self.b + 2.6 * math.exp(-t / 5) * math.sin(t * 0.8))
 
-
 def ramp(stops: list[str], t: float) -> str:
     """The colour at t (0..1) along *stops*, which are spread evenly."""
     t = max(0.0, min(1.0, t)) * (len(stops) - 1)
     i = min(int(t), len(stops) - 2)
     return blend(stops[i], stops[i + 1], t - i)
 
-
 def spectrum(p: dict[str, str]) -> list[str]:
     """The logo's spectrum in this palette, from the ribbon's left tip to its right one (drawn in brand.mark only)."""
     return [p[f"s{i}"] for i in range(1, 9)]
-
 
 def gradient(p: dict[str, str], k: int, n: int) -> str:
     """The fill of cell k of an n-cell bar: the accent, the same in every cell. The logo's spectrum is kept for the
     mark in the welcome; a bar that is on screen all day stays one calm colour."""
     return p["accent"].lower()                            # as blend() writes colours, which is what cells hold
-
 
 def bar(pct: float, n: int, p: dict[str, str], heat: float = 0.0, head: float = 0.0, trail: float = 0.0,
         glint: float = 0.0, afterglow: float = 0.0, freed: float = 0.0, kind: str = "line") -> list[Cell]:
@@ -218,7 +201,6 @@ def bar(pct: float, n: int, p: dict[str, str], heat: float = 0.0, head: float = 
                 cell.fg = blend(cell.fg, WHITE, g)
     return cells
 
-
 def _block(pct: float, n: int, p: dict[str, str], heat: float, head: float, trail: float, glint: float,
            afterglow: float, freed: float) -> list[Cell]:
     ke = max(pct / 100 * n, 1 / 8 if pct > 0.25 else 0.0)  # any use at all shows a sliver
@@ -242,11 +224,9 @@ def _block(pct: float, n: int, p: dict[str, str], heat: float, head: float, trai
                      else Cell(PARTS[eighths], fill, track))
     return cells
 
-
 def footer(level: float, n: int, p: dict[str, str], kind: str = "line") -> list[Cell]:
     """The footer's bar at rest, then a space and the percentage."""
     return bar(level * 100, n, p, kind=kind) + [Cell(" ")] + [Cell(ch, p["dim"]) for ch in f"{round(level * 100):>3}%"]
-
 
 def stage(slam: Slam, width: int, p: dict[str, str], origin: tuple[int, int], now: float | None = None,
           kind: str = "line") -> list[list[Cell]]:

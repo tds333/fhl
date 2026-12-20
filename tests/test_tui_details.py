@@ -1,6 +1,5 @@
 """Small things on the screen that read wrong: a stopped command still "Running…", a paste's line count, a question
 hidden behind a long paste, cache files offered for @, and your own command's output folded like the model's."""
-from __future__ import annotations
 
 import json
 import subprocess
@@ -15,7 +14,6 @@ from fhl import config as fhl_config
 from fhl.inputs import FileIndex
 from repl_driver import Driver, wait_until
 
-
 def screen(width=100, height=40):
     log = tui.ScreenLog()
     console = Console(file=log, force_terminal=True, width=width, height=height, highlight=False, color_system=None)
@@ -24,10 +22,8 @@ def screen(width=100, height=40):
     r.logc, r.live_blocks = logc, True
     return r, log
 
-
 def shown(log):
     return "\n".join(log.lines)
-
 
 def test_a_command_stopped_with_esc_reads_as_ran_and_stopped():
     r, log = screen()
@@ -38,17 +34,14 @@ def test_a_command_stopped_with_esc_reads_as_ran_and_stopped():
     text = shown(log)
     assert "Ran 1 shell command · stopped" in text and "Running" not in text and "Interrupted" in text
 
-
 def test_a_paste_counts_its_lines_as_an_editor_does():
     assert ui.paste_lines("a\nb\n") == 2 and ui.paste_lines("a\nb") == 2 and ui.paste_lines("one") == 1
-
 
 def test_a_long_message_keeps_its_end_in_sight():
     r, log = screen()
     r.user("\n".join(f"log line {i}" for i in range(1, 1001)) + "\nHow many lines did I paste?")
     text = shown(log)
     assert "log line 1" in text and "How many lines did I paste?" in text and "… 992 more lines" in text
-
 
 def test_at_suggestions_leave_out_what_tools_wrote(tmp_path):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -60,7 +53,6 @@ def test_at_suggestions_leave_out_what_tools_wrote(tmp_path):
     (tmp_path / ".git").rename(tmp_path / "not-git")          # the walk without git leaves them out too
     assert "calc.py" in FileIndex(tmp_path).list() and not any(".pyc" in f for f in FileIndex(tmp_path).list())
 
-
 def test_your_own_command_shows_most_of_its_output():
     r, log = screen(height=40)
     r.shell("ls -la", 0, "\n".join(f"file {i}" for i in range(8)))
@@ -68,7 +60,6 @@ def test_your_own_command_shows_most_of_its_output():
     assert all(f"file {i}" in text for i in range(8)) and "+" not in text.split("ls -la", 1)[1]
     r.shell("seq 1 500", 0, "\n".join(str(i) for i in range(1, 501)))
     assert "… +473 lines" in shown(log)                       # a screen's worth (40 - 12 = 28 lines), then folded
-
 
 def test_context_says_whether_it_was_edited(tmp_path, monkeypatch):
     srv = FakeResponses([[say("Hi.")]])
@@ -88,7 +79,6 @@ def test_context_says_whether_it_was_edited(tmp_path, monkeypatch):
     finally:
         srv.close()
 
-
 def test_a_command_typed_while_a_command_runs_leaves_its_line_to_finish():
     r, log = screen()
     r("model_call", {"turn": 1})
@@ -101,7 +91,6 @@ def test_a_command_typed_while_a_command_runs_leaves_its_line_to_finish():
     text = shown(log)
     assert "Running" not in text and text.count("Ran 1 shell command") == 1
     assert text.count("sleep 15") <= 1                       # not printed again under the command
-
 
 def test_usage_tells_this_sessions_use_and_names_the_chatgpt_page_only_with_that_sign_in(tmp_path):
     srv = FakeResponses([[say("Hi.")]])
@@ -116,7 +105,6 @@ def test_usage_tells_this_sessions_use_and_names_the_chatgpt_page_only_with_that
         drv.quit()
     finally:
         srv.close()
-
 
 def test_esc_esc_clears_the_input_and_up_brings_it_back(tmp_path):
     srv = FakeResponses([])
@@ -140,7 +128,6 @@ def test_esc_esc_clears_the_input_and_up_brings_it_back(tmp_path):
         drv.quit()
     finally:
         srv.close()
-
 
 def test_messages_a_stop_left_unsent_go_back_into_the_input_before_what_is_typed(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 30")]])
@@ -167,7 +154,6 @@ def test_messages_a_stop_left_unsent_go_back_into_the_input_before_what_is_typed
     finally:
         srv.close()
 
-
 def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads_it(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 3")], [say("done")]])
     try:
@@ -191,7 +177,6 @@ def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads
     finally:
         srv.close()
     assert len(srv.requests) == 2 and "oops, not this" not in json.dumps(srv.requests[1]["input"])
-
 
 def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
     srv = FakeResponses([[say("one")], [say("two")]])
@@ -222,7 +207,6 @@ def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
     finally:
         srv.close()
 
-
 def test_ctrl_g_writes_the_message_in_the_editor_and_shift_enter_is_a_new_line(tmp_path, monkeypatch):
     editor = tmp_path / "editor.sh"
     editor.write_text('#!/bin/sh\nprintf "first line\\nwritten in the editor\\n" > "$1"\n')
@@ -251,7 +235,6 @@ def test_ctrl_g_writes_the_message_in_the_editor_and_shift_enter_is_a_new_line(t
     finally:
         srv.close()
 
-
 def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command(tmp_path, monkeypatch):
     monkeypatch.setenv("EDITOR", "no-such-editor-anywhere")
     monkeypatch.delenv("VISUAL", raising=False)
@@ -276,7 +259,6 @@ def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command
         drv.quit()
     finally:
         srv.close()
-
 
 def test_a_model_name_the_service_does_not_list_is_asked_about_not_saved(tmp_path):
     srv = FakeResponses([])

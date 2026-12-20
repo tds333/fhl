@@ -1,7 +1,6 @@
 """The terminal's gaps, each closed: live command output, a picker that keeps drawing, whole placeholders, retries
 that say why and how long, a resumed session that reads as it did live, and the commands and keys other coding
 agents have (/fork, vim keys, search, /resume across folders, built-in message commands)."""
-from __future__ import annotations
 
 import io
 import json
@@ -30,7 +29,6 @@ from repl_driver import Driver, wait_until
 
 DARK = style.PALETTES["dark"]
 
-
 class Sized(DummyOutput):
     def __init__(self, columns: int, rows: int = 40) -> None:
         self.columns, self.rows = columns, rows
@@ -38,14 +36,11 @@ class Sized(DummyOutput):
     def get_size(self) -> Size:
         return Size(rows=self.rows, columns=self.columns)
 
-
 def host(**more):
     return SimpleNamespace(busy=False, palette=DARK, activity=lambda: [], **more)
 
-
 def plain(frags):
     return "".join(t for _, t in frags)
-
 
 def screen(width=100, height=40):
     log = tui.ScreenLog()
@@ -55,18 +50,14 @@ def screen(width=100, height=40):
     r.logc, r.live_blocks = logc, True
     return r, log, logc
 
-
 def said(drv, text):
     wait_until(lambda: text in drv.out, what=f"{text!r} on screen")
-
 
 def asked(drv, title):
     wait_until(lambda: drv.app.asking == title, what=f"the question {title!r}")
 
-
 def back(drv):
     wait_until(lambda: drv.app.asking is None and drv.app.prompt.app.is_running, what="the input")
-
 
 def started(tmp_path, script, **settings):
     srv = FakeResponses(script)
@@ -75,7 +66,6 @@ def started(tmp_path, script, **settings):
     for k, v in settings.items():
         fhl_config.save_setting(k, v)
     return srv, Driver(session.create(tmp_path, interactive=True), tmp_path)
-
 
 # ---- 1. what a running command writes, as it comes ------------------------------------------------------------------
 def test_the_models_command_shows_the_end_of_its_output_while_it_runs_and_ctrl_o_all_of_it(tmp_path):
@@ -94,7 +84,6 @@ def test_the_models_command_shows_the_end_of_its_output_while_it_runs_and_ctrl_o
     finally:
         srv.close()
 
-
 def test_ctrl_o_shows_a_running_command_whole_with_every_line_of_a_heredoc():
     r, log, _ = screen()
     out = Path(os.environ.get("TMPDIR", "/tmp")) / f"fh-tail-{os.getpid()}.txt"
@@ -110,7 +99,6 @@ def test_ctrl_o_shows_a_running_command_whole_with_every_line_of_a_heredoc():
         assert "first line" in text and "second line" in text and "EOF" in text   # the heredoc whole
     finally:
         out.unlink()
-
 
 def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
     chunks: list[bytes] = []
@@ -139,7 +127,6 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
         th.join(10)
     assert got and got[0][0] is True
 
-
 # ---- 2. a question open while the model works ---------------------------------------------------------------------- #
 def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, monkeypatch):
     srv, drv = started(tmp_path, [[call("bash", 1, command="echo $$ > pid; sleep 3")], [say("done")]])
@@ -159,7 +146,6 @@ def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, m
         drv.quit()
     finally:
         srv.close()
-
 
 # ---- 3. placeholders -------------------------------------------------------------------------------------------------
 def test_backspace_takes_a_paste_placeholder_out_whole_and_the_history_keeps_the_text(tmp_path):
@@ -186,7 +172,6 @@ def test_backspace_takes_a_paste_placeholder_out_whole_and_the_history_keeps_the
     finally:
         srv.close()
 
-
 # ---- 4. failures and retries ----------------------------------------------------------------------------------------
 def test_a_retry_counts_down_and_says_what_the_service_said():
     r = ui.Renderer(Console(file=io.StringIO()), live=True, draw_spinner=False)
@@ -205,7 +190,6 @@ def test_a_retry_counts_down_and_says_what_the_service_said():
     r("stream", {"event": "response.created", "data": {}})
     assert r.doing() == "Thinking"                                        # it answered: the model thinks
 
-
 def test_transport_fallback_is_shown_once_without_a_retry_count():
     output = io.StringIO()
     r = ui.Renderer(Console(file=output, width=160), live=False, draw_spinner=False)
@@ -217,7 +201,6 @@ def test_transport_fallback_is_shown_once_without_a_retry_count():
     assert shown.count("Falling back") == 1 and "The connection closed." in shown
     assert "attempt" not in shown and "retrying in" not in shown
     assert not r.partial and "attempt" not in r.retrying
-
 
 def test_a_refused_connection_to_this_machine_is_said_soon_with_what_to_start(tmp_path, monkeypatch):
     import socket
@@ -240,7 +223,6 @@ def test_a_refused_connection_to_this_machine_is_said_soon_with_what_to_start(tm
     assert runtime.refused_here(ConnectionRefusedError(), "http://localhost:1")
     assert not runtime.refused_here(ConnectionRefusedError(), "https://api.openai.com/v1")
 
-
 def test_a_refused_key_is_fixed_with_login_in_the_terminal(tmp_path):
     a = runtime.Agent(session.create(tmp_path, interactive=True))
     a.start()
@@ -248,7 +230,6 @@ def test_a_refused_key_is_fixed_with_login_in_the_terminal(tmp_path):
     assert "`fhl login`" in a.failure_text(err)
     a.login_hint = "/login"
     assert "/login" in a.failure_text(err) and "fhl login" not in a.failure_text(err)
-
 
 # ---- 5. a resumed session -------------------------------------------------------------------------------------------
 def test_a_resumed_session_reads_as_it_did_live(tmp_path):
@@ -276,7 +257,6 @@ def test_a_resumed_session_reads_as_it_did_live(tmp_path):
     assert resumed and resumed[0].startswith("  Resumed")                     # not on the last turn's thread
     assert text.index("╰─ ✓ Worked") < text.index("› second") < text.index("› third")
 
-
 def long_session(tmp_path, turns):
     """A session of *turns* exchanges, written as the runtime journals them (quicker than running them)."""
     d = session.create(tmp_path, interactive=True)
@@ -290,7 +270,6 @@ def long_session(tmp_path, turns):
     (d / ".state").mkdir(exist_ok=True)
     (d / ".state" / "meta.json").write_text(json.dumps({"turn": turns, "status": "idle"}))
     return d
-
 
 def test_a_long_session_shows_its_last_steps_and_ctrl_o_draws_the_rest(tmp_path):
     d = long_session(tmp_path, 24)
@@ -314,7 +293,6 @@ def test_a_long_session_shows_its_last_steps_and_ctrl_o_draws_the_rest(tmp_path)
     full.expand_last()
     assert "message 0" in "\n".join(log.lines) and full.hidden_steps == 0
 
-
 def test_images_are_counted_in_words():
     r = ui.Renderer(Console(file=io.StringIO(), width=80), live=True, draw_spinner=False)
     r.replay({"kind": "user", "text": "look", "images": 1})
@@ -322,7 +300,6 @@ def test_images_are_counted_in_words():
     text = r.c.file.getvalue()
     assert "1 image" in text and "2 images" in text and "image(s)" not in text
     assert ui.size_text(512) == "512 bytes" and ui.size_text(2048) == "2 KB" and ui.size_text(3 << 20) == "3.0 MB"
-
 
 # ---- 6. /new and /resume --------------------------------------------------------------------------------------------
 def test_new_starts_on_a_clean_page_and_keeps_this_processes_model_and_effort(tmp_path):
@@ -340,7 +317,6 @@ def test_new_starts_on_a_clean_page_and_keeps_this_processes_model_and_effort(tm
     finally:
         srv.close()
 
-
 # ---- 7. widths in cells ----------------------------------------------------------------------------------------------
 def test_rows_with_wide_characters_line_up_in_pickers_and_the_menu():
     rows = [("中文名字的会话", "5m ago"), ("plain title", "1h ago"), ("emoji 🎉 party", "2d ago"),
@@ -355,7 +331,6 @@ def test_rows_with_wide_characters_line_up_in_pickers_and_the_menu():
     lines = plain(area._menu()).split("\n")
     assert len({get_cwidth(line.split("wide")[0].split("narrow")[0]) for line in lines}) == 1
 
-
 # ---- 8. the editor --------------------------------------------------------------------------------------------------
 def test_the_editor_opens_at_the_end_of_what_is_typed(tmp_path, monkeypatch):
     for name, arg in (("nano", "+2,6"), ("vim", "+normal! G$"), ("emacs", "+2:6"), ("vi", "+2")):
@@ -367,14 +342,12 @@ def test_the_editor_opens_at_the_end_of_what_is_typed(tmp_path, monkeypatch):
     monkeypatch.setenv("VISUAL", "code --wait")
     assert tui.editor_command("/tmp/x.md", "a") == ["code", "--wait", "/tmp/x.md"]
 
-
 # ---- 9. the footer and shell mode ------------------------------------------------------------------------------------
 def footer(columns):
     area = tui.InputArea(host(footer_parts=lambda: ("gpt-6.1-sol · high", 0.42, "≈$1.23")), commands={}, files=None,
                          history=InMemoryHistory(), style=style.pt_style(DARK),
                          input=create_pipe_input().__enter__(), output=Sized(columns))
     return area, plain(area._footer())
-
 
 def test_the_footer_keeps_the_cost_and_the_hint_before_the_bar_and_shell_mode_has_one_mark():
     _, at_70 = footer(70)
@@ -386,7 +359,6 @@ def test_the_footer_keeps_the_cost_and_the_hint_before_the_bar_and_shell_mode_ha
         area.input_window.content, area.buffer.document, 0, lambda i: i, frags, 80, 1))
     assert plain(shown.fragments) == "! ls" and shown.source_to_display(3) == 4
     assert area.input_window.get_line_prefix(0, 0) == []                  # the ! is the mark: no "! " before it
-
 
 # ---- 10. Esc at once in a question ----------------------------------------------------------------------------------
 def test_esc_leaves_the_key_question_at_once():
@@ -402,7 +374,6 @@ def test_esc_leaves_the_key_question_at_once():
         t.join(5)
     assert box == [None] and time.time() - t0 < 0.6                        # not the second Alt-keys waited for
 
-
 # ---- 11. /status -------------------------------------------------------------------------------------------------- #
 def test_status_names_the_key_in_use_the_way_the_credentials_list_does(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -417,7 +388,6 @@ def test_status_names_the_key_in_use_the_way_the_credentials_list_does(tmp_path,
     assert ui.plan_text(app.agent) == "Anthropic API via 127.0.0.1:4000 · GATEWAY_KEY saved"
     creds = app.credentials()
     assert "GATEWAY_KEY saved (in use)" in creds and "ANTHROPIC_API_KEY saved" in creds
-
 
 # ---- 12. /diff all ------------------------------------------------------------------------------------------------- #
 def test_diff_all_covers_the_whole_session_and_says_which_range(tmp_path):
@@ -435,7 +405,6 @@ def test_diff_all_covers_the_whole_session_and_says_which_range(tmp_path):
         drv.quit()
     finally:
         srv.close()
-
 
 # ---- 13. the mouse ------------------------------------------------------------------------------------------------- #
 def test_a_drag_copies_the_text_not_the_thread_and_a_double_click_takes_a_word(tmp_path, monkeypatch):
@@ -464,7 +433,6 @@ def test_a_drag_copies_the_text_not_the_thread_and_a_double_click_takes_a_word(t
     finally:
         srv.close()
 
-
 def test_a_copy_joins_what_was_wrapped_to_the_width_and_leaves_out_what_is_drawn_beside_it():
     r, log, _ = screen(width=40)
     r.user("first line of a question long enough to wrap twice on a narrow screen\nsecond line")
@@ -491,7 +459,6 @@ def test_a_copy_joins_what_was_wrapped_to_the_width_and_leaves_out_what_is_drawn
         assert lit == rows[n][rows[n].index(lit[:3]):].rstrip()[:len(lit)] and lit.strip() == lit
         assert not any("reverse" in st for st, t in shown[n - top] if t in "│├─")
 
-
 def test_a_drag_takes_the_cell_it_ends_on_and_a_click_takes_nothing():
     r, log, _ = screen()
     r.c.print(r.threaded(Text("words")))
@@ -508,7 +475,6 @@ def test_a_drag_takes_the_cell_it_ends_on_and_a_click_takes_nothing():
     assert log.selected() == ""
     assert not any(ch in log.plain(n) for ch in "\u2062\u2063\u2064")
 
-
 # ---- 14. /theme auto ----------------------------------------------------------------------------------------------- #
 def test_theme_auto_asks_the_terminal_at_every_start(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["light"])                       # what OSC 11 answered at this start
@@ -520,7 +486,6 @@ def test_theme_auto_asks_the_terminal_at_every_start(tmp_path, monkeypatch):
         drv.quit()
     finally:
         srv.close()
-
 
 # ---- 15. small things ------------------------------------------------------------------------------------------------
 def test_undo_asks_with_keeping_the_files_first(tmp_path):
@@ -537,7 +502,6 @@ def test_undo_asks_with_keeping_the_files_first(tmp_path):
     finally:
         srv.close()
 
-
 def test_ctrl_d_while_the_model_works_asks_in_a_flash_not_in_the_conversation(tmp_path):
     srv, drv = started(tmp_path, [[call("bash", 1, command="echo $$ > pid; sleep 30")]])
     try:
@@ -552,7 +516,6 @@ def test_ctrl_d_while_the_model_works_asks_in_a_flash_not_in_the_conversation(tm
     finally:
         srv.close()
 
-
 def test_resizing_while_scrolled_back_keeps_the_place():
     r, log, logc = screen(width=80, height=20)
     for i in range(60):
@@ -565,14 +528,12 @@ def test_resizing_while_scrolled_back_keeps_the_place():
     log.view(20)
     assert log.offset > 0 and top.split()[1] in log.plain(log.top)
 
-
 def test_folders_are_offered_after_an_at_sign(tmp_path):
     (tmp_path / "src" / "deep").mkdir(parents=True)
     (tmp_path / "src" / "deep" / "app.py").write_text("x")
     (tmp_path / "readme.md").write_text("x")
     found = inputs.FileIndex(tmp_path).matches("src")
     assert "src/" in found and "src/deep/" in found and "src/deep/app.py" in found
-
 
 def test_the_history_puts_this_folders_messages_first(tmp_path):
     path = tmp_path / "history"
@@ -582,7 +543,6 @@ def test_the_history_puts_this_folders_messages_first(tmp_path):
         f.write("\n# 2025-01-01 00:00:00\n+old entry\n")                    # written before folders were kept
     assert list(inputs.ProjectHistory(str(path), tmp_path / "a").load_history_strings()) == [
         "from a", "old entry", "from b"]
-
 
 def test_the_headless_summary_is_one_line_the_terminal_wraps(tmp_path):
     srv = FakeResponses([[say("done")]])
@@ -597,7 +557,6 @@ def test_the_headless_summary_is_one_line_the_terminal_wraps(tmp_path):
     last = [line for line in buf.getvalue().splitlines() if "session " in line]
     assert last and last[-1].endswith(str(d)) and not last[-1].rstrip().endswith("·")
 
-
 def test_a_backslash_before_the_cursor_starts_a_new_line(tmp_path):
     srv, drv = started(tmp_path, [])
     try:
@@ -611,7 +570,6 @@ def test_a_backslash_before_the_cursor_starts_a_new_line(tmp_path):
         drv.quit()
     finally:
         srv.close()
-
 
 def test_the_model_picker_takes_a_name_it_does_not_list(tmp_path):
     srv, drv = started(tmp_path, [])
@@ -630,7 +588,6 @@ def test_the_model_picker_takes_a_name_it_does_not_list(tmp_path):
         drv.quit()
     finally:
         srv.close()
-
 
 # ---- 16. parity -------------------------------------------------------------------------------------------------- #
 def test_fork_goes_on_in_a_copy_and_leaves_the_session_as_it_was(tmp_path):
@@ -651,7 +608,6 @@ def test_fork_goes_on_in_a_copy_and_leaves_the_session_as_it_was(tmp_path):
     assert session.info(drv.app.dir)["title"].endswith("(branch)")
     copy = session.fork(before)                                             # what --resume ID --fork does
     assert copy != before and len(json.loads((copy / "transcript.json").read_text())["items"]) == items
-
 
 def test_vim_keys_in_the_input(tmp_path):
     srv, drv = started(tmp_path, [])
@@ -681,7 +637,6 @@ def test_vim_keys_in_the_input(tmp_path):
     finally:
         srv.close()
 
-
 def test_search_marks_the_matches_and_moves_between_them():
     r, log, _ = screen(height=10)
     for i in range(30):
@@ -707,7 +662,6 @@ def test_search_marks_the_matches_and_moves_between_them():
     area.end_find()
     assert area.finding is None and log.query == ""
 
-
 def test_alt_up_and_down_move_between_your_messages_and_end_goes_to_the_newest():
     r, log, _ = screen(height=10)
     for i in range(4):
@@ -726,7 +680,6 @@ def test_alt_up_and_down_move_between_your_messages_and_end_goes_to_the_newest()
     assert log.plain(log.top).strip() == "› question 3"
     log.bottom()
     assert log.offset == 0
-
 
 def test_resume_lists_this_folder_then_every_folder_and_renames_and_deletes(tmp_path):
     other = tmp_path / "other"
@@ -768,7 +721,6 @@ def test_resume_lists_this_folder_then_every_folder_and_renames_and_deletes(tmp_
         srv.close()
     assert not theirs.exists() and (session.auth.data_home() / "trash" / theirs.name).is_dir()
 
-
 def test_builtin_message_commands_are_in_the_menu_and_send_their_text(tmp_path):
     srv, drv = started(tmp_path, [[say("reviewed")], [say("initialized")]])
     try:
@@ -787,7 +739,6 @@ def test_builtin_message_commands_are_in_the_menu_and_send_their_text(tmp_path):
     finally:
         srv.close()
     assert len(srv.requests) == 2
-
 
 def test_copy_takes_an_earlier_reply_or_a_code_block(tmp_path, monkeypatch):
     copied = []
@@ -810,7 +761,6 @@ def test_copy_takes_an_earlier_reply_or_a_code_block(tmp_path, monkeypatch):
         srv.close()
     assert copied == ["first answer", "echo 2"]
 
-
 def test_ctrl_r_searches_what_was_sent_while_the_model_works_and_ctrl_l_redraws(tmp_path):
     srv, drv = started(tmp_path, [[say("one")], [call("bash", 1, command="echo $$ > pid; sleep 30")]])
     try:
@@ -832,7 +782,6 @@ def test_ctrl_r_searches_what_was_sent_while_the_model_works_and_ctrl_l_redraws(
     finally:
         srv.close()
 
-
 def test_leaving_says_the_tokens_and_the_cost(tmp_path):
     srv, drv = started(tmp_path, [[say("hi")]])
     try:
@@ -842,8 +791,6 @@ def test_leaving_says_the_tokens_and_the_cost(tmp_path):
     finally:
         srv.close()
     assert bye.startswith("Session saved · 1.0K in · 50 out") and "--resume" in bye
-
-
 
 def test_the_model_list_is_kept_and_fetched_again_behind_it_when_old(monkeypatch):
     calls = []

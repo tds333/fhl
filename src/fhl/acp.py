@@ -1,5 +1,4 @@
 """ACP v1 over newline-delimited JSON-RPC on stdio; no changes to the agent's tools or loop."""
-from __future__ import annotations
 
 import base64
 import binascii
@@ -24,18 +23,15 @@ from fhl.runtime.agent import image_part
 
 MAX_BYTES = 16 * 1024 * 1024
 
-
 class RpcError(Exception):
     def __init__(self, code: int, message: str):
         self.code, self.message = code, message
-
 
 def string(obj: dict[str, Any], key: str) -> str:
     value = obj.get(key)
     if not isinstance(value, str) or not value or "\x00" in value:
         raise RpcError(-32602, f"{key} must be a nonempty string.")
     return value
-
 
 def content(blocks: Any) -> tuple[str, list[tuple[str, bytes]]]:
     if not isinstance(blocks, list) or not blocks:
@@ -83,7 +79,6 @@ def content(blocks: Any) -> tuple[str, list[tuple[str, bytes]]]:
     if len(images) > control.IMAGES_MAX or not (text.strip() or images):
         raise RpcError(-32602, "The prompt is empty or contains too many images (maximum 8).")
     return text, images
-
 
 class Conversation:
     def __init__(self, ctl: control.Controller, broker: acp_mcp.Broker, write: Callable[[dict], None]):
@@ -228,7 +223,6 @@ class Conversation:
         self.broker.close()
         self.ctl.listeners.remove(self.event)
 
-
 class Server:
     def __init__(self, write: Callable[[dict], None], overrides: dict[str, Any] | None = None):
         self.write, self.overrides = write, overrides or {}
@@ -371,7 +365,6 @@ class Server:
         for conv in self.sessions.values():
             conv.close()
 
-
 class Stdio:
     """Bounded output: memory stays bounded however slowly the client reads, and a client that stops reading holds up a
     sender (and with it a cancellation) for at most STALL_S, after which it counts as gone."""
@@ -420,7 +413,6 @@ class Stdio:
             pass
         finally:
             self.stopped.set()                 # however the writer ends, no sender is left waiting for room
-
 
 def run(overrides: dict[str, Any] | None = None) -> int:
     wire = Stdio()

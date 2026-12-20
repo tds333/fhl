@@ -5,7 +5,6 @@ includes cached). Claude Code: ~/.claude/projects/*/*.jsonl, assistant entries' 
 message ID and request ID (input excludes cache reads and writes, which are added here). Costs are estimates at API
 prices from the runtime's price table; models without a price are counted but not priced.
 """
-from __future__ import annotations
 
 import json
 import time
@@ -15,7 +14,6 @@ from typing import Any, Iterable
 
 from fhl import session
 from fhl.runtime.agent import PRICING, base_model, cached_pricing
-
 
 @dataclass
 class Totals:
@@ -43,7 +41,6 @@ class Totals:
         else:
             self.cost += cost
 
-
 def estimate(model: str | None, inp: int, cached: int, written: int, out: int) -> float | None:
     name = str(model or "")
     pr = PRICING.get(name) or PRICING.get(base_model(name)) or cached_pricing(name)
@@ -52,7 +49,6 @@ def estimate(model: str | None, inp: int, cached: int, written: int, out: int) -
     plain = max(inp - cached - written, 0)
     return (plain * pr["input"] + cached * pr["cached_input"] + written * pr.get("cache_write", pr["input"])
             + out * pr["output"])
-
 
 def _lines(path: Path) -> Iterable[dict[str, Any]]:
     try:
@@ -64,7 +60,6 @@ def _lines(path: Path) -> Iterable[dict[str, Any]]:
                     continue
     except OSError:
         return
-
 
 def fhl(since: float, by: dict[str, Totals]) -> None:
     for s in session.all_sessions():
@@ -79,7 +74,6 @@ def fhl(since: float, by: dict[str, Totals]) -> None:
         by.setdefault(f"fhl|{model}", Totals()).add(
             s["id"], model, int(m.get("model_calls") or 0), int(m.get("input_tokens") or 0),
             int(m.get("cached_tokens") or 0), int(m.get("cache_write_tokens") or 0), int(m.get("output_tokens") or 0), cost)
-
 
 def codex(since: float, by: dict[str, Totals], root: Path | None = None) -> None:
     root = root or Path.home() / ".codex" / "sessions"
@@ -98,7 +92,6 @@ def codex(since: float, by: dict[str, Totals], root: Path | None = None) -> None
             by.setdefault(f"Codex|{model}", Totals()).add(
                 path.stem, model, calls, int(total.get("input_tokens") or 0), int(total.get("cached_input_tokens") or 0),
                 int(total.get("cache_write_input_tokens") or 0), int(total.get("output_tokens") or 0))
-
 
 def claude_code(since: float, by: dict[str, Totals], root: Path | None = None) -> None:
     root = root or Path.home() / ".claude" / "projects"
@@ -121,7 +114,6 @@ def claude_code(since: float, by: dict[str, Totals], root: Path | None = None) -
                 path.stem, model, 1, int(u.get("input_tokens") or 0) + read + written, read, written,
                 int(u.get("output_tokens") or 0))
 
-
 def collect(days: float) -> dict[str, Totals]:
     since = time.time() - days * 86400
     by: dict[str, Totals] = {}
@@ -129,7 +121,6 @@ def collect(days: float) -> dict[str, Totals]:
     codex(since, by)
     claude_code(since, by)
     return by
-
 
 def report(by: dict[str, Totals], by_model: bool) -> list[str]:
     groups: dict[str, Totals] = {}

@@ -3,7 +3,6 @@
 Two Agent objects on one session folder stand for two processes: the lock is a flock on the session's lock file, and
 each takes it on a file descriptor of its own.
 """
-from __future__ import annotations
 
 import io
 import json
@@ -17,14 +16,11 @@ from fhl import session, ui
 from fhl import config as fhl_config
 from fhl.runtime.agent import Agent, SessionBusy
 
-
 def journal(d):
     return [json.loads(line) for line in (d / "log" / "journal.jsonl").read_text().splitlines()]
 
-
 def said_by_the_person(d):
     return [i["content"][0]["text"].rsplit("\n", 1)[-1] for i in transcript(d) if i.get("role") == "user"]
-
 
 def free(d):
     """Whether another process could start a turn of this session now."""
@@ -34,16 +30,13 @@ def free(d):
     except SessionBusy:
         return False
 
-
 def saved(d):
     path = d / "transcript.json"
     return path.read_bytes() if path.exists() else None
 
-
 def stop_at_the_first_command(kind, data):
     if kind == "tool_start":
         raise KeyboardInterrupt
-
 
 def test_submit_tidies_a_stopped_turn_before_it_lets_the_lock_go(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo one")]])
@@ -91,7 +84,6 @@ def test_a_message_run_without_the_interface_is_tidied_once_under_the_lock(tmp_p
     assert kinds.count("interrupt") == 1 and kinds[-1] == "finish"
     assert json.loads((d / ".state" / "meta.json").read_text())["status"] == "interrupted" and free(d)
 
-
 def test_only_one_of_two_windows_gets_to_run_a_turn_at_a_time(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 30")]])
     try:
@@ -112,7 +104,6 @@ def test_only_one_of_two_windows_gets_to_run_a_turn_at_a_time(tmp_path):
     finally:
         srv.close()
     assert said_by_the_person(d) == ["wait"] and free(d)
-
 
 def test_a_turn_stopped_before_it_began_keeps_what_another_window_did(tmp_path):
     srv = FakeResponses([[say("hi")]])

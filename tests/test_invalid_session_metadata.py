@@ -1,12 +1,10 @@
 """One malformed metadata file must not prevent other saved sessions from being listed."""
-from __future__ import annotations
 
 import json
 
 import pytest
 
 from fhl import session
-
 
 @pytest.mark.parametrize("bad", [None, [], "broken", 42])
 def test_invalid_session_record_is_skipped_without_hiding_healthy_sessions(tmp_path, bad):
@@ -17,7 +15,6 @@ def test_invalid_session_record_is_skipped_without_hiding_healthy_sessions(tmp_p
     broken.mkdir()
     (broken / "session.json").write_text(json.dumps(bad))
     assert [item["id"] for item in session.all_sessions()] == [healthy.name]
-
 
 @pytest.mark.parametrize("bad", [None, [], "broken", 42])
 def test_invalid_runtime_metadata_keeps_the_session_available(tmp_path, bad):
@@ -30,7 +27,6 @@ def test_invalid_runtime_metadata_keeps_the_session_available(tmp_path, bad):
     assert item["title"] == "Saved"
     assert item["meta"] == {}
     assert item["has_messages"] is True
-
 
 def test_bare_list_transcript_keeps_title_and_forks(tmp_path):
     saved = session.create(tmp_path, interactive=True)
@@ -48,7 +44,6 @@ def test_bare_list_transcript_keeps_title_and_forks(tmp_path):
     assert json.loads((branch / "transcript.json").read_text()) == {
         "items": [{"role": "user", "content": "hello from a bare list"}]
     }
-
 
 @pytest.mark.parametrize(
     "bad_transcript",

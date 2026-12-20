@@ -1,6 +1,5 @@
 """The terminal's look and its commands: the logo's colours, the welcome, what a turn leaves on screen, the input
 area at narrow widths, signing in from inside a session, and /mcp, /diff, /copy, /help and /status."""
-from __future__ import annotations
 
 import io
 import json
@@ -31,14 +30,12 @@ from fhl import config as fhl_config
 DARK, LIGHT = style.PALETTES["dark"], style.PALETTES["light"]
 GROUND = {"dark": "#0B0B0C", "light": "#F5F5F2"}                  # the logo kit's ink and paper
 
-
 class Sized(DummyOutput):
     def __init__(self, columns: int) -> None:
         self.columns = columns
 
     def get_size(self) -> Size:
         return Size(rows=40, columns=self.columns)
-
 
 class Session(Driver):
     """A Driver that does not wait for the input: a session may open on a question (the ways to sign in)."""
@@ -60,14 +57,11 @@ class Session(Driver):
         wait_until(lambda: self.app.asking is None and self.app.prompt is not None and self.app.prompt.app.is_running,
                    what="the input")
 
-
 def said(drv, text, what=None):
     wait_until(lambda: text in drv.out, what=what or f"{text!r} on screen")
 
-
 def plain(frags):
     return "".join(t for _, t in frags)
-
 
 def contrast(a: str, b: str) -> float:
     def lum(c):
@@ -76,7 +70,6 @@ def contrast(a: str, b: str) -> float:
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     hi, lo = sorted((lum(a), lum(b)), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
-
 
 # ---- the logo's colours ------------------------------------------------------------------------------------------ #
 def test_both_palettes_follow_the_logo_and_every_colour_can_be_read():
@@ -93,7 +86,6 @@ def test_both_palettes_follow_the_logo_and_every_colour_can_be_read():
         assert 1.5 <= contrast(p["rule"], GROUND[name]) < contrast(p["dim"], GROUND[name])   # there, and quiet
         assert all(contrast(c, GROUND[name]) >= 2.0 for c in meter.spectrum(p)), name
 
-
 def test_the_spectrum_is_for_the_mark_and_the_context_bar_is_one_calm_colour():
     stops = [c.lower() for c in meter.spectrum(DARK)]
     assert meter.ramp(stops, 0.5) == meter.blend(stops[3], stops[4], 0.5)        # through every stop, evenly
@@ -103,7 +95,6 @@ def test_the_spectrum_is_for_the_mark_and_the_context_bar_is_one_calm_colour():
         assert {c.fg for c in bar[:24]} == {p["accent"].lower()}                 # full: every cell, in the accent
         half = meter.footer(0.5, 24, p)
         assert {c.fg for c in half[:12]} == {p["accent"].lower()} and {c.fg for c in half[12:24]} == {p["rule"]}
-
 
 def test_the_welcome_is_the_logos_f_the_name_and_the_slogan(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-in-the-environment")
@@ -131,12 +122,10 @@ def test_the_welcome_is_the_logos_f_the_name_and_the_slogan(tmp_path, monkeypatc
         assert "fhl" in text and brand.SLOGAN in text
         assert not any(ch in text for row in brand.MARK for ch in row if ch != " ")
 
-
 # ---- what a turn leaves on screen -------------------------------------------------------------------------------- #
 def renderer(width=100, **kw):
     buf = io.StringIO()
     return ui.Renderer(Console(file=buf, force_terminal=False, width=width, highlight=False), **kw), buf
-
 
 def test_a_failed_command_shows_the_end_of_its_output_and_a_long_one_says_how_to_see_the_rest():
     r, buf = renderer(live=True)
@@ -155,7 +144,6 @@ def test_a_failed_command_shows_the_end_of_its_output_and_a_long_one_says_how_to
     assert lines[at + 10].startswith(" │    $ make target1") and lines[at + 11].startswith(" │    $ make target2")
     assert lines[at + 12] == " │    … and 1 more failed (ctrl+o for every command)"                # three are shown
     assert "target4" not in buf.getvalue() and "fine" not in buf.getvalue()                       # it went well
-
 
 def test_long_lines_wrap_beside_the_thread_in_a_narrow_terminal():
     r, buf = renderer(width=44, live=True)
@@ -181,7 +169,6 @@ def test_long_lines_wrap_beside_the_thread_in_a_narrow_terminal():
     closing = lines[lines.index(next(line for line in lines if line.startswith(" ╰─"))):]
     assert len(closing) > 1 and all(line.startswith("    ") for line in closing[1:])
 
-
 def test_a_slash_command_is_echoed_without_starting_a_turn():
     r, buf = renderer(live=True)
     r.command("/status")
@@ -196,7 +183,6 @@ def test_a_slash_command_is_echoed_without_starting_a_turn():
     r.info(Text("Theme: dark"))
     assert buf.getvalue().splitlines()[-3:] == [" │", " › /theme", " │  Theme: dark"]  # beside the turn's thread
 
-
 def test_code_blocks_use_the_palette_on_a_dark_and_on_a_light_terminal():
     for theme, p in style.PALETTES.items():
         buf = io.StringIO()
@@ -209,7 +195,6 @@ def test_code_blocks_use_the_palette_on_a_dark_and_on_a_light_terminal():
         assert f"38;2;{rgb(p['accent'])};49mdef" in out and f"38;2;{rgb(p['str'])};49mx" in out
         assert f"3;38;2;{rgb(p['dim'])};49m# why" in out                              # the comment, grey and italic
         assert "48;2" not in out                                                      # on the terminal's own ground
-
 
 def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monkeypatch):
     app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput(),
@@ -238,7 +223,6 @@ def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monk
     monkeypatch.setattr(ui.time, "time", lambda: meter.BREATH * 3 / 4)                # and the bottom of one
     assert app.activity()[0] == (f"fg:{meter.tint(DARK['dim'], DARK['accent'], 0.35)}", " ● ")
 
-
 # ---- the input area ---------------------------------------------------------------------------------------------- #
 def input_area(columns, footer, busy=False, commands=None):
     host = SimpleNamespace(busy=busy, palette=DARK, footer_parts=lambda: footer, activity=lambda: [],
@@ -246,7 +230,6 @@ def input_area(columns, footer, busy=False, commands=None):
                            expand_last=lambda: None)
     return tui.InputArea(host, commands=commands or {}, files=None, history=InMemoryHistory(),
                          style=style.pt_style(DARK), input=create_pipe_input().__enter__(), output=Sized(columns))
-
 
 def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows():
     parts = ("gpt-6.1-sol · high", 0.42, "≈$1.23")
@@ -272,7 +255,6 @@ def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows()
     busy = plain(input_area(120, parts, busy=True)._footer())
     assert "enter queues a message" in busy and "? for shortcuts" not in busy
 
-
 def test_the_command_menu_and_the_shortcuts_fit_a_narrow_terminal():
     from prompt_toolkit.document import Document
     for columns in (60, 80, 120):
@@ -289,7 +271,6 @@ def test_the_command_menu_and_the_shortcuts_fit_a_narrow_terminal():
         assert sum(line.count(key) for line in keys for key, _ in tui.SHORTCUTS[:3]) >= 3
     selected = [st for st, t in area._menu() if t.startswith("/diff")]
     assert selected == ["class:suggest.selected"]
-
 
 def test_pickers_keep_their_labels_whole_and_wrap_what_they_ask_about():
     rows = [("Yes, proceed", "install them in this project"),
@@ -316,7 +297,6 @@ def test_pickers_keep_their_labels_whole_and_wrap_what_they_ask_about():
     listing = plain(tui.picker_body("Model", many, list(range(30)), 20, 60)).split("\n")
     assert sum(1 for line in listing if "model-" in line) == tui.PICKER_ROWS and "   21 of 30" in listing
     assert tui.wrap("a" * 25 + " bb", 10) == ["a" * 10, "a" * 10, "a" * 5 + " bb"]
-
 
 def test_a_secret_is_typed_unseen_and_a_wait_can_be_given_up():
     def ask(keys):
@@ -355,7 +335,6 @@ def test_a_secret_is_typed_unseen_and_a_wait_can_be_given_up():
     assert wait(lambda: release.wait(20), "\x1b") == (False, None)                    # Esc stops waiting
     release.set()
 
-
 # ---- signing in from inside a session ---------------------------------------------------------------------------- #
 def test_a_first_start_without_credentials_offers_the_ways_to_sign_in_and_takes_a_key_unseen(
         tmp_path, isolated_home, monkeypatch):
@@ -382,7 +361,6 @@ def test_a_first_start_without_credentials_offers_the_ways_to_sign_in_and_takes_
             assert "sk-ant-never-shown" not in f.read_text(errors="replace"), f
     assert "sk-ant-never-shown" not in drv.out
 
-
 def test_a_first_start_can_pick_a_service_like_deepseek_and_the_session_uses_it(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     work = tmp_path / "work"
@@ -399,7 +377,6 @@ def test_a_first_start_can_pick_a_service_like_deepseek_and_the_session_uses_it(
     assert cfg["model"] == fhl_config.SERVICES["deepseek"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "This session now uses" in drv.out and "sk-deepseek-never-shown" not in drv.out
     drv.quit()
-
 
 def test_a_first_start_can_pick_aimlapi_and_the_session_uses_it(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("AIMLAPI_API_KEY", raising=False)
@@ -418,7 +395,6 @@ def test_a_first_start_can_pick_aimlapi_and_the_session_uses_it(tmp_path, isolat
     assert "This session now uses" in drv.out and "aimlapi-key-never-shown" not in drv.out
     drv.quit()
 
-
 def test_a_first_start_can_pick_opencode_go_and_the_session_uses_it(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     work = tmp_path / "work"
@@ -435,7 +411,6 @@ def test_a_first_start_can_pick_opencode_go_and_the_session_uses_it(tmp_path, is
     assert cfg["model"] == fhl_config.SERVICES["opencode-go"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "This session now uses" in drv.out and "opencode-go-key-never-shown" not in drv.out
     drv.quit()
-
 
 def test_a_first_start_can_copy_the_opencode_go_key_for_opencode_zen(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
@@ -460,7 +435,6 @@ def test_a_first_start_can_copy_the_opencode_go_key_for_opencode_zen(tmp_path, i
     assert "opencode-go-key-never-shown" not in drv.out
     drv.quit()
 
-
 def test_a_first_start_can_pick_amazon_bedrock_and_name_its_region(tmp_path, isolated_home, monkeypatch):
     for name in ("AWS_BEARER_TOKEN_BEDROCK", "AWS_REGION", "AWS_DEFAULT_REGION"):
         monkeypatch.delenv(name, raising=False)
@@ -480,7 +454,6 @@ def test_a_first_start_can_pick_amazon_bedrock_and_name_its_region(tmp_path, iso
     assert cfg["api_base"] == "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic"
     assert "bedrock-key-never-shown" not in drv.out
     drv.quit()
-
 
 def test_a_first_start_can_pick_azure_openai_and_name_its_resource_and_deployment(tmp_path, isolated_home,
                                                                                  monkeypatch):
@@ -503,8 +476,6 @@ def test_a_first_start_can_pick_azure_openai_and_name_its_resource_and_deploymen
     assert cfg["api_base"] == "https://contoso-ai.openai.azure.com/openai/v1"
     assert "azure-key-never-shown" not in drv.out
     drv.quit()
-
-
 
 def test_the_chatgpt_link_stands_alone_on_its_lines_and_ssh_says_how_to_come_back(tmp_path, monkeypatch):
     # Copied off the screen, a link with the thread's indent in every wrapped line does not open.
@@ -530,7 +501,6 @@ def test_the_chatgpt_link_stands_alone_on_its_lines_and_ssh_says_how_to_come_bac
     drv.send("\x1b")
     drv.quit()
 
-
 def test_login_lists_the_ways_and_esc_leaves_everything_as_it_was(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     drv = Session(session.create(tmp_path, interactive=True), tmp_path)
@@ -553,7 +523,6 @@ def test_login_lists_the_ways_and_esc_leaves_everything_as_it_was(tmp_path, isol
     assert not (isolated_home / "auth.json").exists() or auth.Store().api_keys() == {}
     drv.quit()
 
-
 def test_a_second_key_asks_before_it_changes_the_provider_of_new_sessions(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     auth.Store().set_api_key("OPENCODE_API_KEY", "sk-opencode")
@@ -571,7 +540,6 @@ def test_a_second_key_asks_before_it_changes_the_provider_of_new_sessions(tmp_pa
     assert drv.app.agent.cfg["provider"] == "openai-chat"
     assert drv.app.agent.cfg["api_key_env"] == "OPENCODE_API_KEY"
     drv.quit()
-
 
 def test_logout_removes_the_one_credential_or_asks_which(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -596,7 +564,6 @@ def test_logout_removes_the_one_credential_or_asks_which(tmp_path, monkeypatch):
     drv.quit()
     assert "sk-zen" not in drv.out and "sk-ant" not in drv.out
 
-
 # ---- commands ---------------------------------------------------------------------------------------------------- #
 def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
     names = [name for _, group in ui.COMMAND_GROUPS for name in group]
@@ -620,7 +587,6 @@ def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
         keys = lines[lines.index("  Keys") + 1:]
         assert len(keys) == {60: 10, 120: 7}[width] and "esc esc" in "\n".join(keys)   # compact: in columns
 
-
 def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-from-the-environment")
@@ -637,7 +603,6 @@ def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path
     assert "Sandbox" not in out
     assert "Extras         2 MCP servers (/mcp) · 1 skill (/skills)" in out
     assert "sk-ant-saved" not in out and "sk-from-the-environment" not in out
-
 
 def test_mcp_lists_the_servers_and_the_tools_of_the_one_picked(tmp_path, monkeypatch):
     script = tmp_path / "fake_mcp.py"
@@ -663,7 +628,6 @@ def test_mcp_lists_the_servers_and_the_tools_of_the_one_picked(tmp_path, monkeyp
     said(drv, "No MCP server is called 'nope'; there are: files, gone.")
     drv.back()
     drv.quit()
-
 
 def test_diff_shows_what_the_files_changed_since_the_last_message(tmp_path):
     work = tmp_path / "work"                           # not the folder that holds the sessions
@@ -697,7 +661,6 @@ def test_diff_shows_what_the_files_changed_since_the_last_message(tmp_path):
     assert "  +notes" in lines and "index " not in "\n".join(lines) and "+++" not in "\n".join(lines)
     assert (work / "main.py").read_text() == "print('hello')\nprint('bye')\n"         # looking changes nothing
 
-
 def test_copy_puts_the_models_last_reply_on_the_clipboard(tmp_path, monkeypatch):
     copied = []
     monkeypatch.setattr(tui, "copy_to_clipboard", lambda text, output: copied.append(text))   # not the real one
@@ -715,7 +678,6 @@ def test_copy_puts_the_models_last_reply_on_the_clipboard(tmp_path, monkeypatch)
     finally:
         srv.close()
     assert copied == ["The **answer** is 42."]                                        # as the model wrote it
-
 
 def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sent_to_the_model(tmp_path):
     srv = FakeResponses([[say("never asked")]])
@@ -737,7 +699,6 @@ def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sen
     finally:
         srv.close()
     assert srv.requests == [] and drv.app.turns_started == 0
-
 
 def test_a_link_in_a_reply_reads_as_its_words_and_address_not_as_escape_codes():
     log = tui.ScreenLog()

@@ -1,7 +1,5 @@
 """User settings and global defaults: config.json, service presets, and model metadata cache."""
 
-from __future__ import annotations
-
 import contextlib
 import json
 import os
@@ -331,7 +329,6 @@ CONTEXT_WINDOWS = {
 
 MODELS_TTL_S = 24 * 3600
 
-
 def shared_key(service: str) -> tuple[str, str, str] | None:
     """(other label, other variable, key) when *service* may reuse another service's key; None when there is none."""
     other = SHARED_KEYS.get(service)
@@ -342,14 +339,11 @@ def shared_key(service: str) -> tuple[str, str, str] | None:
     key = str(auth.Store().api_keys().get(env) or os.environ.get(env) or "")
     return (str(spec["label"]), env, key) if key else None
 
-
 class SettingsError(ValueError):
     """config.json is there but cannot be used; the message says where and why."""
 
-
 def settings_path() -> Path:
     return auth.config_home() / "config.json"
-
 
 def read_settings() -> dict[str, Any]:
     """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
@@ -381,7 +375,6 @@ def read_settings() -> dict[str, Any]:
         raise SettingsError(f"{path}: {exc}") from None
     return data
 
-
 def load_settings() -> dict[str, Any]:
     """The settings, or {} when the file cannot be used: the command line refuses to start with such a file
     (cli.main), so this only happens when it breaks while a session is open."""
@@ -390,14 +383,12 @@ def load_settings() -> dict[str, Any]:
     except SettingsError:
         return {}
 
-
 def gateway() -> dict[str, Any] | None:
     """The "gateway" setting: one service that serves GPT through the Responses API and Claude through the Messages
     API with one key (such as LiteLLM), e.g. {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "..."}.
     With it, the model's name picks the API, for new sessions and for /model."""
     gw = load_settings().get("gateway")
     return gw if isinstance(gw, dict) and gw.get("api_base") else None
-
 
 def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
     """Provider settings for *model* through the gateway: Claude models (a name containing "claude-") take the
@@ -420,7 +411,6 @@ def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
         return {"provider": providers.CHAT, "api_base": base, **route}
     return {"provider": providers.RESPONSES, "api_base": base, **route}
 
-
 @contextlib.contextmanager
 def _settings_lock() -> Iterator[None]:
     """Serialize config.json and models.json read-modify-write across concurrent fhl processes."""
@@ -435,7 +425,6 @@ def _settings_lock() -> Iterator[None]:
             if fcntl:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
-
 def _atomic_write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
@@ -444,14 +433,11 @@ def _atomic_write_json(path: Path, data: Any) -> None:
     )
     os.replace(tmp, path)
 
-
 def write_settings(data: dict[str, Any]) -> None:
     """Through a temporary file, so that an interrupted write leaves the old settings."""
     _atomic_write_json(settings_path(), data)
 
-
 CONNECTION_SETTINGS = ("provider", "gateway", "reasoning_effort", *PROVIDER_SETTINGS)
-
 
 def sync_connection(data: dict[str, Any]) -> None:
     """Keep the active profile in step with older CLI and Advanced settings writers."""
@@ -459,7 +445,6 @@ def sync_connection(data: dict[str, Any]) -> None:
     profiles = data.get("connections", {})
     if cid and isinstance(profiles, dict) and isinstance(profiles.get(cid), dict):
         profiles[cid]["config"] = {k: data[k] for k in CONNECTION_SETTINGS if k in data}
-
 
 def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]:
     """The reasoning efforts to offer for *model* (default: the config's) at the config's service: those the service
@@ -470,7 +455,6 @@ def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]
         [cached, modelmetadata.bundled_efforts()], config.get("api_base"), name
     )
     return list(modelmetadata.DEFAULT_EFFORTS) if found is None else found
-
 
 def fit_effort(effort: Any, efforts: list[str]) -> Any:
     """The offered level nearest to *effort*, a higher one on a tie; thinking is never turned off in its place."""
@@ -484,7 +468,6 @@ def fit_effort(effort: Any, efforts: list[str]) -> Any:
     )
     choices = [e for e in efforts if e != "none"] or efforts
     return min(choices, key=lambda e: (abs(levels.index(e) - at), -levels.index(e)))
-
 
 def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
     """Only explicitly configured per-model options override connection defaults. An effort the model does not take
@@ -519,7 +502,6 @@ def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
         changed["reasoning_effort"] = fitted
     return changed
 
-
 def save_setting(key: str, value: Any) -> None:
     """Set one key. Raises SettingsError rather than replace a file it could not read."""
     with _settings_lock():
@@ -527,7 +509,6 @@ def save_setting(key: str, value: Any) -> None:
         data[key] = value
         sync_connection(data)
         write_settings(data)
-
 
 def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
     """A model selected in an older connection must not overwrite a different new-session default."""
@@ -549,7 +530,6 @@ def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
         sync_connection(data)
         write_settings(data)
 
-
 def service_places(service: str) -> dict[str, str]:
     """What *service*'s address leaves open, each with the value offered first: a region from the setting the
     vendor's own tools read, else the preset's; nothing for a resource, whose name only the person knows."""
@@ -568,14 +548,12 @@ def service_places(service: str) -> dict[str, str]:
         places[place] = value or str(preset.get(place) or "")
     return places
 
-
 def place_problem(place: str, value: str) -> str | None:
     """What is wrong with *value* for an address's *place*, in words for the person; None when nothing is."""
     pattern, what = PLACES[place]
     if not value:
         return f"Enter {what}."
     return None if pattern.fullmatch(value) else f"{value!r} is not {what}."
-
 
 def service_settings(
     service: str, places: dict[str, str] | None = None, model: str | None = None
@@ -599,14 +577,12 @@ def service_settings(
         **({"model": model} if model else {}),
     }
 
-
 def default_service() -> str:
     """The service new sessions use when none is configured: OpenCode Go when its key is available, else Zen."""
     go = SERVICES[DEFAULT_SERVICE]
     if providers.api_key(str(go.get("api_key_env") or "")):
         return DEFAULT_SERVICE
     return FALLBACK_SERVICE
-
 
 def default_route() -> dict[str, Any]:
     service = default_service()
@@ -615,10 +591,8 @@ def default_route() -> dict[str, Any]:
         **service_settings(service),
     }
 
-
 def default_provider() -> str:
     return str(default_route()["provider"])
-
 
 def service_of(provider: str, api_base: str) -> str | None:
     """The preset an address belongs to, in whichever region it names; None for an address of the person's own."""
@@ -634,7 +608,6 @@ def service_of(provider: str, api_base: str) -> str | None:
             return name
     return None
 
-
 def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list[str]:
     """Make *name* the provider of new sessions (with optional preset keys like api_base / api_key_env / model).
     Prior connections are retained as profiles; removed active keys are returned for the CLI notice."""
@@ -645,7 +618,6 @@ def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list
         updated, dropped = connections.switch_provider(data, name, extra or {})
         write_settings(updated)
         return dropped
-
 
 def credentials_problem(cfg: dict[str, Any]) -> str | None:
     """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
@@ -690,7 +662,6 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
         "  fhl login anthropic   save an Anthropic API key and use Claude models"
     )
 
-
 def models_cache() -> dict[str, Any]:
     try:
         data = json.loads(
@@ -699,7 +670,6 @@ def models_cache() -> dict[str, Any]:
         return data if isinstance(data, dict) else {}
     except FileNotFoundError, ValueError:
         return {}
-
 
 def refresh_models(
     token: str, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
@@ -768,7 +738,6 @@ def refresh_models(
             cache["efforts"] = previous["efforts"]
         _atomic_write_json(auth.cache_home() / "models.json", cache)
     return models
-
 
 def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
     """Sync model context windows and per-token pricing from an external JSON catalog (default: models.dev/api.json)
@@ -843,10 +812,8 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
         )
     return len(updates)
 
-
 def models_stale() -> bool:
     return time.time() - float(models_cache().get("fetched") or 0) > MODELS_TTL_S
-
 
 def context_window(model: str, *, cache: dict[str, Any] | None = None) -> int | None:
     known = (models_cache().get("models") or {}) if cache is None else cache
@@ -861,7 +828,6 @@ def context_window(model: str, *, cache: dict[str, Any] | None = None) -> int | 
         or modelmetadata.lookup(bm).get("context_window")
     )
 
-
 def model_metadata(
     model: str, *, cache: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -872,7 +838,6 @@ def model_metadata(
     if window:
         metadata["context_window"] = window
     return modelmetadata.clean(metadata)
-
 
 def new_config(
     cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None

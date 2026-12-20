@@ -1,5 +1,4 @@
 """Anthropic (through the official SDK) and OpenAI-compatible Chat Completions, against scripted fake services."""
-from __future__ import annotations
 
 import json
 from types import SimpleNamespace
@@ -12,12 +11,10 @@ from fhl import session
 from fhl.runtime import providers
 from fhl import config as fhl_config
 
-
 def anthropic_session(tmp_path, url, monkeypatch, **cfg):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
     cfg = {"model": "claude-opus-5-5", **cfg}
     return make_session(tmp_path, url, provider="anthropic", api_key_env="FH_ANTHROPIC_KEY", pricing_per_token=None, **cfg)
-
 
 # ---- Anthropic ---------------------------------------------------------------------------------------------------- #
 def test_anthropic_loop_sends_the_documented_request_and_keeps_thinking_verbatim(tmp_path, monkeypatch):
@@ -59,7 +56,6 @@ def test_anthropic_loop_sends_the_documented_request_and_keeps_thinking_verbatim
     expected = 2 * (100 * 4 + 850 * 0.20 + 50 * 5 + 40 * 20) / 1e6
     assert m["cost_usd"] == pytest.approx(expected, rel=1e-6)
 
-
 @pytest.mark.parametrize("message", [
     "output_config.effort: unsupported value xhigh for adaptive thinking",
     "reasoning_effort does not support xhigh with this model",
@@ -79,7 +75,6 @@ def test_rejected_effort_preserves_the_selection_and_earlier_thinking(tmp_path, 
     assert thinking("Keep this reasoning.", "valid-sig") in blocks
     assert message in meta(h)["finish_summary"]
 
-
 def test_a_rejected_thinking_signature_is_stripped_and_the_turn_retried(tmp_path, monkeypatch):
     def reject_thinking(body):
         if any(b.get("type") == "thinking" for msg in body["messages"] if isinstance(msg["content"], list)
@@ -98,7 +93,6 @@ def test_a_rejected_thinking_signature_is_stripped_and_the_turn_retried(tmp_path
     assert not any(b.get("type") == "thinking" for i in transcript(h) if isinstance(i.get("content"), list)
                    for b in i["content"])
 
-
 def test_overloaded_and_rate_limited_calls_are_retried(tmp_path, monkeypatch):
     srv = FakeAnthropic([("error", 529, {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
                          ("error", 429, {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}}),
@@ -113,7 +107,6 @@ def test_overloaded_and_rate_limited_calls_are_retried(tmp_path, monkeypatch):
         srv.close()
     assert len(srv.requests) == 3 and meta(h)["throttle_waits"] == 2
 
-
 def test_a_tool_call_cut_off_by_max_tokens_is_not_run(tmp_path, monkeypatch):
     srv = FakeAnthropic([([tool_use("bash", 1, command="touch should-not-exist")], "max_tokens"),
                          [text("ok")]])
@@ -126,7 +119,6 @@ def test_a_tool_call_cut_off_by_max_tokens_is_not_run(tmp_path, monkeypatch):
     result = srv.requests[1]["messages"][2]["content"][0]
     assert "cut off" in result["content"] and "not run" in result["content"]
 
-
 def test_a_refusal_ends_the_interactive_turn_with_an_explanation(tmp_path, monkeypatch):
     srv = FakeAnthropic([([], "refusal")])
     try:
@@ -137,7 +129,6 @@ def test_a_refusal_ends_the_interactive_turn_with_an_explanation(tmp_path, monke
     finally:
         srv.close()
     assert status == "stopped_refusal" and "declined" in reply
-
 
 def test_a_refusal_stops_the_run_and_nothing_from_it_is_kept_or_run(tmp_path, monkeypatch):
     """No retry and no other model, whatever the model and the classifier's category."""
@@ -153,14 +144,12 @@ def test_a_refusal_stops_the_run_and_nothing_from_it_is_kept_or_run(tmp_path, mo
     m = meta(h)
     assert m["status"] == "stopped_refusal" and "claude_refusal_fallback" not in m
 
-
 def test_anthropic_without_a_key_says_which_variable_to_set(tmp_path, monkeypatch):
     monkeypatch.delenv("FH_ANTHROPIC_KEY", raising=False)
     h = make_session(tmp_path, "http://127.0.0.1:1", provider="anthropic", model="claude-opus-5-5",
                      api_key_env="FH_ANTHROPIC_KEY")
     assert load_runtime(h).Agent(h).run() == 1
     assert "FH_ANTHROPIC_KEY" in meta(h)["finish_summary"]
-
 
 def test_anthropic_transcript_helpers():
     p = providers.Anthropic()
@@ -207,7 +196,6 @@ def test_anthropic_transcript_helpers():
             {"role": "user", "content": [{"type": "text", "text": "c"}]}]
     assert providers.Anthropic.cache_points([2, 3, 4], msgs) == [0, 2]
 
-
 def strict_pairing(reply):
     """An Anthropic-compatible endpoint that does not join consecutive user messages: every tool_use needs its
     tool_result in the one message right after it (the wording is the Messages API's own)."""
@@ -227,10 +215,8 @@ def strict_pairing(reply):
         return reply
     return respond
 
-
 def result_ids(message):
     return [b.get("tool_use_id") for b in message["content"] if b.get("type") == "tool_result"]
-
 
 def test_anthropic_parallel_tool_results_go_out_in_one_message(tmp_path, monkeypatch):
     # #298: one user message per result is fine for Anthropic, which joins them; a compatible endpoint answers 400.
@@ -248,7 +234,6 @@ def test_anthropic_parallel_tool_results_go_out_in_one_message(tmp_path, monkeyp
     # The transcript keeps its shape: one message per result.
     assert [result_ids(m) for m in transcript(h) if m["role"] == "user" and result_ids(m)] == [
         ["toolu_bash_1"], ["toolu_bash_2"]]
-
 
 def test_anthropic_session_stuck_on_split_tool_results_continues(tmp_path, monkeypatch):
     # A transcript written before the fix: the session was refused on every request and could not go on.
@@ -268,7 +253,6 @@ def test_anthropic_session_stuck_on_split_tool_results_continues(tmp_path, monke
     finally:
         srv.close()
     assert len(srv.requests) == 1 and meta(h)["finish_summary"] == "back"
-
 
 def test_anthropic_result_added_after_a_crash_joins_the_ones_already_there(tmp_path, monkeypatch):
     # The process stopped between two parallel calls: the repaired result must not sit in a message of its own.
@@ -290,7 +274,6 @@ def test_anthropic_result_added_after_a_crash_joins_the_ones_already_there(tmp_p
     at = next(i for i, m in enumerate(sent) if m["role"] == "assistant")
     assert sorted(result_ids(sent[at + 1])) == ["toolu_bash_1", "toolu_bash_2"]
 
-
 def test_anthropic_joins_only_messages_made_of_tool_results():
     result = lambda n: {"type": "tool_result", "tool_use_id": f"toolu_bash_{n}", "content": str(n)}  # noqa: E731
     items = [{"role": "user", "content": [text("task")]},
@@ -307,7 +290,6 @@ def test_anthropic_joins_only_messages_made_of_tool_results():
     assert sent[3]["content"] == [result(1), result(2)] and sent[4] == items[5]
     assert json.dumps(items) == before                          # the transcript is not rewritten
 
-
 def test_responses_and_chat_repair_tool_calls_without_a_result():
     r = providers.Responses()
     items = [{"type": "message", "role": "user", "content": []},
@@ -322,12 +304,10 @@ def test_responses_and_chat_repair_tool_calls_without_a_result():
     assert c.pair_calls(msgs, "none") == 1 and msgs[1] == {"role": "tool", "tool_call_id": "b", "content": "none"}
     assert c.open_calls(msgs) == []
 
-
 # ---- OpenAI-compatible Chat Completions ------------------------------------------------------------------------- #
 def chat_session(tmp_path, url, **cfg):
     cfg = {"model": "some/model", "pricing_per_token": None, **cfg}
     return make_session(tmp_path, url + "/v1", provider="openai-chat", **cfg)
-
 
 def test_chat_loop_streams_tool_calls_and_keeps_reasoning_out_of_requests(tmp_path):
     srv = FakeChat([{"reasoning": "let me look", "content": "Checking.", "tool_calls": [("bash", {"command": "echo hi"})]},
@@ -352,7 +332,6 @@ def test_chat_loop_streams_tool_calls_and_keeps_reasoning_out_of_requests(tmp_pa
     m = meta(h)
     assert m["status"] == "done" and m["cached_tokens"] == 1600 and m["reasoning_tokens"] == 10
 
-
 def test_chat_service_that_ignores_stream_still_works(tmp_path):
     srv = FakeChat([("json", {"content": "json ok"})])
     try:
@@ -362,7 +341,6 @@ def test_chat_service_that_ignores_stream_still_works(tmp_path):
         srv.close()
     assert meta(h)["finish_summary"] == "json ok" and srv.requests[0]["reasoning"] == {"effort": "low"}
 
-
 def test_chat_transcript_helpers():
     p = providers.Chat()
     assert p.user([{"type": "input_text", "text": "hi"}]) == {"role": "user", "content": "hi"}
@@ -371,7 +349,6 @@ def test_chat_transcript_helpers():
     items = [{"role": "assistant", "content": None, "reasoning_content": "r",
               "tool_calls": [{"id": "a", "function": {}}, {"id": "b", "function": {}}]}, p.tool_result("a", "ok"), img]
     assert p.open_calls(items) == ["b"] and p.strip_images(items) == 1 and p.strip_reasoning(items) == 1
-
 
 # ---- sessions -------------------------------------------------------------------------------------------------- #
 def test_sessions_take_defaults_from_their_provider(tmp_path):
@@ -384,7 +361,6 @@ def test_sessions_take_defaults_from_their_provider(tmp_path):
     assert cfg["context_window"] == 1000000 and cfg["reasoning_effort"] == "medium"
     plain = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
     assert plain["provider"] == "openai-responses" and plain["model"] == "gpt-6.1-sol"
-
 
 # ---- one gateway, two APIs: /model between GPT and Claude --------------------------------------------------------- #
 def test_transcripts_convert_between_responses_and_messages():
@@ -442,7 +418,6 @@ def test_transcripts_convert_between_responses_and_messages():
     ]
     assert providers.convert(back, providers.RESPONSES, "unknown") is None
 
-
 def test_to_anthropic_sanitizes_tool_call_ids_that_violate_messages_api_pattern():
     bad_id = "call_abc|item_xyz_" + "0" * 80
     items = [{"type": "function_call", "call_id": bad_id, "name": "bash", "arguments": '{"command": "pwd"}'},
@@ -450,7 +425,6 @@ def test_to_anthropic_sanitizes_tool_call_ids_that_violate_messages_api_pattern(
     claude = providers.convert(items, providers.RESPONSES, providers.ANTHROPIC)
     tid = claude[0]["content"][0]["id"]
     assert len(tid) <= 64 and "|" not in tid and claude[1]["content"][0]["tool_use_id"] == tid
-
 
 def test_deepseek_interleaved_thinking_sends_reasoning_content_and_fills_missing_field(tmp_path):
     """DeepSeek thinking mode requires `reasoning_content` on assistant messages with tool_calls."""
@@ -478,7 +452,6 @@ def test_deepseek_interleaved_thinking_sends_reasoning_content_and_fills_missing
         srv.close()
     assert meta(h)["finish_summary"] == "all done"
 
-
 def test_gemini_thought_signature_on_tool_calls_is_preserved_across_turns(tmp_path):
     """Gemini 2.5/3 thinking models attach `extra_content.google.thought_signature` to tool_calls and reject the next
     request with HTTP 400 if it is stripped."""
@@ -498,7 +471,6 @@ def test_gemini_thought_signature_on_tool_calls_is_preserved_across_turns(tmp_pa
     finally:
         srv.close()
     assert meta(h)["finish_summary"] == "gemini ok"
-
 
 def test_openrouter_reasoning_details_and_mistral_quirks_and_stream_options_fallback(tmp_path):
     details = [{"type": "reasoning.encrypted", "data": "enc-xyz", "index": 0}]
@@ -531,7 +503,6 @@ def test_openrouter_reasoning_details_and_mistral_quirks_and_stream_options_fall
     assert m["finish_summary"] == "mistral ok" and len(srv.requests) == 3
     assert m["cost_known"] is True and m["cost_usd"] == 0.0025
 
-
 def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
     import io
     import sys
@@ -544,7 +515,6 @@ def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
     assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
     assert cfg["api_key_env"] == "DEEPSEEK_API_KEY" and cfg["model"] == "deepseek-v4-pro"
     assert cfg["context_window"] == 1048576
-
 
 def test_vendor_request_fields_and_thinking_switches():
     p = providers.Chat()
@@ -598,7 +568,6 @@ def test_vendor_request_fields_and_thinking_switches():
     assert groq_oss["reasoning_effort"] == "low"
     assert providers.takes_system("claude-fable-5-2") is True
 
-
 def test_glm_5_2_and_later_receive_the_reasoning_effort():
     # Z.ai documents reasoning_effort from GLM-5.2; GLM-5.3 and later always think, GLM-5.2 can still turn it off.
     def body(model, effort, host="https://api.z.ai/api/paas/v4"):
@@ -617,7 +586,6 @@ def test_glm_5_2_and_later_receive_the_reasoning_effort():
         older = body(model, "high")
         assert older["thinking"] == {"type": "enabled"} and "reasoning_effort" not in older
 
-
 def _glm_stub(api_base, model, effort):
     class Stub:
         cfg = {"api_base": api_base, "model": model, "reasoning_effort": effort, "send_reasoning": "auto"}
@@ -625,7 +593,6 @@ def _glm_stub(api_base, model, effort):
         tools: list = []
         items = [{"role": "user", "content": "hi"}]
     return Stub()
-
 
 def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):
     fhl_config.save_setting("gateway", {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "GW_KEY"})
@@ -645,7 +612,6 @@ def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):
                                      "accounts": {"gw-": "team-a"}})
     pinned = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
     assert pinned["model"] == "gw-gpt-6-astra" and pinned["accounts"] == {"gw-": "team-a"}
-
 
 def test_model_switches_a_live_session_from_gpt_to_claude_and_back(tmp_path, monkeypatch):
     from fakes import FakeResponses, call, say
@@ -684,7 +650,6 @@ def test_model_switches_a_live_session_from_gpt_to_claude_and_back(tmp_path, mon
     assert "Claude here." in json.dumps(back["input"]) and "converted to the OpenAI Responses API format" in json.dumps(back["input"])
     assert json.loads((d / "config.json").read_text())["provider"] == "openai-responses"
     assert fhl_config.load_settings()["model"] == "gpt-6-astra" and "Claude here." in drv.out
-
 
 def test_cancel_cuts_urllib_and_anthropic_during_ttft_before_headers_arrive(tmp_path, monkeypatch):
     """Clicking Stop while a model is still thinking (before HTTP response headers arrive) must abort at once."""
@@ -759,7 +724,6 @@ def test_cancel_cuts_urllib_and_anthropic_during_ttft_before_headers_arrive(tmp_
         srv.shutdown()
         srv.server_close()
 
-
 def test_cancel_cuts_websocket_during_handshake(tmp_path, monkeypatch):
     """Cancel while a WebSocket upgrade handshake is stalling must raise Cancelled immediately without _ws_off."""
     import socket as _socket
@@ -814,7 +778,6 @@ def test_cancel_cuts_websocket_during_handshake(tmp_path, monkeypatch):
         release.set()
         listener.close()
 
-
 def test_a_tool_result_written_as_content_parts_goes_out_as_a_string():
     # A model may keep a tool result as content parts; a gateway that wants a string refuses it with HTTP 422.
     chat = providers.Chat()
@@ -831,7 +794,6 @@ def test_a_tool_result_written_as_content_parts_goes_out_as_a_string():
     sent = [m for m in chat.body(agent)["messages"] if m["role"] == "tool"]
     assert sent == [{"role": "tool", "tool_call_id": "call_1", "content": "README.md done"}]
     assert items[2]["content"] == parts                      # the transcript is not rewritten
-
 
 def test_a_tool_result_that_is_already_a_string_goes_out_unchanged():
     chat = providers.Chat()

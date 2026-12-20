@@ -1,10 +1,8 @@
 """New attachments must never replace an existing saved image."""
-from __future__ import annotations
 
 from fhl import export
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
-
 
 def test_saving_after_an_image_was_removed_keeps_every_remaining_attachment(tmp_path):
     first = export.store_image(tmp_path, PNG + b"first")
@@ -16,7 +14,6 @@ def test_saving_after_an_image_was_removed_keeps_every_remaining_attachment(tmp_
     assert third.read_bytes() == PNG + b"third"
     assert newest.read_bytes() == PNG + b"newest"
     assert newest.name == "0004.png"
-
 
 def test_numbering_continues_across_image_formats(tmp_path):
     folder = tmp_path / "images"

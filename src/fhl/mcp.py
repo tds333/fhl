@@ -17,7 +17,6 @@ add servers: like every setting, they are the person's own.
 Standard library only. This client asks for tools and nothing else: a server's own requests (sampling, roots,
 elicitation) are answered "not supported".
 """
-from __future__ import annotations
 
 import hashlib
 import json
@@ -44,37 +43,30 @@ TIMEOUT_S = 120.0
 DAEMON_IDLE_S = 300.0
 _SAFE_EXT = re.compile(r"^[a-z0-9]{1,10}$")
 
-
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """urllib would re-send the configured headers to whatever address a redirect names; a redirect is an error."""
 
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
-
 _OPENER = urllib.request.build_opener(_NoRedirect)
-
 
 class McpError(Exception):
     """What went wrong with a server, in words for whoever ran the command."""
 
-
 def expand(value: Any) -> str:
     """`${NAME}` from the environment; a name that is not set becomes nothing."""
     return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: os.environ.get(m.group(1), ""), str(value))
-
 
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
     found = settings.get("mcp_servers")
     return {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))} \
         if isinstance(found, dict) else {}
 
-
 def describe(spec: dict[str, Any]) -> str:
     if spec.get("url"):
         return str(spec["url"])
     return " ".join([str(spec["command"]), *map(str, spec.get("args") or [])])
-
 
 # ---- transports --------------------------------------------------------------------------------------------------- #
 class Stdio:
@@ -155,7 +147,6 @@ class Stdio:
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
 
-
 class Http:
     """A server at a URL: each message is a POST; its answer is one JSON message, or an event stream of them."""
 
@@ -225,7 +216,6 @@ class Http:
     def close(self) -> None:
         pass
 
-
 # ---- client ------------------------------------------------------------------------------------------------------- #
 class Client:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
@@ -290,7 +280,6 @@ class Client:
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.request("tools/call", {"name": tool, "arguments": arguments})
 
-
 def _socket_path(name: str, spec: dict[str, Any]) -> Path:
     """Stable Unix socket path for a persistent stdio server (changes when its command, args or env change)."""
     sig = hashlib.sha256(json.dumps({
@@ -305,7 +294,6 @@ def _socket_path(name: str, spec: dict[str, Any]) -> Path:
     if len(os.fsencode(path)) > 96:
         path = Path(tempfile.gettempdir()) / f"fh-mcp-{os.getuid() if hasattr(os, 'getuid') else 0}-{sig}.sock"
     return path
-
 
 def _sock_call(sock_path: Path, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
     if isinstance(timeout, bool) or not (0 < timeout < float("inf")):
@@ -337,10 +325,8 @@ def _sock_call(sock_path: Path, payload: dict[str, Any], timeout: float) -> dict
         raise McpError(str(data["error"]))
     return data
 
-
 def _client_alive(client: Client) -> bool:
     return client.transport.alive() if isinstance(client.transport, Stdio) else True
-
 
 def _socket_id(path: Path) -> tuple[int, int] | None:
     try:
@@ -349,12 +335,10 @@ def _socket_id(path: Path) -> tuple[int, int] | None:
         return None
     return (st.st_dev, st.st_ino)
 
-
 def _unlink_socket(path: Path, ident: tuple[int, int] | None) -> None:
     # Match device and inode so a dying daemon or racing client never removes a fresh daemon's socket.
     if ident is not None and _socket_id(path) == ident:
         path.unlink(missing_ok=True)
-
 
 def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S) -> int:
     """Keep one stdio MCP server alive behind a 0600 Unix domain socket until idle for *idle_s* seconds."""
@@ -441,7 +425,6 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
         _release_socket()
     return 0
 
-
 class PersistentClient:
     """Talks to a persistent stdio MCP daemon (starting it on demand); same interface as Client."""
 
@@ -488,7 +471,6 @@ class PersistentClient:
         payload = {"op": "call", "tool": tool, "arguments": arguments, "timeout": self.timeout}
         return dict(_sock_call(self.sock, payload, self.timeout).get("result") or {})
 
-
 def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> Any:
     """Use PersistentClient when *spec* opts into persistent stdio mode on a POSIX host, else a fresh Client."""
     if "_acp_socket" in spec:
@@ -497,7 +479,6 @@ def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> 
     if spec.get("persistent") and not spec.get("url") and hasattr(socket, "AF_UNIX"):
         return PersistentClient(name, spec, timeout=timeout)
     return Client(name, spec, timeout=timeout)
-
 
 def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:
     """A tool's result as text: its text parts, and for anything else (an image, a resource) where it was saved or
@@ -532,7 +513,6 @@ def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:
     if not out and result.get("structuredContent") is not None:
         out.append(json.dumps(result["structuredContent"], ensure_ascii=False, indent=1))
     return "\n".join(out)
-
 
 def note(names: list[str], command: str) -> str:
     """What a session's first message says about the servers: their names, and how bash reaches them."""

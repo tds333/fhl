@@ -1,12 +1,10 @@
 """An unsuccessful PTY setup must not consume a pair of file descriptors."""
-from __future__ import annotations
 
 import fcntl
 
 import pytest
 
 from fhl import terminals
-
 
 @pytest.mark.parametrize("step", ["blocking", "size"])
 def test_failed_terminal_setup_closes_both_pty_descriptors(tmp_path, monkeypatch, step):

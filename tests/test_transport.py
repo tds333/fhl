@@ -1,5 +1,4 @@
 """Streaming, prompt caching, plan-usage errors and credentials, against fake servers."""
-from __future__ import annotations
 
 import uuid
 from http.server import BaseHTTPRequestHandler
@@ -10,11 +9,9 @@ from fakes import (FakeAuth, FakeResponses, call, say, load_runtime, make_sessio
                    signed_in_store, stream_events)
 from test_runtime import serve
 
-
 def finish_response(k=0):
     return {"id": f"r{k}", "status": "completed", "model": "fake",
             "output": [say("ok")], "usage": {"input_tokens": 10, "output_tokens": 1}}
-
 
 def test_requests_stream_and_share_one_prompt_cache_key(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("ok")]])
@@ -29,7 +26,6 @@ def test_requests_stream_and_share_one_prompt_cache_key(tmp_path):
     affinity = {{k.lower(): v for k, v in hd.items()}.get("session_id") for hd in srv.headers}   # names are case-insensitive
     assert affinity == {str(uuid.UUID(meta(h)["session_id"]))}
 
-
 def test_stream_off_and_cache_key_off_send_plain_requests(tmp_path):
     srv = FakeResponses([[say("ok")]])
     try:
@@ -39,7 +35,6 @@ def test_stream_off_and_cache_key_off_send_plain_requests(tmp_path):
         srv.close()
     assert srv.requests[0]["stream"] is False and "prompt_cache_key" not in srv.requests[0]
     assert "session_id" not in {k.lower() for k in srv.headers[0]}
-
 
 def test_usage_limit_stops_without_retrying(tmp_path):
     hits = []
@@ -64,7 +59,6 @@ def test_usage_limit_stops_without_retrying(tmp_path):
     assert len(hits) == 1
     m = meta(h)
     assert m["status"] == "stopped_usage_limit" and "chatgpt.com/settings/usage" in m["finish_summary"]
-
 
 @pytest.mark.parametrize("code, retried", [("subscription_sharing_usage_unavailable", True),
                                            ("subscription_sharing_usage_limit_exceeded", False)])
@@ -98,7 +92,6 @@ def test_failure_inside_the_stream(tmp_path, code, retried):
     else:
         assert rc == 1 and len(hits) == 1 and meta(h)["status"] == "stopped_usage_limit"
 
-
 def test_a_stream_that_ends_early_is_retried(tmp_path):
     hits = []
 
@@ -123,7 +116,6 @@ def test_a_stream_that_ends_early_is_retried(tmp_path):
         server.server_close()
     assert len(hits) == 2 and meta(h)["model_calls"] == 1
 
-
 def test_chatgpt_sign_in_forces_streaming_and_drops_rejected_fields(tmp_path, isolated_home, monkeypatch):
     signed_in_store(isolated_home, access="plan-token")
     monkeypatch.setenv("OPENAI_API_KEY", "should-not-be-used")
@@ -140,7 +132,6 @@ def test_chatgpt_sign_in_forces_streaming_and_drops_rejected_fields(tmp_path, is
     assert req["stream"] is True and req["store"] is False and "max_output_tokens" not in req
     assert meta(h)["auth"] == "chatgpt"
 
-
 def test_api_key_is_used_when_auto_finds_no_sign_in(tmp_path, monkeypatch):
     monkeypatch.setenv("FHL_TEST_KEY", "key-1")
     srv = FakeResponses([[say("ok")]])
@@ -151,7 +142,6 @@ def test_api_key_is_used_when_auto_finds_no_sign_in(tmp_path, monkeypatch):
         srv.close()
     assert srv.headers[0]["Authorization"] == "Bearer key-1" and srv.requests[0]["max_output_tokens"] == 500
     assert meta(h)["auth"] == "api_key"
-
 
 def test_401_refreshes_the_sign_in_once_and_retries(tmp_path, isolated_home, monkeypatch):
     fake_auth = FakeAuth()
@@ -182,7 +172,6 @@ def test_401_refreshes_the_sign_in_once_and_retries(tmp_path, isolated_home, mon
     assert seen == ["Bearer stale-token", "Bearer access-1"]
     assert fake_auth.forms[0]["grant_type"] == "refresh_token"
 
-
 def test_signed_out_run_stops_with_a_login_hint(tmp_path, isolated_home):
     srv = FakeResponses([[say("ok")]])
     try:
@@ -193,7 +182,6 @@ def test_signed_out_run_stops_with_a_login_hint(tmp_path, isolated_home):
     assert not srv.requests
     m = meta(h)
     assert m["status"] == "error" and "run `fhl login`" in m["finish_summary"]
-
 
 def test_a_stream_without_content_type_is_read_as_a_stream(tmp_path):
     """Seen live on the ChatGPT sign-in route (2026-10-11): 200, no Content-Type header, an SSE body."""
@@ -213,7 +201,6 @@ def test_a_stream_without_content_type_is_read_as_a_stream(tmp_path):
         server.shutdown()
         server.server_close()
     assert meta(h)["status"] == "done" and meta(h)["model_calls"] == 1
-
 
 def test_an_unreadable_response_is_retried_once_then_reported(tmp_path):
     hits = []
@@ -243,7 +230,6 @@ def test_an_unreadable_response_is_retried_once_then_reported(tmp_path):
         server.server_close()
     assert len(hits) == 2
     assert meta(h)["status"] == "error" and "could not be parsed" in meta(h)["finish_summary"]
-
 
 def test_an_https_request_reaches_the_network_on_every_python():
     # Every request to a real service is HTTPS. A closed local port must give a connection error, not a failure of

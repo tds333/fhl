@@ -1,5 +1,4 @@
 """CLI UX regression matrix: narrow/wide consoles, CJK/Emoji wide chars, width resize & rapid Esc/Ctrl-C interrupts."""
-from __future__ import annotations
 
 import time
 
@@ -9,7 +8,6 @@ from fakes import FakeResponses, call, say
 from fhl import session
 from fhl import config as fhl_config
 from repl_driver import Driver, wait_until
-
 
 @pytest.mark.parametrize("width", [50, 80, 140])
 def test_cli_renders_cjk_markdown_and_survives_resize_across_terminal_widths(tmp_path, isolated_home, width):
@@ -33,7 +31,6 @@ def test_cli_renders_cjk_markdown_and_survives_resize_across_terminal_widths(tmp
     finally:
         srv.close()
     assert "你好" in drv.out and "return a + b" in drv.out and "Traceback" not in drv.out
-
 
 def test_cli_rapid_interrupt_during_running_command_stays_clean(tmp_path, isolated_home):
     srv = FakeResponses([
@@ -59,7 +56,6 @@ def test_cli_rapid_interrupt_during_running_command_stays_clean(tmp_path, isolat
         srv.close()
     assert "Recovered cleanly." in drv.out and "Traceback" not in drv.out
 
-
 def test_windows_shows_friendly_wsl2_guidance_instead_of_crashing(monkeypatch, capsys):
     import sys
     from fhl import cli
@@ -72,7 +68,6 @@ def test_windows_shows_friendly_wsl2_guidance_instead_of_crashing(monkeypatch, c
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-
 
 def test_trace_finds_headless_session_in_cwd_and_check_keeps_toplevel_flags(tmp_path, isolated_home, monkeypatch,
                                                                             capsys):

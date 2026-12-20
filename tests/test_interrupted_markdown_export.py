@@ -1,5 +1,4 @@
 """Interrupted commands must not absorb later messages or usage totals into a code fence."""
-from __future__ import annotations
 
 import json
 
@@ -7,7 +6,6 @@ import pytest
 from markdown_it import MarkdownIt
 
 from fhl import session
-
 
 @pytest.mark.parametrize("continued", [False, True])
 def test_markdown_export_closes_a_command_that_never_received_a_result(tmp_path, continued):

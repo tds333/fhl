@@ -6,7 +6,6 @@ imported in place of fhl's own code just by opening the project. The helper is s
 its first act is to drop that entry before anything else is imported. Standard library only: the runtime is also
 copied on its own into task containers.
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -20,11 +19,9 @@ BOOT = ("import sys\n"
         "import runpy\n"
         "runpy.run_module(module, run_name='__main__', alter_sys=True)\n")
 
-
 def module_command(module: str, *args: str, python: str | None = None) -> list[str]:
     """The command that runs *module* like `python -m module args`, without importing from the working directory."""
     return [python or sys.executable, "-c", BOOT, module, *args]
-
 
 def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
     """*env* (default: this process's) without PYTHONPATH entries that would be read relative to the project folder."""

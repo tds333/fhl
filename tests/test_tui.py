@@ -1,5 +1,4 @@
 """The arrow-key picker, pasted text and images, the clipboard, Markdown without padding, and the HTML export."""
-from __future__ import annotations
 
 import io
 import re
@@ -17,12 +16,10 @@ from fhl import config as fhl_config
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 STYLE = style.pt_style(style.PALETTES["dark"])
 
-
 def pick(keys, rows, **kw):
     with create_pipe_input() as inp:
         inp.send_text(keys)
         return tui.select("Pick", rows, style=STYLE, input=inp, output=DummyOutput(), **kw)
-
 
 def test_select_moves_with_arrows_filters_by_typing_and_cancels():
     rows = [("one", "a"), ("two", "b"), ("three", "c")]
@@ -34,7 +31,6 @@ def test_select_moves_with_arrows_filters_by_typing_and_cancels():
     # A label match wins over an earlier row whose detail matches: "deepseek" picks the DeepSeek service.
     services = [("OpenCode Go", "deepseek-v4.1-flash"), ("DeepSeek", "deepseek-v4-pro")]
     assert pick("deepseek\r", services) == 1
-
 
 def test_pasted_text_and_images_become_placeholders_that_expand_when_sent(tmp_path):
     (tmp_path / "shot.png").write_bytes(PNG)
@@ -50,7 +46,6 @@ def test_pasted_text_and_images_become_placeholders_that_expand_when_sent(tmp_pa
     assert [label for label, _ in images] == ["shot.png", "clipboard"] and not problems
     assert labels[0].startswith("[Image #1] shot.png")
 
-
 def test_clipboard_image_on_macos(monkeypatch):
     def fake_run(args, **kw):
         if args[0] == "osascript" and "PNGf" in args[2]:
@@ -64,7 +59,6 @@ def test_clipboard_image_on_macos(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda args, **kw: subprocess.CompletedProcess(args, 0, b"", b""))
     assert inputs.clipboard_image() is None
 
-
 def test_replies_have_no_padding_around_them():
     buf = io.StringIO()
     r = ui.Renderer(Console(file=buf, force_terminal=False, width=60))
@@ -73,7 +67,6 @@ def test_replies_have_no_padding_around_them():
     lines = buf.getvalue().split("\n")
     assert lines[0] == " ├─ Intro." and all(line == line.rstrip() for line in lines)
     assert "\n\n\n" not in buf.getvalue()
-
 
 def test_html_export_has_messages_commands_output_and_images(tmp_path):
     srv = FakeResponses([[say("Let me check."), call("bash", 1, command="echo from-the-command")], [say("All **good**.")]])
@@ -91,7 +84,6 @@ def test_html_export_has_messages_commands_output_and_images(tmp_path):
     assert "echo from-the-command" in page and "from-the-command\n" not in page.split("<code>")[0]
     assert re.search(r"<pre class=\"out\">from-the-command</pre>", page)
     assert "data:image/png;base64," in page and "Model calls" in page
-
 
 def test_replay_keeps_long_replies_and_pasted_context_tags(tmp_path):
     import json

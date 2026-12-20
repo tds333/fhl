@@ -9,7 +9,6 @@ has committed are already there and are not stored again. Nothing is ever writte
 to the project's own repository, index or branches. Files the project's .gitignore excludes are not snapshotted (and
 so not restored). Sessions from before this keep their own <session>/snapshots.git.
 """
-from __future__ import annotations
 
 import contextlib
 import difflib
@@ -37,14 +36,11 @@ ALWAYS_LEFT_OUT = ["node_modules/", ".venv/", "venv/", "__pycache__/", "*.pyc", 
 GIT = ("git", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false")   # paths as they are: 说明.md, not "\350…"
 IDENTITY = ["-c", "user.name=fhl", "-c", "user.email=fhl@localhost", "-c", "commit.gpgsign=false"]
 
-
 class SnapshotError(Exception):
     pass
 
-
 class SnapshotTimeout(SnapshotError):
     pass
-
 
 class SnapshotConflict(SnapshotError):
     """Someone changed the same lines a turn changed. Nothing was restored; force=True overwrites *paths*."""
@@ -54,7 +50,6 @@ class SnapshotConflict(SnapshotError):
         shown = ", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
         super().__init__(f"{shown} changed after the agent edited {'them' if len(paths) > 1 else 'it'}, in the same "
                          "places. Nothing was restored, so those changes are kept.")
-
 
 def store_for(workdir: Path) -> Path:
     """The folder's snapshot repository, shared by every session that works in it."""
@@ -69,7 +64,6 @@ def store_for(workdir: Path) -> Path:
         root = Path(base)
     key = hashlib.sha256(str(workdir.resolve()).encode("utf-8")).hexdigest()[:16]
     return root / "snapshots" / f"{workdir.resolve().name or 'root'}-{key}"
-
 
 def ignores_case(folder: Path) -> bool:
     """Whether names in *folder* ignore case, as on a Windows drive in WSL. An entry with a letter in its name tells
@@ -92,7 +86,6 @@ def ignores_case(folder: Path) -> bool:
             return False
         return (own.st_dev, own.st_ino) == (other.st_dev, other.st_ino)
     return False
-
 
 class Snapshots:
     def __init__(self, session_dir: Path, workdir: Path) -> None:
@@ -593,11 +586,9 @@ class Snapshots:
             self._git("checkout", commit, "--", *(f":(literal){p}" for p in to_checkout[i:i + 200]))
         return changes
 
-
 def _status(now: Any, result: Any) -> str:
     """As changes_since() says it: A (the file is there now, and goes), D (it is not, and comes back), M."""
     return "D" if now is None else "A" if result is None else "M"
-
 
 def _counts(old: bytes, new: bytes) -> tuple[int, int]:
     added = deleted = 0
@@ -606,7 +597,6 @@ def _counts(old: bytes, new: bytes) -> tuple[int, int]:
         deleted += (i2 - i1) if op in ("replace", "delete") else 0
         added += (j2 - j1) if op in ("replace", "insert") else 0
     return added, deleted
-
 
 def _literal(path: str) -> str:
     """A path as a gitignore pattern that matches only itself."""

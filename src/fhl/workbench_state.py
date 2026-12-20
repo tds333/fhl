@@ -1,5 +1,4 @@
 """Human-side UI state, independent of the HTTP port. Never part of a model's context."""
-from __future__ import annotations
 
 import contextlib
 import json
@@ -11,7 +10,6 @@ from fhl.runtime import auth
 
 KEYS = {"folded", "next", "theme", "sidebar", "drawer", "codeWrap", "wide", "noside"}
 LIMIT = 48_000_000
-
 
 @contextlib.contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
@@ -28,11 +26,9 @@ def connect() -> Iterator[sqlite3.Connection]:
     finally:
         db.close()
 
-
 def read() -> dict[str, str]:
     with connect() as db:
         return dict(db.execute("SELECT key, value FROM ui"))
-
 
 def patch(changes: dict[str, Any], client: str = "", seq: int = 0) -> dict[str, bool]:
     if not isinstance(changes, dict) or len(changes) > 100:
@@ -82,7 +78,6 @@ def patch(changes: dict[str, Any], client: str = "", seq: int = 0) -> dict[str, 
         if size > 96_000_000:
             raise ValueError("Saved drafts exceed 96 MB. Remove some attachments before saving more.")
     return {"ok": True}
-
 
 def size() -> int:
     path: Path = auth.data_home() / "workbench.sqlite3"

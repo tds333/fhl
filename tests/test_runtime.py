@@ -4,7 +4,6 @@ The loop, the editable context, the runner and the tools:
 API key header, /v1 base URL, the templated transcript path and per-model pricing, and the model-facing harness
 (two tools, images through the transcript, tool errors returned, tool calls without a result repaired).
 """
-from __future__ import annotations
 
 import base64
 import json
@@ -17,12 +16,10 @@ from importlib.metadata import version as package_version
 from fakes import (FakeResponses, call, developer_texts, expected_prompt, load_runtime, make_session, meta, run_runner,
                    say, send_sse, transcript)
 
-
 def serve(handler_cls):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_address[1]}"
-
 
 def reply(handler, status, payload):
     data = json.dumps(payload).encode()
@@ -32,18 +29,15 @@ def reply(handler, status, payload):
     handler.end_headers()
     handler.wfile.write(data)
 
-
 # ---- basics --------------------------------------------------------------------------------------------------------- #
 def test_versions_match(tmp_path):
     assert load_runtime(tmp_path / "s").VERSION == package_version("fhl")
-
 
 def test_truncate_middle_keeps_head_and_tail(tmp_path):
     mod = load_runtime(tmp_path / "s")
     s = mod.truncate_middle("a" * 100 + "b" * 100, 50, "/x/out.txt")
     assert s.startswith("a" * 25) and s.endswith("b" * 25) and "150 chars truncated; full output: /x/out.txt" in s
     assert mod.truncate_middle("short", 50, None) == "short"
-
 
 def test_loop_runs_bash_then_finishes_and_carries_reasoning(tmp_path):
     srv = FakeResponses([
@@ -78,7 +72,6 @@ def test_loop_runs_bash_then_finishes_and_carries_reasoning(tmp_path):
     assert m["version"] == package_version("fhl") and m["cost_known"] is True
     assert m["cost_usd"] == pytest.approx(2 * ((100 * 1e-5 + 900 * 1e-6) + 50 * 5e-5) + 1e-5, rel=0.05)
 
-
 def test_max_turns_limits_each_headless_run_after_resume(tmp_path):
     srv = FakeResponses([[call("bash", k, command="true")] for k in range(1, 5)] + [[say("done")]])
     try:
@@ -100,7 +93,6 @@ def test_max_turns_limits_each_headless_run_after_resume(tmp_path):
     assert any("[harness] turn 5" in text for text in developer_texts(transcript(h)))
     assert (h / "log" / "outputs" / "t004_c1.txt").exists()
 
-
 def test_max_turns_resets_for_each_submission_without_restarting(tmp_path):
     srv = FakeResponses([[call("bash", k, command="true")] for k in range(1, 5)] + [[say("done")]])
     try:
@@ -115,7 +107,6 @@ def test_max_turns_resets_for_each_submission_without_restarting(tmp_path):
         srv.close()
     assert meta(h)["turn"] == meta(h)["model_calls"] == len(srv.requests) == 5
     assert meta(h)["status"] == "idle"
-
 
 # ---- fhl changes ----------------------------------------------------------------------------------------------- #
 def test_prompt_names_the_real_transcript_path(tmp_path):
@@ -135,7 +126,6 @@ def test_prompt_names_the_real_transcript_path(tmp_path):
     assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]
     assert "setsid" not in json.dumps(srv.requests[0]["tools"])     # not on macOS; nohup is everywhere
 
-
 def test_gateway_model_names_get_the_builtin_price(tmp_path):
     mod = load_runtime(tmp_path / "s")
     assert mod.base_model("gw-gpt-6-astra") == "gpt-6-astra"
@@ -148,7 +138,6 @@ def test_gateway_model_names_get_the_builtin_price(tmp_path):
     finally:
         srv.close()
     assert meta(h)["cost_known"] is True and meta(h)["cost_usd"] > 0
-
 
 def test_accounts_pin_the_gateway_deployment_but_keep_the_configured_name(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("ok")]])
@@ -163,7 +152,6 @@ def test_accounts_pin_the_gateway_deployment_but_keep_the_configured_name(tmp_pa
     from fhl.runtime import providers
     assert providers.deployment("gpt-6.1-sol", {"gw-": "team-a"}) == "gpt-6.1-sol"
     assert providers.deployment("gw-gpt-6-astra", None) == "gw-gpt-6-astra"
-
 
 def test_api_key_is_sent_only_from_the_configured_variable(tmp_path, monkeypatch):
     monkeypatch.setenv("FHL_TEST_KEY", "test-key-123")
@@ -185,7 +173,6 @@ def test_api_key_is_sent_only_from_the_configured_variable(tmp_path, monkeypatch
         srv.close()
     assert "Authorization" not in srv.headers[0]
 
-
 def test_unknown_model_shows_no_cost_and_known_model_uses_builtin_price(tmp_path):
     script = [[call("bash", 1, command="true")], [say("ok")]]
     srv = FakeResponses(script)
@@ -204,7 +191,6 @@ def test_unknown_model_shows_no_cost_and_known_model_uses_builtin_price(tmp_path
     finally:
         srv.close()
     assert meta(h2)["cost_known"] is True and meta(h2)["cost_usd"] > 0
-
 
 # ---- editable context ------------------------------------------------------------------------------------------------ #
 def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_path):
@@ -268,7 +254,6 @@ def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_pa
     assert (h / "log" / "outputs" / "t002_c1.txt").read_text().count("dispensable-stage-two-detail") >= 1
     assert "def broken(:" in (h / "src" / "agent.py").read_text()
 
-
 def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
     srv = FakeResponses([
         [call("bash", 1, command="echo 'not json' > \"$FHL_SESSION/transcript.json\"")],
@@ -284,7 +269,6 @@ def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
     assert sent[0] == srv.requests[0]["input"][0]
     assert any("could not be loaded" in t for t in developer_texts(sent))
     assert meta(h)["status"] == "done"
-
 
 @pytest.mark.parametrize("rejection", ["http-400", "response.failed", "error"])
 @pytest.mark.parametrize("resume", [False, True], ids=["same-run", "resumed-edit"])
@@ -349,7 +333,6 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
     assert len([item for item in journal if item["kind"] == "transcript_revert"]) == 1
     assert "; retrying in " not in (h / "log" / "harness.log").read_text()
 
-
 # ---- runner and failure handling ------------------------------------------------------------------------------------- #
 @pytest.mark.parametrize("exit_code", [1, 75])
 def test_runner_propagates_failure_without_restart(tmp_path, exit_code):
@@ -363,7 +346,6 @@ def test_runner_propagates_failure_without_restart(tmp_path, exit_code):
     assert result.returncode == exit_code
     assert (h / "invocations").read_text() == "started\n"
 
-
 def test_unhandled_runtime_error_is_recorded_as_stopped(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     config = json.loads((h / "config.json").read_text())
@@ -373,7 +355,6 @@ def test_unhandled_runtime_error_is_recorded_as_stopped(tmp_path):
     assert result.returncode == 1
     assert meta(h)["status"] == "error" and meta(h)["crashes"] == 1
     assert "TypeError" in (h / ".state" / "last_error.txt").read_text()
-
 
 # ---- tools ----------------------------------------------------------------------------------------------------------- #
 IMAGE_INTO_TRANSCRIPT = "\n".join([
@@ -389,7 +370,6 @@ IMAGE_INTO_TRANSCRIPT = "\n".join([
     "PY",
 ])
 
-
 def test_bash_timeout_kills_process_group(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 30; echo late", timeout_s=1)], [say("ok")]])
     try:
@@ -399,7 +379,6 @@ def test_bash_timeout_kills_process_group(tmp_path):
         srv.close()
     outs = [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
     assert "[killed after 1s timeout]" in outs[0]
-
 
 def test_the_model_views_an_image_by_adding_it_to_the_transcript(tmp_path):
     """No view_image tool: the model adds the image to transcript.json and the next request carries it."""
@@ -416,7 +395,6 @@ def test_the_model_views_an_image_by_adding_it_to_the_transcript(tmp_path):
     edits = [json.loads(ln) for ln in (h / "log" / "journal.jsonl").read_text().splitlines() if '"transcript_edit"' in ln]
     assert [e["viewed"] for e in edits] == [[{"kb": 0, "w": 0, "h": 0}]]     # an image viewed, not a context edit
 
-
 def test_a_tool_that_raises_answers_the_model_instead_of_crashing(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true"), call("bash", 2, command="true", timeout_s="soon")],
                          [say("ok")]])
@@ -432,7 +410,6 @@ def test_a_tool_that_raises_answers_the_model_instead_of_crashing(tmp_path):
     outs = [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
     assert outs[0].startswith("bash: the tool call failed (") and "timeout_s must be a number" in outs[1]
     assert meta(h)["status"] == "done" and meta(h)["crashes"] == 0
-
 
 def test_a_tool_call_left_without_a_result_is_repaired_on_resume(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 30", timeout_s=60)], [say("ok")]])
@@ -454,7 +431,6 @@ def test_a_tool_call_left_without_a_result_is_repaired_on_resume(tmp_path):
     assert len(out) == 1 and out[0]["output"].startswith("[harness] this tool call has no result")
     assert any("1 tool call(s) had no result" in t for t in developer_texts(sent))
 
-
 def test_a_reply_without_a_tool_call_ends_a_headless_run(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("all done")], [say("never asked")]])
     try:
@@ -464,7 +440,6 @@ def test_a_reply_without_a_tool_call_ends_a_headless_run(tmp_path):
         srv.close()
     m = meta(h)
     assert m["status"] == "done" and m["finish_summary"] == "all done" and len(srv.requests) == 2
-
 
 def test_a_reply_cut_off_by_the_output_limit_does_not_end_the_run(tmp_path):
     """Cut off is not the model deciding it is done: it gets another call."""
@@ -493,7 +468,6 @@ def test_a_reply_cut_off_by_the_output_limit_does_not_end_the_run(tmp_path):
     m = meta(h)
     assert hits == ["half a", "whole answer"] and m["status"] == "done" and m["finish_summary"] == "whole answer"
 
-
 def test_view_image_is_no_longer_a_tool(tmp_path):
     srv = FakeResponses([[call("view_image", 1, path="img.png")], [say("ok")]])
     try:
@@ -503,7 +477,6 @@ def test_view_image_is_no_longer_a_tool(tmp_path):
         srv.close()
     outs = [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
     assert outs[0] == "unknown tool view_image"
-
 
 def test_image_rejected_by_the_api_is_dropped_instead_of_killing_the_run(tmp_path):
     """An image the model added to its transcript that the API rejects: the edit is reverted and the run goes on."""
@@ -545,7 +518,6 @@ def test_image_rejected_by_the_api_is_dropped_instead_of_killing_the_run(tmp_pat
                for i in items if isinstance(i.get("content"), list) for c in i["content"])
     assert meta(h)["status"] == "done"
 
-
 def test_the_context_estimate_after_an_edit_counts_images_not_their_bytes(tmp_path):
     mod = load_runtime(tmp_path / "s")
     text = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x" * 4000}]}]
@@ -557,7 +529,6 @@ def test_the_context_estimate_after_an_edit_counts_images_not_their_bytes(tmp_pa
     assert (i0, i1) == (0, 1)
     est, _, _ = mod.estimate_tokens(10_000 + mod.IMAGE_TOKENS_EST, text + [image], text)
     assert est == pytest.approx(10_000, rel=0.05)
-
 
 def test_a_second_edit_before_the_next_request_starts_from_the_first_edits_estimate(tmp_path):
     mod = load_runtime(tmp_path / "s")
@@ -581,7 +552,6 @@ def test_a_second_edit_before_the_next_request_starts_from_the_first_edits_estim
     assert first["tokens_after_est"] == pytest.approx(10_000 + 2 * mod.IMAGE_TOKENS_EST, rel=0.05)
     assert second["tokens_before"] == first["tokens_after_est"]
     assert second["tokens_after_est"] == pytest.approx(10_000, rel=0.05)
-
 
 def test_an_edit_counts_as_viewing_images_only_when_it_adds_images_and_nothing_else(tmp_path):
     mod = load_runtime(tmp_path / "s")

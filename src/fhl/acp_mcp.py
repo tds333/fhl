@@ -3,7 +3,6 @@
 Only names and a socket address are persisted. Connection details travel over private pipes, never argv or config.
 A separate process group per server lets cancellation stop HTTP requests as well as stdio server descendants.
 """
-from __future__ import annotations
 
 import contextlib
 import fcntl
@@ -28,7 +27,6 @@ from fhl import config as fhl_config
 
 MAX_BYTES = 16 * 1024 * 1024
 MARKER = ".state/acp-mcp.json"
-
 
 def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, list) or len(raw) > 64:
@@ -83,7 +81,6 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
         out[name] = {**spec, "_literal": True}
     return out
 
-
 def metadata(directory: Path) -> dict[str, Any]:
     try:
         data = json.loads((directory / "session.json").read_text(encoding="utf-8"))
@@ -92,7 +89,6 @@ def metadata(directory: Path) -> dict[str, Any]:
         return data
     except FileNotFoundError:
         return {}
-
 
 def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | None:
     try:
@@ -116,7 +112,6 @@ def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | Non
     except (OSError, ValueError, KeyError, TypeError):
         raise mcp.McpError("The session MCP binding is unreadable; reconnect the ACP client.") from None
 
-
 def servers(settings: dict[str, Any], directory: Path) -> dict[str, dict[str, Any]]:
     known = mcp.servers(settings)
     bound = binding(directory)
@@ -125,7 +120,6 @@ def servers(settings: dict[str, Any], directory: Path) -> dict[str, dict[str, An
         for name in set(bound["names"] + bound.get("removed", [])):
             known[name] = {"_acp_socket": bound["socket"], "_acp_removed": name not in bound["names"]}
     return known
-
 
 class Remote:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float):
@@ -152,7 +146,6 @@ class Remote:
 
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.request("call", tool=tool, arguments=arguments)
-
 
 class Slot:
     def __init__(self, name: str, spec: dict[str, Any]):
@@ -219,7 +212,6 @@ class Slot:
         finally:
             self.active = False
             self.lock.release()
-
 
 class Broker:
     def __init__(self, directory: Path, specs: dict[str, dict[str, Any]]):
@@ -311,7 +303,6 @@ class Broker:
         shutil.rmtree(self.root)
         self.lease.close()
 
-
 def worker() -> None:
     hello = json.loads(sys.stdin.buffer.readline(MAX_BYTES + 1))
     with mcp.Client(hello["name"], hello["spec"]) as client:
@@ -326,13 +317,11 @@ def worker() -> None:
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()
 
-
 def main() -> None:
     try:
         worker()
     except Exception:
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

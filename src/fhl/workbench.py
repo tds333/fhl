@@ -1,5 +1,4 @@
 """The person's workbench: files, Git, terminals and app management. No agent tools or context changes."""
-from __future__ import annotations
 
 import csv
 import io
@@ -22,18 +21,15 @@ from fhl.runtime import auth
 from fhl import config as fhl_config
 from fhl.terminals import Terminal
 
-
 class WorkbenchError(ValueError):
     def __init__(self, message: str, status: int = 400, *, code: str = "workbench") -> None:
         super().__init__(message)
         self.status = status
         self.code = code
 
-
 def require(condition: Any, message: str, status: int = 400) -> None:
     if not condition:
         raise WorkbenchError(message, status)
-
 
 def read_json(path: Path) -> dict:
     try:
@@ -42,7 +38,6 @@ def read_json(path: Path) -> dict:
     except (OSError, ValueError):
         return {}
 
-
 def inside(root: Path, raw: str = ".", exists: bool = True) -> Path:
     require(isinstance(raw, str) and not any(ord(c) < 32 for c in raw), "Invalid path.")
     root = root.resolve()
@@ -50,7 +45,6 @@ def inside(root: Path, raw: str = ".", exists: bool = True) -> Path:
     require(path == root or root in path.parents, "That path is outside this working folder.", 403)
     require(not exists or path.exists(), "That path no longer exists.", 404)
     return path
-
 
 def inventory(root: Path) -> tuple[int, int, bool]:
     size = count = 0
@@ -69,12 +63,10 @@ def inventory(root: Path) -> tuple[int, int, bool]:
                 return size, count, True
     return size, count, False
 
-
 def all_records(trash: bool = False) -> list[dict]:
     root = auth.data_home() / ("trash" if trash else "sessions")
     return [{**session.info(p), "id": p.name, "trash": trash} for p in root.glob("*")
             if p.is_dir() and not p.is_symlink() and (p / "session.json").is_file()]
-
 
 def run(cwd: Path, args: list[str], timeout: int = 20) -> str:
     try:
@@ -89,18 +81,15 @@ def run(cwd: Path, args: list[str], timeout: int = 20) -> str:
     require(result.returncode == 0, (result.stderr or result.stdout or "The operation failed.")[-4000:], 409)
     return result.stdout[:1_000_000]
 
-
 GIT = [*session.GIT, "-c", "credential.interactive=false"]
 # What reading a repository never needs, and what its own config could otherwise make a read start: hooks (a status
 # that refreshes the index runs post-index-change), a signature check (log.showSignature runs gpg.program), an
 # external diff. A refresh only reads, so it takes no optional lock and writes no index either.
 READ_ONLY = ["--no-optional-locks", "-c", f"core.hooksPath={os.devnull}", "-c", "log.showSignature=false"]
 
-
 def git(cwd: Path, *args: str, timeout: int = 20) -> str:
     """Git for what the person asked for (commit, push, merge...): their hooks, signing and credentials apply."""
     return run(cwd, [*GIT, *args], timeout)
-
 
 def filters(cwd: Path) -> list[str]:
     """The content filters Git is configured with here (`filter.<name>.clean/smudge/process`), from any config file."""
@@ -117,12 +106,10 @@ def filters(cwd: Path) -> list[str]:
             names.add(key[len("filter."):key.rindex(".")])
     return sorted(names)
 
-
 def no_filters(names: list[str]) -> list[str]:
     return [arg for name in names for var, value in (("clean", ""), ("smudge", ""), ("process", ""),
                                                       ("required", "false"))
             for arg in ("-c", f"filter.{name}.{var}={value}")]
-
 
 def read_git(cwd: Path, *args: str, timeout: int = 20, names: list[str] | None = None) -> str:
     """Git that only reads, for what the panels show by themselves (opening, switching, refreshing): no command the
@@ -130,7 +117,6 @@ def read_git(cwd: Path, *args: str, timeout: int = 20, names: list[str] | None =
     may look changed; git_status() marks such files as not checked rather than guess."""
     names = filters(cwd) if names is None else names
     return run(cwd, [*GIT, *READ_ONLY, *no_filters(names), *args], timeout)
-
 
 def in_related_worktree(cwd: Path, path: Path) -> bool:
     """Allow a resolved reply file only in another live, registered worktree of cwd's repository."""
@@ -162,10 +148,8 @@ def in_related_worktree(cwd: Path, path: Path) -> bool:
         return False
     return False
 
-
 def git_root(cwd: Path) -> Path:
     return Path(read_git(cwd, "rev-parse", "--show-toplevel", names=[]).strip()).resolve()
-
 
 def status_rows(root: Path, names: list[str]) -> list[dict]:
     """`git status`, read only. Submodules are compared by the commit they are at, not by running a status in each
@@ -190,7 +174,6 @@ def status_rows(root: Path, names: list[str]) -> list[dict]:
             r["unchecked"] = r["path"] in filtered and r["worktree"] not in "?D"
     return rows
 
-
 def push_target(root: Path, branch: str, names: list[str] | None = None) -> tuple[str, str] | None:
     """(remote, remote ref) a push of *branch* that has an upstream goes to: the remote Git pushes to
     (branch.<name>.pushRemote, remote.pushDefault, else its upstream's remote), and there the branch it tracks
@@ -212,7 +195,6 @@ def push_target(root: Path, branch: str, names: list[str] | None = None) -> tupl
     merge = config(f"branch.{branch}.merge")
     ref = merge if remote == upstream_remote and merge.startswith("refs/heads/") else f"refs/heads/{branch}"
     return remote, ref
-
 
 def git_status(cwd: Path) -> dict:
     root = git_root(cwd)
@@ -242,7 +224,6 @@ def git_status(cwd: Path) -> dict:
             "push_to": f"{target[0]}/{target[1][len('refs/heads/'):]}" if target else "",
             "remotes": read("remote").splitlines(), "stashes": read("stash", "list").splitlines()}
 
-
 def endpoint(value: Any) -> str:
     require(isinstance(value, str), "An endpoint must be a URL.")
     try:
@@ -256,7 +237,6 @@ def endpoint(value: Any) -> str:
         raise WorkbenchError("Invalid endpoint URL.") from None
     return value.rstrip("/")
 
-
 def parse_mcp(command: str, pairs: str) -> tuple[list[str], dict[str, str]]:
     try:
         argv, entries = shlex.split(command), shlex.split(pairs)
@@ -265,14 +245,12 @@ def parse_mcp(command: str, pairs: str) -> tuple[list[str], dict[str, str]]:
     require(all("=" in item and item.split("=", 1)[0] for item in entries), "Use NAME=VALUE for each entry.")
     return argv, dict(item.split("=", 1) for item in entries)
 
-
 def scripts(project: str | None) -> list[dict]:
     """The person's own commands for a project (Run in the header), from their config.json, never from the
     repository: opening a folder runs nothing from it."""
     saved = fhl_config.load_settings().get("project_scripts")
     items = saved.get(project) if project and isinstance(saved, dict) else None
     return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
-
 
 def save_scripts(project: str, items: Any) -> list[dict]:
     require(isinstance(items, list) and len(items) <= 30, "Save up to 30 scripts.")
@@ -292,12 +270,10 @@ def save_scripts(project: str, items: Any) -> list[dict]:
     fhl_config.save_setting("project_scripts", saved)
     return clean
 
-
 ADVANCED = {"provider", "model", "api_base", "api_key_env", "auth", "reasoning_effort", "gateway",
             "request_extra", "bash_timeout_s", "retry_budget_s", "shell_environment_policy", "request_max_retries",
             "stream_max_retries", "unbounded_connection_retries", "stream_idle_timeout_ms", "compaction",
             "context_window", "max_output_tokens", "image_max_bytes", "model_options", "service_tier"}
-
 
 def validate_advanced(values: dict) -> None:
     for key, value in values.items():
@@ -359,7 +335,6 @@ def validate_advanced(values: dict) -> None:
         else:
             require(isinstance(value, str) and len(value) <= 1000, f"Invalid {key}.")
 
-
 def locked(path: Path) -> bool:
     try:
         import fcntl
@@ -372,7 +347,6 @@ def locked(path: Path) -> bool:
     except (ImportError, OSError):
         pass
     return False
-
 
 class Workbench:
     def __init__(self, hub: Any) -> None:

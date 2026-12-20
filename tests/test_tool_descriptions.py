@@ -1,5 +1,4 @@
 """Only interactive turns ask for bash descriptions, independently of optional progress updates."""
-from __future__ import annotations
 
 import io
 
@@ -13,7 +12,6 @@ from fhl import ui
 from fhl.control import doing
 from fhl.runtime.agent import tool_specs
 
-
 def test_interactive_protocol_requires_description_and_returns_fresh_specs():
     specs = tool_specs("someone")
     params = specs[0]["parameters"]
@@ -26,7 +24,6 @@ def test_interactive_protocol_requires_description_and_returns_fresh_specs():
     params["properties"].pop("description")
     params["required"].remove("description")
     assert tool_specs("someone")[0]["parameters"]["required"] == ["command", "description"]
-
 
 @pytest.mark.parametrize("provider", ["openai-responses", "openai-chat", "anthropic"])
 @pytest.mark.parametrize("enabled", [False, True])
@@ -58,7 +55,6 @@ def test_descriptions_survive_all_providers_and_progress_toggle_without_extra_re
     finally:
         srv.close()
 
-
 @pytest.mark.parametrize("provider", ["openai-responses", "openai-chat", "anthropic"])
 def test_headless_runs_omit_description_even_with_progress_updates(tmp_path, provider):
     srv = fake(provider, [None, "Done."])
@@ -76,7 +72,6 @@ def test_headless_runs_omit_description_even_with_progress_updates(tmp_path, pro
     finally:
         srv.close()
 
-
 def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):
     srv = FakeResponses([[say("First")], [say("Second")], [say("Third")]])
     try:
@@ -89,7 +84,6 @@ def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):
         assert params[1]["required"] == ["command"]
     finally:
         srv.close()
-
 
 def test_activity_prefers_a_bounded_plain_text_description_and_keeps_command_fallback():
     event = {"type": "tool_start", "name": "bash", "args": {"command": "  pytest -q\nmore"}}

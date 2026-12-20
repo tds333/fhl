@@ -1,5 +1,4 @@
 """User-operated PTYs. They do not send commands or output to the agent."""
-from __future__ import annotations
 
 import codecs
 import os
@@ -15,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from fhl.runtime import pylaunch
-
 
 class Terminal:
     def __init__(self, cwd: Path, owner: str) -> None:

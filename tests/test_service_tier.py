@@ -1,5 +1,4 @@
 """Explicit Responses tiers survive configuration and both transports without changing authentication or effort."""
-from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler
@@ -11,7 +10,6 @@ from fakes import FakeResponses, load_runtime, make_session, meta, say, send_jso
 from fhl.runtime import providers
 from test_provider_conformance import _dummy_agent
 from test_runtime import serve
-
 
 @pytest.mark.parametrize("plan", [False, True])
 @pytest.mark.parametrize("tier", [None, "auto", "default", "priority", "flex", "fast", "scale",
@@ -28,14 +26,12 @@ def test_responses_tier_is_explicit_and_independent(plan, tier):
     assert body["store"] is False and body["stream"] is plan
     assert ("max_output_tokens" in body) is not plan
 
-
 def test_other_providers_do_not_take_the_responses_tier():
     agent = _dummy_agent("claude-opus-5-5")
     chat, anthropic = providers.Chat().body(agent), providers.Anthropic().params(agent)
     agent.cfg["service_tier"] = "priority"
     assert providers.Chat().body(agent) == chat
     assert providers.Anthropic().params(agent) == anthropic
-
 
 @pytest.mark.parametrize("auth", ["api_key", "chatgpt"])
 @pytest.mark.parametrize("transport", ["http", "websocket", "fallback"])
@@ -72,7 +68,6 @@ def test_tier_reaches_the_wire_with_either_credential(tmp_path, monkeypatch, aut
     else:
         assert "stream" not in body
 
-
 @pytest.mark.parametrize("auth", ["api_key", "chatgpt"])
 def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, monkeypatch, auth):
     requests, headers = [], []
@@ -101,9 +96,4 @@ def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, 
     assert headers == ["Bearer " + ("fixture-plan-token" if auth == "chatgpt" else "fixture-api-key")]
     assert json.loads((h / "config.json").read_text())["service_tier"] == "priority"
     assert "service_tier priority is not supported" in meta(h)["finish_summary"]
-
-
-
-
-
 

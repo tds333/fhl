@@ -1,5 +1,4 @@
 """The call trace: every request rebuilt byte for byte, every attempt's outcome, and what each context edit cut."""
-from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler
@@ -9,13 +8,11 @@ from fhl.runtime import calltrace
 from fhl import config as fhl_config
 from test_runtime import serve
 
-
 def reply(k, output):
     return {"id": f"resp{k}", "status": "completed", "model": "fake",
             "output": [{"type": "reasoning", "id": f"rs{k}", "summary": [], "encrypted_content": f"enc{k}"}] + output,
             "usage": {"input_tokens": 1000, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10,
                       "output_tokens_details": {"reasoning_tokens": 5}}}
-
 
 def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut(tmp_path):
     sent: list[bytes] = []
@@ -64,7 +61,6 @@ def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut
     assert all(x in r.blobs for x in ed["removed"])                                         # what was cut is kept
     assert next(e for e in journal if e["kind"] == "model_call")["request"] == 2
 
-
 def test_the_trace_command_lists_rebuilds_and_verifies(tmp_path, monkeypatch, capsys):
     from fhl import cli, session
     from fhl.runtime.agent import Agent
@@ -87,14 +83,12 @@ def test_the_trace_command_lists_rebuilds_and_verifies(tmp_path, monkeypatch, ca
     assert cli.main(["trace", d.name, "--request", "2"]) == 0
     assert json.loads(capsys.readouterr().out) == srv.requests[1]
 
-
 def test_removing_a_session_removes_its_trace(tmp_path):
     from fhl import cli, session
     d = session.create(tmp_path, interactive=True)
     calltrace.Trace(calltrace.trace_dir(d)).put({"x": 1})
     assert cli.main(["sessions", "rm", d.name, "-y"]) == 0
     assert not d.exists() and not calltrace.trace_dir(d).exists()
-
 
 def test_removing_a_session_that_is_running_elsewhere_is_refused(tmp_path, capsys):
     from fhl import cli, session
@@ -108,7 +102,6 @@ def test_removing_a_session_that_is_running_elsewhere_is_refused(tmp_path, capsy
         assert d.is_dir() and trace.is_dir()
     assert cli.main(["sessions", "rm", d.name, "-y"]) == 0
     assert not d.exists() and not trace.exists()
-
 
 def test_removing_a_session_without_confirmation_keeps_it(tmp_path, monkeypatch, capsys):
     import io

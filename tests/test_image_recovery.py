@@ -1,5 +1,4 @@
 """A rejected image in a successful HTTP stream must not poison the rest of the run."""
-from __future__ import annotations
 
 import json
 import threading
@@ -9,12 +8,10 @@ import pytest
 
 from fakes import call, load_runtime, make_session, meta, say, send_sse, stream_events, transcript
 
-
 NORMALIZATION_ERROR = (
     "input_image image_url normalization error: expected normalized InputImageContentCore.image_url "
     "to contain an inline base64 image data URL; violation: must be a base64 data URL"
 )
-
 
 def append_image(url):
     return "\n".join([
@@ -30,11 +27,9 @@ def append_image(url):
         "PY",
     ])
 
-
 def images(items):
     return [p for i in items if isinstance(i.get("content"), list)
             for p in i["content"] if p.get("type") == "input_image"]
-
 
 @pytest.mark.parametrize("event", ["response.failed", "error"])
 @pytest.mark.parametrize("edited", [True, False], ids=["edited-transcript", "resumed-transcript"])
@@ -105,7 +100,6 @@ def test_streamed_image_rejection_allows_the_agent_to_fix_the_input(tmp_path, ev
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert len([item for item in journal if item["kind"] == "image_strip"]) == 1
 
-
 def test_image_recovery_stops_if_there_are_no_image_parts_to_remove(tmp_path, monkeypatch):
     h = make_session(tmp_path, "https://example.invalid/v1", auth="none")
     mod = load_runtime(h)
@@ -124,7 +118,6 @@ def test_image_recovery_stops_if_there_are_no_image_parts_to_remove(tmp_path, mo
     assert transcript(h)[0]["content"][0]["text"] == (h / "task.md").read_text()
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert not [item for item in journal if item["kind"] == "image_strip"]
-
 
 def test_chat_stream_rejecting_image_recovers_and_stays_usable_after_restart(tmp_path):
     from fake_providers import _Server, _sse

@@ -4,7 +4,6 @@ The journal records everything that happened, including what the model later cut
 images are stored in the session's images/ directory in the order they were sent; each user entry says how many it
 carried.
 """
-from __future__ import annotations
 
 import base64
 import html
@@ -20,7 +19,6 @@ from fhl.runtime.agent import image_mime
 
 MAX_OUTPUT_LINES = 400
 
-
 def journal(d: Path) -> Iterator[dict[str, Any]]:
     try:
         lines = (d / "log" / "journal.jsonl").read_text(encoding="utf-8").splitlines()
@@ -31,7 +29,6 @@ def journal(d: Path) -> Iterator[dict[str, Any]]:
             yield json.loads(raw)
         except ValueError:
             continue
-
 
 def _args(raw: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
     """A tool call's arguments from the journal. Before 0.1 the journal kept only the first 3000 characters of their
@@ -54,7 +51,6 @@ def _args(raw: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
                 continue
     return {"_truncated": raw}
 
-
 def user_text(text: str) -> str:
     """A message as the person wrote it: without the project context fhl put before the first one (only there;
     a "</context>" inside a pasted text stays)."""
@@ -62,9 +58,7 @@ def user_text(text: str) -> str:
         text = text.split("</context>", 1)[1] if "</context>" in text else ""
     return text.strip()
 
-
 OLD_TEXT_CUT = 4000                                    # before 0.1 the journal kept this many characters of a reply
-
 
 def _known_calls(d: Path) -> dict[str, Any]:
     """Tool calls and replies still in transcript.json, keyed the way the old journal cut them, to restore them."""
@@ -87,7 +81,6 @@ def _known_calls(d: Path) -> dict[str, Any]:
                 out[json.dumps(args)[:3000]] = args
     return out
 
-
 def timeline(d: Path, events: Iterable[dict[str, Any]] | None = None, first: int = 0) -> Iterator[dict[str, Any]]:
     """Entries: user, shared, assistant, reasoning, bash, apply_patch, view_image, finish, edit, interrupt, refusal,
     changes, step, turn_end. A rewind (Esc Esc) takes back everything from the message it went back before."""
@@ -100,7 +93,6 @@ def timeline(d: Path, events: Iterable[dict[str, Any]] | None = None, first: int
         n = max(0, int(e.get("users") or 0) - first)
         del out[starts[n] if n < len(starts) else len(out):]
     yield from out
-
 
 def _timeline(d: Path, events: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
     pending: dict[str, Any] | None = None
@@ -169,7 +161,6 @@ def _timeline(d: Path, events: Iterable[dict[str, Any]]) -> Iterator[dict[str, A
     if pending:
         yield pending
 
-
 def bash_output(entry: dict[str, Any]) -> str:
     """The command's full output from its output file, without the "$ command" line the file starts with."""
     result = entry.get("result") or {}
@@ -181,11 +172,9 @@ def bash_output(entry: dict[str, Any]) -> str:
     prefix = f"$ {command}\n" if isinstance(command, str) else None
     return text[len(prefix):] if prefix and text.startswith(prefix) else text.split("\n", 1)[-1]
 
-
 def stored_images(d: Path) -> list[Path]:
     folder = d / "images"
     return sorted(folder.iterdir()) if folder.is_dir() else []
-
 
 def store_image(d: Path, data: bytes) -> Path:
     folder = d / "images"
@@ -200,7 +189,6 @@ def store_image(d: Path, data: bytes) -> Path:
             return path
         except FileExistsError:                         # another writer may have chosen this number meanwhile
             number += 1
-
 
 # ---- HTML -------------------------------------------------------------------------------------------------------- #
 CSS = """
@@ -247,11 +235,9 @@ img.att { max-width:100%; border-radius:6px; border:1px solid var(--line); margi
 footer { color:var(--dim); font-size:12px; margin-top:48px; text-align:center; }
 """
 
-
 def _md(text: str) -> str:
     from markdown_it import MarkdownIt
     return MarkdownIt("commonmark", {"html": False, "linkify": False}).enable("table").enable("strikethrough").render(text)
-
 
 def _img(path: Path) -> str:
     try:
@@ -263,12 +249,10 @@ def _img(path: Path) -> str:
         return ""
     return f'<img class="att" alt="{html.escape(path.name)}" src="data:{mime};base64,{base64.b64encode(data).decode()}">'
 
-
 def _tool(cls: str, name: str, arg: str, side: str, body: str, open_: bool = False) -> str:
     return (f'<details class="tool {cls}"{" open" if open_ else ""}><summary><span class="dot">●</span>'
             f'<span class="name">{html.escape(name)}</span><span class="arg">{html.escape(arg)}</span>'
             f'<span class="side">{html.escape(side)}</span></summary><div class="body">{body}</div></details>')
-
 
 def _diff(patch: str) -> str:
     rows = []
@@ -279,7 +263,6 @@ def _diff(patch: str) -> str:
             "d" if line.startswith("-") else ""
         rows.append(f'<div class="{cls}">{html.escape(line) or " "}</div>')
     return f'<div class="diff">{"".join(rows)}</div>'
-
 
 def export_html(d: Path) -> str:
     s = session.info(d)

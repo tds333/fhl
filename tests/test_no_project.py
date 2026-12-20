@@ -1,12 +1,10 @@
 """No project is a persistent workspace, not a server launch directory or a temporary folder."""
-from __future__ import annotations
 
 import json
 from pathlib import Path
 
 from fhl import session
 from fhl.control import Controller
-
 
 def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isolated_home):
     first = session.create(None, interactive=True, overrides={"workdir": "/", "project_instructions": True})

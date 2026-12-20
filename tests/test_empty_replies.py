@@ -1,5 +1,4 @@
 """A completed upstream request without an answer must not finish the person's turn."""
-from __future__ import annotations
 
 import json
 
@@ -7,7 +6,6 @@ import pytest
 
 from fake_providers import FakeAnthropic, FakeChat, _Server, _sse, text, thinking, tool_use
 from fakes import FakeResponses, call, load_runtime, make_session, meta, say, send_json, transcript
-
 
 @pytest.fixture(params=["chat-null", "chat-space", "chat-thinking", "chat-json", "responses-empty",
                         "responses-space", "anthropic-empty", "anthropic-thinking"])
@@ -28,13 +26,11 @@ def upstream(request, monkeypatch):
             {"provider": "anthropic", "model": "claude-opus-5-5", "auth": "api_key",
              "api_key_env": "FH_EMPTY_TEST_KEY"}, "messages")
 
-
 def agent_for(tmp_path, srv, config):
     h = make_session(tmp_path, srv.url, **{"auth": "none", **config})
     mod = load_runtime(h)
     mod.RETRY_DELAY_S = 0.01
     return h, mod.Agent(h)
-
 
 def context(request, key):
     # Claude's cache breakpoints move after an accepted request, even when its conversation has not changed.
@@ -44,7 +40,6 @@ def context(request, key):
             for part in item["content"]:
                 part.pop("cache_control", None)
     return items
-
 
 def test_empty_reply_after_a_tool_retries_the_same_context_and_keeps_usage(tmp_path, upstream):
     factory, empty, final, tool, config, key = upstream
@@ -63,7 +58,6 @@ def test_empty_reply_after_a_tool_retries_the_same_context_and_keeps_usage(tmp_p
     calls = [e for e in journal if e["kind"] == "model_call"]
     assert saved["output_tokens"] == sum(e["output_tokens"] for e in calls)
     assert [e["text"] for e in journal if e["kind"] == "assistant"] == ["Finished."]
-
 
 @pytest.mark.parametrize("interactive", [False, True])
 def test_three_empty_replies_fail_instead_of_reporting_success(tmp_path, upstream, interactive):
@@ -86,7 +80,6 @@ def test_three_empty_replies_fail_instead_of_reporting_success(tmp_path, upstrea
     assert saved["bash_calls"] == 1 and saved["model_calls"] == 4
     assert "Finished." not in json.dumps(transcript(h))
 
-
 def test_another_tool_resets_the_empty_reply_count(tmp_path):
     srv = FakeChat([{}, {}, {"tool_calls": [("bash", {"command": "echo checked"})]},
                     {}, {}, {"content": "Finished."}])
@@ -97,7 +90,6 @@ def test_another_tool_resets_the_empty_reply_count(tmp_path):
         srv.close()
     assert len(srv.requests) == 6 and meta(h)["bash_calls"] == 1
     assert meta(h)["finish_summary"] == "Finished."
-
 
 def test_an_empty_response_keeps_a_message_delivered_mid_call(tmp_path, monkeypatch):
     h = make_session(tmp_path, "http://127.0.0.1:9", auth="none")
@@ -120,7 +112,6 @@ def test_an_empty_response_keeps_a_message_delivered_mid_call(tmp_path, monkeypa
     delivered = [item for item in sent[1] if "also check this" in json.dumps(item)]
     assert len(delivered) == 1 and delivered[0]["role"] == "user"
     assert agent.take_inbox() == []
-
 
 @pytest.mark.parametrize("kind", ["responses", "chat-json", "chat-stream", "chat-filter-json", "chat-filter-stream"])
 def test_explicit_refusals_are_not_retried_as_empty_replies(tmp_path, kind):

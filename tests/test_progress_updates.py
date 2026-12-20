@@ -1,5 +1,4 @@
 """Optional communication changes neither the default prompt nor the loop's stopping decision."""
-from __future__ import annotations
 
 import ast
 import json
@@ -11,14 +10,12 @@ from fake_providers import FakeAnthropic, FakeChat, text, tool_use
 from fakes import FakeResponses, call, expected_prompt, load_runtime, make_session, say, transcript
 from fhl.runtime import progress, providers
 
-
 class Clock:
     def __init__(self):
         self.now = 0.0
 
     def __call__(self):
         return self.now
-
 
 def test_reminders_wait_for_silence_rearm_and_stop_after_three():
     clock = Clock()
@@ -47,7 +44,6 @@ def test_reminders_wait_for_silence_rearm_and_stop_after_three():
     clock.now += 1
     assert r.note() == progress.REMINDER
 
-
 def fake(provider, steps):
     """One entry per response: None for tool-only, text for text plus a tool; the last entry is final text."""
     script = []
@@ -66,7 +62,6 @@ def fake(provider, steps):
     return {providers.RESPONSES: FakeResponses, providers.ANTHROPIC: FakeAnthropic,
             providers.CHAT: FakeChat}[provider](script)
 
-
 def agent(tmp_path, srv, provider=providers.RESPONSES, **cfg):
     h = make_session(tmp_path, srv.url, provider=provider, status_line=False, **cfg)
     a = load_runtime(h).Agent(h)
@@ -74,7 +69,6 @@ def agent(tmp_path, srv, provider=providers.RESPONSES, **cfg):
     a.start()
     a.credentials = lambda force_refresh=False: ("test-key", "api_key")
     return a
-
 
 @pytest.mark.parametrize("provider", [providers.RESPONSES, providers.CHAT, providers.ANTHROPIC])
 @pytest.mark.parametrize("enabled", [False, True])
@@ -96,7 +90,6 @@ def test_opt_in_prompt_and_reminder_reach_all_providers_without_extra_calls(tmp_
     finally:
         srv.close()
 
-
 def test_unset_preserves_prompt_and_a_final_reply_does_not_trigger_continuation(tmp_path):
     srv = fake(providers.RESPONSES, ["Done."])
     try:
@@ -109,7 +102,6 @@ def test_unset_preserves_prompt_and_a_final_reply_does_not_trigger_continuation(
     finally:
         srv.close()
 
-
 def test_updates_and_new_user_turns_reset_silence(tmp_path):
     srv = fake(providers.RESPONSES, [None] * 4 + ["Found it."] + [None] * 4 + ["Done."])
     try:
@@ -120,7 +112,6 @@ def test_updates_and_new_user_turns_reset_silence(tmp_path):
         assert progress.REMINDER not in json.dumps(srv.requests[-1])
     finally:
         srv.close()
-
 
 def test_elapsed_time_counts_tool_work_but_never_interrupts_it(tmp_path, monkeypatch):
     clock = Clock()
@@ -144,7 +135,6 @@ def test_elapsed_time_counts_tool_work_but_never_interrupts_it(tmp_path, monkeyp
     finally:
         srv.close()
 
-
 def test_prompt_reloads_do_not_duplicate_and_disabling_restores_original(tmp_path):
     srv = fake(providers.RESPONSES, ["Done."])
     try:
@@ -157,7 +147,6 @@ def test_prompt_reloads_do_not_duplicate_and_disabling_restores_original(tmp_pat
         assert a.prompt == expected_prompt(a.h)
     finally:
         srv.close()
-
 
 def test_progress_module_parses_on_python_39():
     ast.parse(Path(progress.__file__).read_text(), feature_version=(3, 9))

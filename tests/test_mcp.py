@@ -1,5 +1,4 @@
 """MCP servers reached from the command line, over both transports, against fake servers."""
-from __future__ import annotations
 
 import io
 import json
@@ -53,7 +52,6 @@ for line in sys.stdin:
                 "code": -32602, "message": "Unknown tool: " + params["name"]}})
 '''
 
-
 @pytest.fixture()
 def stdio_server(tmp_path, monkeypatch, capsys):
     script = tmp_path / "fake_mcp.py"
@@ -63,7 +61,6 @@ def stdio_server(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     return script
 
-
 def test_a_server_is_added_listed_and_removed_in_config_json(stdio_server, capsys):
     spec = fhl_config.load_settings()["mcp_servers"]["files"]
     assert spec == {"command": sys.executable, "args": [str(stdio_server)], "env": {"FAKE_TOKEN": "${MY_SECRET}"}}
@@ -72,7 +69,6 @@ def test_a_server_is_added_listed_and_removed_in_config_json(stdio_server, capsy
     assert cli.main(["mcp", "add", "bad name", "--url", "http://x"]) == 2
     assert cli.main(["mcp", "remove", "files"]) == 0 and fhl_config.load_settings()["mcp_servers"] == {}
     assert cli.main(["mcp", "tools", "files"]) == 2 and "No MCP server is called 'files'" in capsys.readouterr().err
-
 
 def test_tools_are_listed_and_called_over_standard_input_and_output(stdio_server, capsys, monkeypatch):
     assert cli.main(["mcp", "tools", "files"]) == 0
@@ -92,7 +88,6 @@ def test_tools_are_listed_and_called_over_standard_input_and_output(stdio_server
     assert cli.main(["mcp", "call", "files", "echo", "[1]"]) == 2
     assert cli.main(["mcp", "call", "files", "echo", "{not json"]) == 2
 
-
 def test_a_server_that_does_not_start_or_dies_says_why(tmp_path, capsys):
     assert cli.main(["mcp", "add", "gone", "--", str(tmp_path / "no-such-command")]) == 0
     assert cli.main(["mcp", "tools", "gone"]) == 1 and "gone: could not start" in capsys.readouterr().err
@@ -102,7 +97,6 @@ def test_a_server_that_does_not_start_or_dies_says_why(tmp_path, capsys):
     assert cli.main(["mcp", "tools", "dies"]) == 1
     err = capsys.readouterr().err
     assert "dies: the server stopped" in err and "missing API key" in err
-
 
 def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answers(capsys, monkeypatch):
     seen: list[dict] = []
@@ -160,7 +154,6 @@ def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answer
     last = seen[-1]
     assert last["method"] == "tools/call" and last["session"] == "s-1" and last["version"] == "2025-03-26"
 
-
 def test_a_tool_s_image_is_saved_and_its_path_is_what_the_model_gets(tmp_path):
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
     text = mcp.result_text({"content": [{"type": "text", "text": "a chart"},
@@ -169,7 +162,6 @@ def test_a_tool_s_image_is_saved_and_its_path_is_what_the_model_gets(tmp_path):
     assert (tmp_path / "image-2.png").read_bytes().startswith(b"\x89PNG")
     assert mcp.result_text({"content": [], "structuredContent": {"n": 1}}) == '{\n "n": 1\n}'
 
-
 def test_a_session_is_told_the_servers_names_and_how_bash_reaches_them(tmp_path):
     assert "<mcp_servers>" not in session.context_block(tmp_path)             # none set up: nothing is added
     fhl_config.save_setting("mcp_servers", {"files": {"command": "x"}, "docs": {"url": "http://y"}, "broken": {}})
@@ -177,7 +169,6 @@ def test_a_session_is_told_the_servers_names_and_how_bash_reaches_them(tmp_path)
     assert "<mcp_servers>" in block and "\n- files\n- docs\n</mcp_servers>" in block and "broken" not in block
     assert f"`{session.own_command()} mcp call <server> <tool> '<JSON arguments>'`" in block
     assert "<mcp_servers>" in session.context_block(tmp_path, project=False)  # the person's own, whatever the folder
-
 
 def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     from fakes import FakeResponses, call, say
@@ -201,7 +192,6 @@ def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]          # no tool was added
     output = next(i["output"] for i in srv.requests[1]["input"] if i.get("type") == "function_call_output")
     assert output.startswith("from the model | roots: -32601 | token: secret-1\n[exit 0")
-
 
 def test_persistent_server_timeout_and_closed_stdout_report_mcp_error(tmp_path, capsys):
     if not hasattr(socket, "AF_UNIX"):
@@ -268,7 +258,6 @@ def test_persistent_server_timeout_and_closed_stdout_report_mcp_error(tmp_path, 
                     mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
                 except (OSError, mcp.McpError):
                     pass
-
 
 def test_sock_call_wraps_socket_and_decode_errors_as_mcp_error():
     if not hasattr(socket, "AF_UNIX"):

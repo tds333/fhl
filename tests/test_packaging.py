@@ -1,5 +1,4 @@
 """Release plumbing: one version everywhere, and `fhl update` picks the tool that installed fhl."""
-from __future__ import annotations
 
 import os
 import runpy
@@ -16,13 +15,10 @@ from fhl.runtime import agent
 from fhl import config as fhl_config
 from test_mcp import STDIO_SERVER
 
-
 def test_runtime_version_matches_the_package():
     assert agent.VERSION == package_version("fhl")
 
-
 DEBIAN_CA = "/etc/ssl/certs/ca-certificates.crt"
-
 
 @pytest.mark.parametrize("platform,present,defaults_exist,overrides,expected_file", [
     ("darwin", {"/etc/ssl/cert.pem"}, True, {}, "/etc/ssl/cert.pem"),
@@ -62,7 +58,6 @@ def test_bundled_cli_ca_bundle(monkeypatch, platform, present, defaults_exist, o
         runpy.run_path(str(entry), run_name="__main__")
     assert exit_info.value.code == 0
 
-
 @pytest.fixture
 def frozen_cli(tmp_path, monkeypatch):
     """Stand in for the bundled CLI: sys.frozen set and sys.executable an executable that takes fhl's
@@ -80,7 +75,6 @@ def frozen_cli(tmp_path, monkeypatch):
     (tmp_path / "server.py").write_text(STDIO_SERVER)
     return python
 
-
 def test_the_bundled_cli_starts_a_persistent_mcp_server(frozen_cli, tmp_path, capsys):
     assert cli.main(["mcp", "add", "fake", "--persistent", "--", frozen_cli, str(tmp_path / "server.py")]) == 0
     capsys.readouterr()
@@ -95,7 +89,6 @@ def test_the_bundled_cli_starts_a_persistent_mcp_server(frozen_cli, tmp_path, ca
             except Exception:
                 pass
 
-
 def test_the_bundled_cli_runs_acp_session_mcp_servers(frozen_cli, tmp_path):
     spec = {"name": "host", "command": frozen_cli, "args": [str(tmp_path / "server.py")], "env": []}
     broker = acp_mcp.Broker(tmp_path, acp_mcp.validate([spec], tmp_path))
@@ -104,7 +97,6 @@ def test_the_bundled_cli_runs_acp_session_mcp_servers(frozen_cli, tmp_path):
         assert [tool["name"] for tool in client.tools()] == ["echo", "fail"]
     finally:
         broker.close()
-
 
 def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(frozen_cli, tmp_path, capsys):
     import subprocess
@@ -117,7 +109,6 @@ def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.startswith("hi | "), done.stderr
 
-
 def test_makefile_builds_a_onefile_cli_bundle_under_dist():
     root = Path(__file__).resolve().parents[1]
     makefile = (root / "Makefile").read_text()
@@ -127,7 +118,6 @@ def test_makefile_builds_a_onefile_cli_bundle_under_dist():
     script = (root / "packaging" / "bundle-cli.sh").read_text()
     assert "--onefile" in script and "--distpath dist" in script
     assert "dist/fhl --version" in script
-
 
 def test_update_uses_the_installer(tmp_path):
     pkg = tmp_path / "lib" / "python3.15" / "site-packages" / "fhl" / "__init__.py"
@@ -139,7 +129,6 @@ def test_update_uses_the_installer(tmp_path):
     (tmp_path / "uv-receipt.toml").write_text("")
     assert cli.update_command(tmp_path, pkg) == ["uv", "tool", "upgrade", "fhl"]
     assert cli.update_command(tmp_path, Path(fhl.__file__)) is None     # this source checkout
-
 
 def test_install_sh_says_how_to_reach_fhl_when_its_directory_is_not_on_path(tmp_path):
     # uv's installer puts its directory on PATH for new shells only; "next: fhl login" in this one would fail.
@@ -159,7 +148,6 @@ def test_install_sh_says_how_to_reach_fhl_when_its_directory_is_not_on_path(tmp_
     told = run(f"{fake}:/usr/bin:/bin")
     assert f'. "{tools}/env"' in told and "not on this shell's PATH yet" in told
     assert "not on" not in run(f"{fake}:{tools}:/usr/bin:/bin")
-
 
 def test_install_sh_builds_from_the_github_source_unless_told_otherwise(tmp_path):
     # fhl is not on PyPI yet, so the one-line install must not ask uv for a package it cannot find there.

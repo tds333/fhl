@@ -7,7 +7,6 @@ The roles follow the logo, sparingly: its sunset spectrum is drawn once, on the 
 welcome; what a person acts on, the context bar and the working dot are violet; the shell's `$` and `!` are pink;
 green, red and amber mean ok, error and warning and nothing else. The rest is ink on paper, in greys.
 """
-from __future__ import annotations
 
 import os
 import re
@@ -28,7 +27,6 @@ _CLOSE = "，。、；：！？）」』】》〉〕］｝”’…—·％"
 _WORD = re.compile(f"\\s*(?:[{_OPEN}]*[{_CJK}][{_CLOSE}]*|[{_OPEN}{_CLOSE}]+"
                    f"|[^\\s{_CJK}{_OPEN}{_CLOSE}]+[{_CLOSE}]*)\\s*")
 
-
 def _words(text: str):
     position = 0
     match = _WORD.match(text, position)
@@ -37,13 +35,11 @@ def _words(text: str):
         position = match.end()
         match = _WORD.match(text, position)
 
-
 rich._wrap.words = _words
 
 def _with_spectrum(roles: dict[str, str], stops: str) -> dict[str, str]:
     """A palette with the logo's ribbon in it as s1..s8, from its left tip to its right one (meter.spectrum)."""
     return {**roles, **{f"s{i}": c for i, c in enumerate(stops.split(), 1)}}
-
 
 PALETTES: dict[str, dict[str, str]] = {
     "dark": _with_spectrum({
@@ -59,9 +55,7 @@ PALETTES: dict[str, dict[str, str]] = {
     }, "#D49400 #E86A0C #EC3B3B #EC3A7C #C232BE #6B3FF2 #2F6BF0 #0FA3D6"),
 }
 
-
 _asked: list[str | None] = []
-
 
 def ask_background(timeout: float = 0.2) -> str | None:
     """Ask the terminal for its background colour (OSC 11): "dark", "light", or None when it does not answer."""
@@ -92,7 +86,6 @@ def ask_background(timeout: float = 0.2) -> str | None:
     m = re.search(rb"rgb:[0-9a-fA-F]+/[0-9a-fA-F]+/[0-9a-fA-F]+", reply)
     return background_theme(m.group().decode("ascii")) if m else None
 
-
 def background_theme(reply: str) -> str | None:
     """Decode an OSC 11 RGB reply, whether read at startup or through the interactive input parser."""
     m = re.fullmatch(r"(?:\x1b\]11;)?rgb:([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})"
@@ -102,9 +95,7 @@ def background_theme(reply: str) -> str | None:
     r, g, b = (int(x, 16) / (16 ** len(x) - 1) for x in m.groups())
     return "light" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 else "dark"
 
-
 THEMES = ("auto", *PALETTES)
-
 
 def detect(setting: str | None = None) -> str:
     """The palette for *setting*: dark or light as named, else ("auto", or none) by the terminal's background."""
@@ -121,7 +112,6 @@ def detect(setting: str | None = None) -> str:
         return "dark"
     return "light" if background in (7, 15) else "dark"
 
-
 def rich_theme(p: dict[str, str]) -> Theme:
     return Theme({
         "accent": p["accent"], "dim": p["dim"], "rule": p["rule"], "ok": p["ok"], "err": p["err"], "warn": p["warn"],
@@ -135,7 +125,6 @@ def rich_theme(p: dict[str, str]) -> Theme:
         "markdown.item.bullet": "none", "markdown.item.number": "none", "markdown.hr": p["rule"],
         "markdown.table.border": p["rule"], "markdown.table.header": "bold",
     })
-
 
 def syntax_theme(p: dict[str, str]) -> "object":
     """Code blocks in the palette's own few colours, so they read the same on a dark and on a light terminal (a
@@ -153,7 +142,6 @@ def syntax_theme(p: dict[str, str]) -> "object":
         Generic.Heading: Style(bold=True), Generic.Subheading: Style(color=p["accent"]),
         Generic.Emph: Style(italic=True), Generic.Strong: Style(bold=True), Generic.Prompt: Style(color=p["shell"]),
     })
-
 
 def pt_style(p: dict[str, str]) -> "object":
     from prompt_toolkit.styles import Style as PtStyle

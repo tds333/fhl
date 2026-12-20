@@ -1,6 +1,5 @@
 """Drive the interactive UI from a test: it runs in its own thread, keys are sent over a pipe, and the test waits
 for the model to go idle between steps."""
-from __future__ import annotations
 
 import io
 import threading
@@ -12,7 +11,6 @@ from rich.console import Console
 
 from fhl import ui
 
-
 def wait_until(cond, timeout=20.0, what="condition"):
     end = time.time() + timeout
     while time.time() < end:
@@ -20,7 +18,6 @@ def wait_until(cond, timeout=20.0, what="condition"):
             return
         time.sleep(0.02)
     raise AssertionError(f"timed out waiting for {what}")
-
 
 class Driver:
     def __init__(self, session_dir, cwd, width=120):

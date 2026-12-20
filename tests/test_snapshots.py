@@ -1,5 +1,4 @@
 """Per-turn snapshots and /undo."""
-from __future__ import annotations
 
 import re
 
@@ -14,10 +13,8 @@ from fhl import session
 from fhl import config as fhl_config
 from fhl.snapshots import SnapshotConflict, Snapshots, ignores_case
 
-
 def git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
-
 
 def test_ignores_case_matches_the_file_system(tmp_path):
     (tmp_path / "Foo.txt").write_text("x")
@@ -25,7 +22,6 @@ def test_ignores_case_matches_the_file_system(tmp_path):
     (tmp_path / "Foo.txt").unlink()
     assert ignores_case(tmp_path) == (tmp_path.parent / tmp_path.name.swapcase()).exists()
     assert not ignores_case(tmp_path / "missing")
-
 
 def test_undo_keeps_a_file_renamed_only_in_case_where_the_work_tree_ignores_case(tmp_path):
     work = tmp_path / "work"
@@ -42,7 +38,6 @@ def test_undo_keeps_a_file_renamed_only_in_case_where_the_work_tree_ignores_case
     (work / "tmp.txt").rename(work / "foo.txt")
     snaps.undo()
     assert [p.read_text() for p in work.iterdir()] == ["keep me"]
-
 
 def test_undo_restores_modified_deleted_and_removes_added_files(tmp_path):
     work = tmp_path / "work"
@@ -63,7 +58,6 @@ def test_undo_restores_modified_deleted_and_removes_added_files(tmp_path):
     assert (work / "a.txt").read_text() == "a1" and (work / "b.txt").read_text() == "b1"
     assert not (work / "new").exists() and snaps.entries() == []
 
-
 def test_a_diff_names_a_file_with_chinese_in_its_name_as_it_is(tmp_path):
     work = tmp_path / "work"
     (work / "docs").mkdir(parents=True)
@@ -74,7 +68,6 @@ def test_a_diff_names_a_file_with_chinese_in_its_name_as_it_is(tmp_path):
     d = snaps.diff(snaps.entries()[-1]["commit"])
     assert [f["path"] for f in d["files"]] == ["docs/说明.md"]
     assert "b/docs/说明.md" in d["patch"] and "\\350" not in d["patch"]      # git quotes it as "\350\257…" else
-
 
 def test_snapshots_never_touch_the_projects_own_repository(tmp_path):
     work = tmp_path / "repo"
@@ -98,7 +91,6 @@ def test_snapshots_never_touch_the_projects_own_repository(tmp_path):
     assert (work / "build" / "out.bin").read_text() == "ignored output"        # ignored: not snapshotted, not undone
     assert git(work, "rev-parse", "HEAD") == head and git(work, "status", "--porcelain") == status
 
-
 def test_two_undos_go_back_two_turns(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
@@ -115,11 +107,9 @@ def test_two_undos_go_back_two_turns(tmp_path):
     assert (work / "f.txt").read_text() == "v1"
     assert snaps.undo() is None
 
-
 def test_undo_is_off_in_the_home_directory(tmp_path):
     snaps = Snapshots(tmp_path, Path.home())
     assert snaps.disabled and snaps.checkpoint("x") is None
-
 
 def test_undo_command_in_the_repl_restores_files_and_tells_the_model(tmp_path):
     work = tmp_path / "project"
@@ -146,7 +136,6 @@ def test_undo_command_in_the_repl_restores_files_and_tells_the_model(tmp_path):
     assert re.search(r"remove \(added\) +added\.txt", drv.out) and re.search(r"restore +keep\.txt", drv.out)
     notes = developer_texts(srv.requests[2]["input"])
     assert any("the user undid the file changes" in t and "keep.txt" in t for t in notes)
-
 
 def test_undo_in_the_repl_asks_before_overwriting_an_edit_and_the_next_undo_puts_it_back(tmp_path):
     work = tmp_path / "project"
@@ -181,7 +170,6 @@ def test_undo_in_the_repl_asks_before_overwriting_an_edit_and_the_next_undo_puts
     notes = developer_texts(srv.requests[2]["input"])
     assert any("put back their own changes to these files: keep.txt" in t for t in notes)
 
-
 def test_large_files_and_what_can_be_made_again_are_left_out_and_stay_out(tmp_path, monkeypatch):
     from fhl import snapshots
     monkeypatch.setattr(snapshots, "MAX_FILE_BYTES", 1000)
@@ -201,7 +189,6 @@ def test_large_files_and_what_can_be_made_again_are_left_out_and_stay_out(tmp_pa
     assert snaps.changes_since(commit) == [("M", "code.py")]
     snaps.undo()
     assert (work / "data [1].bin").read_bytes() == b"small now" and (work / "code.py").read_text() == "print(1)"
-
 
 def test_a_nested_repository_with_no_commit_yet_is_left_out_and_undo_stays_on(tmp_path):
     work = tmp_path / "work"
@@ -234,7 +221,6 @@ def test_a_nested_repository_with_no_commit_yet_is_left_out_and_undo_stays_on(tm
     assert (work / "docs" / "notes.md").read_text() == "edited" and (work / "lib" / "a.txt").read_text() == "a"
     assert (work / "fresh" / "f.txt").read_text() == "f"
 
-
 def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp_path, monkeypatch):
     from fhl import control, snapshots
     real = snapshots.Snapshots.checkpoint
@@ -266,10 +252,8 @@ def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp
     assert c.undo()["files"] == [{"status": "A", "path": "made.txt"}]    # and the command came after it
     assert not (work / "made.txt").exists()
 
-
 def objects_in(git_dir: Path) -> int:
     return sum(1 for p in (git_dir / "objects").rglob("*") if p.is_file() and len(p.parent.name) == 2)
-
 
 def test_sessions_in_one_folder_share_one_store_and_a_repository_lends_its_objects(tmp_path):
     work = tmp_path / "repo"
@@ -299,7 +283,6 @@ def test_sessions_in_one_folder_share_one_store_and_a_repository_lends_its_objec
     assert (work / "f1.py").read_text() == "print(1)\n" * 50 and (work / "f0.py").read_text() == "changed\n"
     assert [e["label"] for e in a.entries()] == ["first"]                # each session keeps its own checkpoints
 
-
 def test_a_session_from_before_the_shared_store_keeps_its_own(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
@@ -313,7 +296,6 @@ def test_a_session_from_before_the_shared_store_keeps_its_own(tmp_path):
     (work / "a.txt").write_text("a2")
     snaps.undo()
     assert (work / "a.txt").read_text() == "a1"
-
 
 def turns(tmp_path, files):
     """A folder with *files*, and snapshots whose turns are run by turn(label, {path: text or None})."""
@@ -332,9 +314,7 @@ def turns(tmp_path, files):
         return commit
     return work, snaps, turn
 
-
 LINES = "".join(f"line {i}\n" for i in range(1, 9))
-
 
 def test_rewind_takes_back_only_the_turns_lines_and_keeps_edits_made_between_them(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": LINES, "b.txt": "b0\n"})
@@ -351,7 +331,6 @@ def test_rewind_takes_back_only_the_turns_lines_and_keeps_edits_made_between_the
     assert (work / "a.txt").read_text() == LINES.replace("line 8", "mine 8").replace("line 5", "mine 5")
     assert (work / "b.txt").read_text() == "b0\n"
     assert snaps.entries() == [] and snaps.overwritten is None
-
 
 def test_rewind_keeps_edits_to_other_files_when_the_turn_touched_a_name_git_reads_as_a_glob(tmp_path):
     # Why: a bare `git checkout -- *.txt` expands the pathspec and overwrites files the turn never touched.
@@ -371,7 +350,6 @@ def test_rewind_keeps_edits_to_other_files_when_the_turn_touched_a_name_git_read
 
     assert (work / "*.txt").read_text() == "star0\n"
     assert (work / "sub" / "b.txt").read_text() == "b-human\n"
-
 
 def test_the_same_lines_changed_between_turns_stop_the_rewind_until_forced_and_can_be_put_back(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n", "b.txt": "b0\n", "notes.txt": "n0\n"})
@@ -394,14 +372,12 @@ def test_the_same_lines_changed_between_turns_stop_the_rewind_until_forced_and_c
     snaps.restore_paths(before, paths)
     assert (work / "a.txt").read_text() == "a1-human\n" and (work / "b.txt").read_text() == "b0\n"
 
-
 def test_undo_keeps_a_later_edit_elsewhere_in_the_file(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": LINES})
     turn("turn 1", {"a.txt": LINES.replace("line 2\n", "agent 2\n")})
     (work / "a.txt").write_text((work / "a.txt").read_text().replace("line 7\n", "mine 7\n"))
     snaps.undo(require_end=True)
     assert (work / "a.txt").read_text() == LINES.replace("line 7", "mine 7")
-
 
 def test_files_whose_lines_cannot_be_merged_are_conflicts(tmp_path):
     work, snaps, turn = turns(tmp_path, {"pic.bin": "\0one", "keep.txt": "k\n"})
@@ -413,7 +389,6 @@ def test_files_whose_lines_cannot_be_merged_are_conflicts(tmp_path):
     assert stopped.value.paths == ["new.txt", "pic.bin"]
     snaps.restore_to(c1, require_end=True, force=True)
     assert (work / "pic.bin").read_text() == "\0one" and not (work / "new.txt").exists()
-
 
 def test_a_file_the_person_already_put_back_is_left_alone(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})

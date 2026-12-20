@@ -1,6 +1,5 @@
 """While a command runs longer than the prompt cache lives, the cache is read again so the next call does not have to
 write the whole context a second time."""
-from __future__ import annotations
 
 from fhl import config as fhl_config
 
@@ -15,17 +14,14 @@ from fakes import FakeResponses, call, load_runtime, make_session, meta, say, tr
 
 PRICES = {"input": 1e-5, "cached_input": 1e-6, "cache_write": 1.25e-5, "output": 5e-5}
 
-
 def claude(tmp_path, url, monkeypatch, **cfg):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
     cfg = {"model": "claude-opus-5-5", "pricing_per_token": PRICES, "cache_keepalive_s": 0.3, **cfg}
     return make_session(tmp_path, url, provider="anthropic", api_key_env="FH_ANTHROPIC_KEY", **cfg)
 
-
 def journal(h, kind):
     lines = (h / "log" / "journal.jsonl").read_text().splitlines()
     return [e for e in map(json.loads, lines) if e.get("kind") == kind]
-
 
 def run(tmp_path, monkeypatch, script, **cfg):
     srv = FakeAnthropic(script)
@@ -36,10 +32,8 @@ def run(tmp_path, monkeypatch, script, **cfg):
         srv.close()
     return srv, h
 
-
 def same_but_for_the_reply(body):
     return {k: v for k, v in body.items() if k not in ("max_tokens", "stream")}
-
 
 def test_a_long_command_keeps_the_cache_warm_with_the_last_request_and_no_reply(tmp_path, monkeypatch):
     srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 1.4; echo ready")], [text("done")]])
@@ -58,7 +52,6 @@ def test_a_long_command_keeps_the_cache_warm_with_the_last_request_and_no_reply(
     assert m["cached_tokens"] == 2 * 850 + len(sent) * 995
     assert "ready" in json.dumps(transcript(h))
 
-
 def test_no_keepalive_for_a_short_command_or_when_turned_off(tmp_path, monkeypatch):
     # A generous threshold: even on a slow CI runner `echo quick` should finish well before it.
     srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="echo quick")], [text("done")]],
@@ -67,7 +60,6 @@ def test_no_keepalive_for_a_short_command_or_when_turned_off(tmp_path, monkeypat
     srv, h = run(tmp_path / "off", monkeypatch, [[tool_use("bash", 1, command="sleep 0.8")], [text("done")]],
                  cache_keepalive_s=0)
     assert srv.keepalives == []
-
 
 def test_a_prompt_too_short_to_be_cached_is_not_refreshed_and_not_counted_as_a_miss(tmp_path, monkeypatch):
     srv = FakeAnthropic([[tool_use("bash", 1, command="sleep 0.8")], [tool_use("bash", 2, command="sleep 0.8")],
@@ -89,7 +81,6 @@ def test_a_prompt_too_short_to_be_cached_is_not_refreshed_and_not_counted_as_a_m
     assert len(srv.keepalives) == len(sent) >= 1 and all(e["hit"] for e in sent)
     assert all(len(ping["messages"]) == len(srv.requests[1]["messages"]) for ping in srv.keepalives)   # none earlier
 
-
 def test_a_provider_without_explicit_cache_lifetimes_is_left_alone(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 0.8")], [say("done")]])
     try:
@@ -98,7 +89,6 @@ def test_a_provider_without_explicit_cache_lifetimes_is_left_alone(tmp_path):
     finally:
         srv.close()
     assert len(srv.requests) == 2 and not journal(h, "cache_keepalive")
-
 
 def test_refusal_disables_refresh_without_generating_a_token(tmp_path, monkeypatch):
     srv = FakeAnthropic([[tool_use("bash", n, command="sleep 0.7")] for n in (1, 2)] + [[text("done")]])
@@ -111,7 +101,6 @@ def test_refusal_disables_refresh_without_generating_a_token(tmp_path, monkeypat
     assert [ping["max_tokens"] for ping in srv.keepalives] == [0]
     assert len(srv.requests) == 3 and all(r["max_tokens"] > 1 for r in srv.requests)
     assert journal(h, "cache_keepalive")[0]["status"] == 400
-
 
 @pytest.mark.parametrize("read", [0, 510])
 def test_a_miss_or_partial_rewrite_stops_refreshing(tmp_path, monkeypatch, read):
@@ -127,7 +116,6 @@ def test_a_miss_or_partial_rewrite_stops_refreshing(tmp_path, monkeypatch, read)
     assert not journal(h, "cache_keepalive")[0]["hit"]
     assert meta(h)["cache_keepalive_cost_usd"] == pytest.approx((1000 - read) * 1.25e-5 + read * 1e-6)
 
-
 def test_stop_when_another_read_would_cost_more_than_the_savings(tmp_path, monkeypatch):
     # 900 cached tokens save $0.0018 on a write. One refresh costs $0.001045; a second would lose money.
     prices = {**PRICES, "cache_write": 3e-6}
@@ -135,7 +123,6 @@ def test_stop_when_another_read_would_cost_more_than_the_savings(tmp_path, monke
                  pricing_per_token=prices)
     assert len(srv.keepalives) == 1
     assert meta(h)["cache_keepalive_cost_usd"] == pytest.approx(0.001045)
-
 
 def test_a_failed_keepalive_never_fails_the_command(tmp_path, monkeypatch):
     srv = FakeAnthropic([[tool_use("bash", 1, command="sleep 1.2; echo fine")], [text("done")]])
@@ -150,13 +137,11 @@ def test_a_failed_keepalive_never_fails_the_command(tmp_path, monkeypatch):
     assert failed[0]["ok"] is False and failed[0]["status"] == 529
     assert "fine" in json.dumps(transcript(h)) and "cache_keepalives" not in meta(h)
 
-
 def test_the_timeout_still_kills_a_command_that_is_being_kept_warm(tmp_path, monkeypatch):
     srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 30", timeout_s=1)], [text("done")]],
                  cache_keepalive_max=1)
     assert "[killed after 1s timeout]" in json.dumps(transcript(h))
     assert len(srv.keepalives) == 1                              # cache_keepalive_max
-
 
 @pytest.mark.parametrize("age, expected", [(239.9, 1), (301, 0)])
 def test_default_interval_counts_generation_time(tmp_path, monkeypatch, age, expected):
@@ -178,19 +163,16 @@ def test_default_interval_counts_generation_time(tmp_path, monkeypatch, age, exp
     finally:
         srv.close()
 
-
 @pytest.mark.parametrize("cfg", [{"model": "unknown-model", "pricing_per_token": None},
                                  {"max_cost_usd": 0.004}, {"max_cost_usd": 0.005}, {"cache_keepalive_max": 0}])
 def test_no_refresh_when_price_unknown_or_limit_reached(tmp_path, monkeypatch, cfg):
     srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 0.7")], [text("done")]], **cfg)
     assert not srv.keepalives
 
-
 def test_stop_refreshing_as_soon_as_cost_limit_reached(tmp_path, monkeypatch):
     srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 1.2")]], max_cost_usd=0.00552)
     assert len(srv.keepalives) == 1
     assert meta(h)["status"] == "stopped_max_cost"
-
 
 @pytest.mark.parametrize("end", ["timeout", "cancel", "exit"])
 def test_stalled_refresh_does_not_hold_up_command(tmp_path, monkeypatch, end):
@@ -227,7 +209,6 @@ def test_stalled_refresh_does_not_hold_up_command(tmp_path, monkeypatch, end):
         assert len(srv.keepalives) == 1 and disconnected.wait(1)
     finally:
         srv.close()
-
 
 def test_user_can_disable_keepalives_for_new_sessions(tmp_path, monkeypatch):
     from fhl import session

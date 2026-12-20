@@ -1,5 +1,4 @@
 """Stale index.lock files in the snapshot repository are cleaned up and do not permanently disable /undo."""
-from __future__ import annotations
 
 import subprocess
 from pathlib import Path
@@ -9,7 +8,6 @@ import pytest
 from fhl import snapshots
 from fhl.snapshots import SnapshotError, Snapshots
 
-
 def _setup(tmp_path: Path) -> tuple[Path, Snapshots]:
     work = tmp_path / "work"
     sess = tmp_path / "session"
@@ -17,7 +15,6 @@ def _setup(tmp_path: Path) -> tuple[Path, Snapshots]:
     sess.mkdir()
     (work / "a.txt").write_text("v1\n")
     return work, Snapshots(sess, work)
-
 
 def test_stale_index_lock_is_cleaned_before_checkpoint(tmp_path):
     work, snaps = _setup(tmp_path)
@@ -38,7 +35,6 @@ def test_stale_index_lock_is_cleaned_before_checkpoint(tmp_path):
     snaps.undo()
     assert (work / "a.txt").read_text() == "v2\n"
 
-
 def test_index_lock_is_not_removed_when_flock_is_not_held(tmp_path, monkeypatch):
     fcntl = pytest.importorskip("fcntl")
 
@@ -54,7 +50,6 @@ def test_index_lock_is_not_removed_when_flock_is_not_held(tmp_path, monkeypatch)
     with snaps._locked():
         assert lock.exists()
     assert lock.exists()
-
 
 def test_stale_index_lock_is_cleaned_before_diff_and_undo(tmp_path):
     work, snaps = _setup(tmp_path)
@@ -72,7 +67,6 @@ def test_stale_index_lock_is_cleaned_before_diff_and_undo(tmp_path):
     snaps.undo()
     assert (work / "a.txt").read_text() == "v1\n"
     assert not (snaps.git_dir / "index.lock").exists()
-
 
 def test_timeout_cleans_up_lock_and_recovers_on_next_checkpoint(tmp_path, monkeypatch):
     work, snaps = _setup(tmp_path)
@@ -102,7 +96,6 @@ def test_timeout_cleans_up_lock_and_recovers_on_next_checkpoint(tmp_path, monkey
     snaps.undo()
     assert (work / "a.txt").read_text() == "v3\n"
 
-
 def test_repeated_timeouts_disable_snapshots_permanently(tmp_path, monkeypatch):
     _, snaps = _setup(tmp_path)
     assert snaps.checkpoint("initial")
@@ -124,7 +117,6 @@ def test_repeated_timeouts_disable_snapshots_permanently(tmp_path, monkeypatch):
     assert calls["count"] == 2
     assert snaps.checkpoint("slow 3") is None
     assert calls["count"] == 2
-
 
 def test_transient_error_clears_disabled_once_resolved(tmp_path, monkeypatch):
     _, snaps = _setup(tmp_path)

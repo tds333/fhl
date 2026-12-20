@@ -1,5 +1,4 @@
 """Opt-in summaries use only scripted APIs, and preserve usable native history."""
-from __future__ import annotations
 
 import ast
 import copy
@@ -12,16 +11,13 @@ from fakes import FakeResponses, call, load_runtime, make_session, say, transcri
 from fake_providers import FakeAnthropic, FakeChat, text as anthropic_text, thinking, tool_use
 from fhl.runtime import compaction as c, providers
 
-
 def user(text):
     return {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}
-
 
 def history(provider="openai-responses"):
     items = [user("old user request\n" + "x" * 12000), say("old progress\n" + "y" * 6000),
              user("recent request\n" + "z" * 1200)]
     return providers.convert(items, providers.RESPONSES, provider)
-
 
 def agent(tmp_path, url="http://127.0.0.1:1", provider=providers.RESPONSES, **config):
     opts = {"enabled": True, "threshold_tokens": 2000, "keep_recent_tokens": 200}
@@ -37,7 +33,6 @@ def agent(tmp_path, url="http://127.0.0.1:1", provider=providers.RESPONSES, **co
     a.save_transcript()
     a.save_meta()
     return a, mod
-
 
 @pytest.mark.parametrize("provider", [providers.RESPONSES, providers.CHAT, providers.ANTHROPIC])
 def test_summary_and_continuation_use_current_provider_and_preserve_tail(tmp_path, provider):
@@ -73,7 +68,6 @@ def test_summary_and_continuation_use_current_provider_and_preserve_tail(tmp_pat
     finally:
         server.close()
 
-
 def test_anthropic_continues_after_compaction_without_stale_thinking(tmp_path):
     def respond(body):
         if not body.get("tools"):
@@ -102,7 +96,6 @@ def test_anthropic_continues_after_compaction_without_stale_thinking(tmp_path):
         assert json.loads(archive.read_text())["items"] == original
     finally:
         server.close()
-
 
 @pytest.mark.parametrize("mode", ["threshold", "fallback", "overflow"])
 def test_rejected_compaction_restores_history_and_stops_before_paying_again(tmp_path, mode):
@@ -136,7 +129,6 @@ def test_rejected_compaction_restores_history_and_stops_before_paying_again(tmp_
     resumed = mod.Agent(a.h)
     assert resumed.start() and resumed.items == expected and not resumed.edited_pending
 
-
 def test_rejected_compaction_does_not_promote_a_pending_manual_edit(tmp_path):
     a, mod = agent(tmp_path, max_turns=3)
     accepted = copy.deepcopy(a.items)
@@ -152,7 +144,6 @@ def test_rejected_compaction_does_not_promote_a_pending_manual_edit(tmp_path):
     assert a.run_turn()[0] == "error"
     assert a.edited_pending and transcript(a.h)[:len(edited)] == edited
     assert json.loads((a.state_dir / "transcript.last_good.json").read_text())["items"] == accepted
-
 
 def test_accepted_continuation_allows_compaction_again_after_progress(tmp_path):
     a, _ = agent(tmp_path, max_turns=3)
@@ -173,7 +164,6 @@ def test_accepted_continuation_allows_compaction_again_after_progress(tmp_path):
     assert a.run_turn() == ("done", "finished")
     assert seen == [True, False, True, False]
 
-
 def test_disabled_keeps_existing_behavior(tmp_path):
     server = FakeResponses([[say("normal reply")]])
     try:
@@ -189,7 +179,6 @@ def test_disabled_keeps_existing_behavior(tmp_path):
     finally:
         server.close()
 
-
 def test_defaults_and_thresholds():
     assert c.settings({})["enabled"] is False
     cfg = {"context_window": 200000, "compaction": {"enabled": True}}
@@ -203,7 +192,6 @@ def test_defaults_and_thresholds():
     assert c.threshold({}, c.settings({})) is None
     assert c.threshold({}, c.settings({"compaction": {"threshold_tokens": 1000}})) == 1000
 
-
 @pytest.mark.parametrize("value", [True, [], {"enabled": "true"}, {"threshold_tokens": 0},
                                   {"keep_recent_tokens": -1}, {"reserve_tokens": True},
                                   {"threshold_tokens": 1.5}, {"threshold_tokens": 2**53},
@@ -212,7 +200,6 @@ def test_defaults_and_thresholds():
 def test_invalid_settings(value):
     with pytest.raises(ValueError):
         c.validate(value)
-
 
 @pytest.mark.parametrize("provider", [providers.RESPONSES, providers.CHAT, providers.ANTHROPIC])
 def test_split_keeps_tool_pairs_and_native_reasoning(provider):
@@ -236,7 +223,6 @@ def test_split_keeps_tool_pairs_and_native_reasoning(provider):
     assert "do not summarize" not in summary_input and "private thought" not in summary_input
     assert "a" * 2000 in summary_input and "a" * 2001 not in summary_input
     assert "truncated" in summary_input
-
 
 @pytest.mark.parametrize("capped", [False, True])
 def test_split_and_rolling_summary(tmp_path, capped):
@@ -262,7 +248,6 @@ def test_split_and_rolling_summary(tmp_path, capped):
         assert "task checkpoint" in c.text(a.items[0]["content"])
     finally:
         srv.close()
-
 
 @pytest.mark.parametrize("bad", ["empty", "incomplete", "refusal", "tool", "large", "error", "cancel"])
 def test_failed_summary_keeps_original_context_and_settings(tmp_path, bad):
@@ -294,7 +279,6 @@ def test_failed_summary_keeps_original_context_and_settings(tmp_path, bad):
     assert not a._compacting
     assert not list(a.out_dir.glob("compaction-*.json"))
 
-
 def test_usage_checkpoint_rejects_edits_and_model_switches(tmp_path):
     a, _ = agent(tmp_path)
     checkpoint = {**c.usage_checkpoint(a), "tokens": 12345}
@@ -308,7 +292,6 @@ def test_usage_checkpoint_rejects_edits_and_model_switches(tmp_path):
     a.cfg["model"] = "other"
     assert c.context_tokens(a) < 12345
 
-
 def test_concurrent_transcript_edit_wins(tmp_path):
     a, _ = agent(tmp_path)
     changed = [user("edit while the summary request runs")]
@@ -320,12 +303,10 @@ def test_concurrent_transcript_edit_wins(tmp_path):
     assert a.items == changed and transcript(a.h) == changed
     assert not list(a.out_dir.glob("compaction-*.json"))
 
-
 def test_runtime_stays_python315_compatible():
     for name in ("agent.py", "compaction.py"):
         path = Path(__file__).parents[1] / "src" / "fhl" / "runtime" / name
         ast.parse(path.read_text(), feature_version=(3, 15))
-
 
 @pytest.mark.parametrize("error", ["maximum context length exceeded", "prompt is too long",
                                   "input token count exceeds the maximum", "exceeds the available context size"])
@@ -342,7 +323,6 @@ def test_overflow_summarizes_once_then_retries(tmp_path, error):
     assert a.run_turn(interactive=True) == ("replied", "finished")
     assert seen == [False, True, False]
 
-
 def test_overflow_recovery_is_bounded_even_when_new_context_is_still_too_large(tmp_path):
     a, mod = agent(tmp_path, compaction={"threshold_tokens": 500000})
     seen = []
@@ -355,7 +335,6 @@ def test_overflow_recovery_is_bounded_even_when_new_context_is_still_too_large(t
     assert a.run_turn(interactive=True)[0] == "context_full"
     assert seen == [False, True, False]
     assert c.text(a.items[0]["content"]).startswith(c.PREFIX)
-
 
 def test_no_summary_for_rate_limit_or_unsplittable_history(tmp_path):
     a, mod = agent(tmp_path, compaction={"threshold_tokens": 500000})
@@ -372,7 +351,6 @@ def test_no_summary_for_rate_limit_or_unsplittable_history(tmp_path):
     assert a.run_turn(interactive=True)[0] == "context_full"
     assert not list(a.out_dir.glob("compaction-*.json"))
 
-
 def test_exact_threshold_does_not_trigger_and_config_survives_restart(tmp_path):
     a, mod = agent(tmp_path)
     a.cfg["compaction"]["threshold_tokens"] = c.context_tokens(a)
@@ -382,7 +360,6 @@ def test_exact_threshold_does_not_trigger_and_config_survives_restart(tmp_path):
     resumed = mod.Agent(a.h)
     assert resumed.start()
     assert c.context_tokens(resumed) == 7777
-
 
 def test_queued_user_text_is_not_consumed_by_summary(tmp_path):
     a, _ = agent(tmp_path)
@@ -395,7 +372,6 @@ def test_queued_user_text_is_not_consumed_by_summary(tmp_path):
     assert a.compact_context()
     assert a.take_inbox() == ["a follow-up while summarizing"]
 
-
 def test_summary_cost_can_stop_the_main_request(tmp_path):
     server = FakeResponses([[say("checkpoint")]])
     try:
@@ -404,7 +380,6 @@ def test_summary_cost_can_stop_the_main_request(tmp_path):
         assert len(server.requests) == 1 and a.meta["model_calls"] == 1
     finally:
         server.close()
-
 
 def test_summary_request_isolated_from_live_context_but_cancel_reaches_transport(tmp_path):
     a, _ = agent(tmp_path)
@@ -424,7 +399,6 @@ def test_summary_request_isolated_from_live_context_but_cancel_reaches_transport
     assert a.compact_context()
     assert a._summary_request is None
 
-
 @pytest.mark.parametrize("provider", [providers.RESPONSES, providers.CHAT, providers.ANTHROPIC])
 def test_parallel_tool_calls_cannot_be_cut_between_results(provider):
     native = providers.convert([user("old user " + "x" * 12000), say("old answer"), user("new task"),
@@ -439,7 +413,6 @@ def test_parallel_tool_calls_cannot_be_cut_between_results(provider):
     assert "a" * 2000 in retained and "b" * 1200 in retained
     assert not providers.get(provider).open_calls(result["kept"])
 
-
 def test_compaction_notifications_survive_history_and_html_export(tmp_path):
     from fhl import control, export, ui
     server = FakeResponses([[say("checkpoint")], [say("finished")]])
@@ -453,7 +426,6 @@ def test_compaction_notifications_survive_history_and_html_export(tmp_path):
         assert ui.compaction_note({"error": "summary failed"}) == "Context compaction skipped: summary failed"
     finally:
         server.close()
-
 
 def test_headless_events_and_main_request_baseline_follow_compaction(tmp_path):
     import io
@@ -478,7 +450,6 @@ def test_headless_events_and_main_request_baseline_follow_compaction(tmp_path):
     finally:
         server.close()
 
-
 def summarizing(a):
     seen = []
     def respond():
@@ -487,7 +458,6 @@ def summarizing(a):
                 "usage": {"input_tokens": 100, "output_tokens": 20}}
     a.call_model = respond
     return seen
-
 
 def test_with_summaries_off_a_fallback_waits_for_the_window_edge(tmp_path):
     # A start point chosen for opted-in compaction does not apply to the fallback.
@@ -505,13 +475,11 @@ def test_with_summaries_off_a_fallback_waits_for_the_window_edge(tmp_path):
     from fhl import ui
     assert ui.compaction_note(event).startswith("Context nearly full, compacted as a fallback: ")
 
-
 def test_fallback_needs_a_known_window_before_the_overflow(tmp_path):
     a, _ = agent(tmp_path, compaction={"enabled": False, "threshold_tokens": 1000})
     seen = summarizing(a)
     a.cfg.pop("context_window", None)
     assert not a.compact_context() and seen == []
-
 
 def test_fallback_summarizes_once_on_overflow_then_retries(tmp_path):
     a, mod = agent(tmp_path, compaction={"enabled": False})
@@ -525,7 +493,6 @@ def test_fallback_summarizes_once_on_overflow_then_retries(tmp_path):
     a.call_model = respond
     assert a.run_turn(interactive=True) == ("replied", "finished")
     assert seen == [False, True, False]
-
 
 @pytest.mark.parametrize("summary", [False, True])
 def test_unknown_cost_blocks_the_next_request_and_survives_restart(tmp_path, summary):
@@ -545,7 +512,6 @@ def test_unknown_cost_blocks_the_next_request_and_survives_restart(tmp_path, sum
     finally:
         server.close()
 
-
 def test_unknown_cost_without_cap_allows_continuation(tmp_path):
     server = FakeResponses([[call("bash", 1, command="true")], [say("done")]])
     try:
@@ -554,7 +520,6 @@ def test_unknown_cost_without_cap_allows_continuation(tmp_path):
         assert len(server.requests) == 2 and a.meta["cost_known"] is False
     finally:
         server.close()
-
 
 def test_zero_budget_prevents_even_the_first_summary(tmp_path):
     server = FakeResponses([[say("unexpected")]])

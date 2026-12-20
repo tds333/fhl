@@ -3,7 +3,6 @@
 This is deliberately outside pytest collection: the SDK is not a fhl production or test-suite dependency.
 All model requests are sent to the offline fixture in temporary fhl homes.
 """
-from __future__ import annotations
 
 from fhl import config as fhl_config
 
@@ -16,7 +15,6 @@ from pathlib import Path
 from acp import PROTOCOL_VERSION, Client, spawn_agent_process, text_block
 
 from fakes import FakeResponses, call, say
-
 
 class DemoClient(Client):
     def __init__(self):
@@ -32,7 +30,6 @@ class DemoClient(Client):
                 self.started.set()
         if update.session_update == "user_message_chunk":
             self.replayed.set()
-
 
 async def check(root: Path):
     from fhl import session
@@ -71,7 +68,6 @@ async def check(root: Path):
         print("ACP SDK 0.8.1: initialize, new, text, tool updates, actual cancellation, load and continue passed.")
     finally:
         srv.close()
-
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="fhl-acp-sdk-") as temp:

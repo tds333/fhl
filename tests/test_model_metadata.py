@@ -1,5 +1,4 @@
 """Offline catalog generation, lookup precedence and connection metadata; no inference calls."""
-from __future__ import annotations
 
 import json
 from pathlib import Path
@@ -12,11 +11,9 @@ from fhl import modelmetadata, session
 from fhl.runtime import auth
 from fhl import config as fhl_config
 
-
 def catalog_entry(context=96000, output=12000, **extra):
     return {"limit": {"context": context, "output": output}, "modalities": {"input": ["text", "image"]},
             "reasoning": True, **extra}
-
 
 def test_catalog_conflicts_are_conservative_deterministic_and_exact_ids_win():
     catalog = {"a": {"models": {"same": catalog_entry(96000, 12000),
@@ -31,12 +28,10 @@ def test_catalog_conflicts_are_conservative_deterministic_and_exact_ids_win():
     assert result["maker/same"]["context_window"] == 64000
     assert result["other"] == result["maker/other"]
 
-
 @pytest.mark.parametrize("bad", [None, "unknown", True, 0, -1, 1.5, 100_000_001, float("nan")])
 def test_invalid_limits_are_not_suggested(bad):
     assert modelmetadata.build({"p": {"models": {"m": {"limit": {"context": bad, "output": bad}}}}}) == {}
     assert modelmetadata.clean({"context_window": bad, "max_output_tokens": bad}) == {}
-
 
 def test_malformed_catalog_fields_and_private_fields_do_not_escape():
     catalog = {"broken": None, "no-models": {"models": []}, "p": {"models": {
@@ -46,7 +41,6 @@ def test_malformed_catalog_fields_and_private_fields_do_not_escape():
     assert set(modelmetadata.build(catalog)) == {"good"}
     assert set(modelmetadata.build(catalog)["good"]) == {
         "context_window", "max_output_tokens", "input_modalities", "reasoning"}
-
 
 def test_generator_is_reproducible_offline_and_does_not_replace_snapshot_with_empty_catalog(tmp_path):
     source, output = tmp_path / "catalog.json", tmp_path / "metadata.json"
@@ -64,7 +58,6 @@ def test_generator_is_reproducible_offline_and_does_not_replace_snapshot_with_em
     assert subprocess.run(command, capture_output=True).returncode != 0
     assert output.read_bytes() == first
 
-
 def test_bundle_is_shipped_as_package_data_and_contains_only_valid_metadata():
     root = Path(__file__).resolve().parents[1]
     models = modelmetadata.bundled()
@@ -74,7 +67,6 @@ def test_bundle_is_shipped_as_package_data_and_contains_only_valid_metadata():
     assert "model-metadata.json" in (root / "THIRD_PARTY_NOTICES.md").read_text()
     assert modelmetadata.lookup("not-a-real-model-123") == {}
     assert all(len(line) <= 120 for line in (root / "src/fhl/data/model-metadata.json").read_text().splitlines())
-
 
 def test_cache_and_existing_tables_precede_bundle_and_sessions_respect_overrides(tmp_path, monkeypatch):
     monkeypatch.setattr(modelmetadata, "bundled", lambda: {
@@ -97,7 +89,6 @@ def test_cache_and_existing_tables_precede_bundle_and_sessions_respect_overrides
     fhl_config.model_metadata("catalog-coder")["reasoning"] = "changed"
     assert modelmetadata.lookup("catalog-coder")["reasoning"] is True
 
-
 def test_sync_uses_same_capabilities_and_keeps_price_support(monkeypatch):
     monkeypatch.setattr(auth, "get_json", lambda *a, **kw: {"p": {"models": {
         "metadata-test": catalog_entry(cost={"input": 2.0, "output": 8.0})}}})
@@ -106,8 +97,6 @@ def test_sync_uses_same_capabilities_and_keeps_price_support(monkeypatch):
         "context_window": 96000, "max_output_tokens": 12000,
         "input_modalities": ["image", "text"], "reasoning": True}
     assert fhl_config.models_cache()["models"]["metadata-test"]["pricing"]["input"] == 2e-6
-
-
 
 def test_bundle_lookup_returns_independent_values_and_missing_snapshot_is_optional(monkeypatch):
     with monkeypatch.context() as patch:

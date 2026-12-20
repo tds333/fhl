@@ -1,6 +1,5 @@
 """Opening, refreshing, pushing, cleaning up and undoing touch only what fhl owns and run only what the person
 chose: a repository's own config, a project's files and links in a folder cannot widen any of them."""
-from __future__ import annotations
 
 import os
 import subprocess
@@ -14,12 +13,10 @@ from fhl.runtime import pylaunch
 from fhl.snapshots import SnapshotError, Snapshots
 from fhl.workbench import WorkbenchError
 
-
 def git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                            "-c", "commit.gpgsign=false", *args], cwd=cwd, capture_output=True, text=True,
                           check=True).stdout
-
 
 def repo(cwd: Path) -> Path:
     cwd.mkdir(parents=True, exist_ok=True)
@@ -30,12 +27,10 @@ def repo(cwd: Path) -> Path:
     git(cwd, "commit", "-q", "-m", "initial")
     return cwd
 
-
 def marker_script(path: Path, marker: Path) -> Path:
     path.write_text(f"#!/bin/sh\ntouch '{marker}'\ncat\n")
     path.chmod(0o755)
     return path
-
 
 # ---- 202933: helpers do not import from the project folder ------------------------------------------------------- #
 
@@ -57,12 +52,10 @@ def test_helper_command_does_not_import_a_project_module_of_the_same_name(tmp_pa
     assert out.returncode == 0 and "fhl" in out.stdout.lower(), out.stderr
     assert not marker.exists()
 
-
 def test_child_env_drops_relative_pythonpath_entries():
     env = pylaunch.child_env({"PYTHONPATH": os.pathsep.join([".", "lib", "/opt/trusted", ""]), "X": "1"})
     assert env["PYTHONPATH"] == "/opt/trusted" and env["X"] == "1"
     assert "PYTHONPATH" not in pylaunch.child_env({"PYTHONPATH": "."})
-
 
 # ---- 206922 / 207834: reading a repository runs nothing it names ------------------------------------------------- #
 
@@ -93,7 +86,6 @@ def hostile(cwd: Path, tmp_path: Path) -> Path:
     os.utime(cwd / "a.txt", (1, 1))                       # stat-dirty: a plain `git status` would refresh and filter
     return marker
 
-
 def test_status_panel_and_header_run_no_program_the_repository_names(tmp_path):
     cwd = tmp_path / "project"
     marker = hostile(cwd, tmp_path)
@@ -112,13 +104,11 @@ def test_status_panel_and_header_run_no_program_the_repository_names(tmp_path):
     # the repository is left as it was: no hook, filter or config of the person's was changed
     assert git(cwd, "config", "filter.evil.clean").strip().endswith("tool.sh")
 
-
 def test_plain_git_would_have_run_them(tmp_path):
     cwd = tmp_path / "project"
     marker = hostile(cwd, tmp_path)
     subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True)
     assert marker.exists()                                # the test repository really is hostile
-
 
 def test_status_of_an_ordinary_repository_is_unchanged(tmp_path):
     cwd = repo(tmp_path / "project")
@@ -130,7 +120,6 @@ def test_status_of_an_ordinary_repository_is_unchanged(tmp_path):
     assert not any(f.get("unchecked") for f in status["files"])     # a global filter (git-lfs) may be configured
     git(cwd, "rm", "-q", "-f", "a.txt")
     assert {f["path"]: f["index"] for f in workbench.git_status(cwd)["files"]}["a.txt"] == "D"
-
 
 # ---- 207023: a push goes where the person confirmed, and nowhere else ------------------------------------------- #
 
@@ -146,7 +135,6 @@ def pushable(tmp_path: Path) -> tuple[Path, Path]:
     git(cwd, "commit", "-q", "-m", "b")
     return cwd, remote
 
-
 def test_push_goes_only_to_the_confirmed_target(tmp_path):
     cwd, remote = pushable(tmp_path)
     git(cwd, "config", "push.default", "matching")         # would push every branch with a matching name
@@ -157,7 +145,6 @@ def test_push_goes_only_to_the_confirmed_target(tmp_path):
     gitflow.push(cwd, expect="origin/feature")
     assert git(remote, "rev-parse", "feature").strip() == git(cwd, "rev-parse", "feature").strip()
     assert git(remote, "rev-parse", "main").strip() != git(cwd, "rev-parse", "main").strip()
-
 
 def test_push_refuses_a_target_that_changed_after_confirming(tmp_path):
     cwd, remote = pushable(tmp_path)
@@ -172,13 +159,11 @@ def test_push_refuses_a_target_that_changed_after_confirming(tmp_path):
         gitflow.push(cwd, expect="origin/feature")
     assert git(other, "for-each-ref").strip() == ""                    # nothing was pushed anywhere
 
-
 @pytest.mark.parametrize("name", ["--receive-pack=./evil.sh", "-o", "", "un known", "nope"])
 def test_push_upstream_must_be_a_configured_remote_by_exact_name(tmp_path, name):
     cwd, _ = pushable(tmp_path)
     with pytest.raises(WorkbenchError):
         gitflow.push(cwd, upstream=name)
-
 
 def test_push_ignores_a_receive_pack_the_repository_configures(tmp_path):
     cwd, remote = pushable(tmp_path)
@@ -191,14 +176,12 @@ def test_push_ignores_a_receive_pack_the_repository_configures(tmp_path):
     assert not marker.exists()
     assert git(remote, "rev-parse", "feature").strip() == git(cwd, "rev-parse", "feature").strip()
 
-
 def test_summary_reports_where_a_push_goes(tmp_path):
     cwd, _ = pushable(tmp_path)
     assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
     gitflow.push(cwd)
     assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
     assert workbench.git_status(cwd)["push_to"] == "origin/feature"
-
 
 # ---- 206958: cleanup removes only what is under fhl's home ------------------------------------------------- #
 
@@ -219,7 +202,6 @@ def test_safepath_remove_never_follows_a_link(tmp_path):
     safepath.remove(root, root / "link")                                  # the link, not what it points to
     assert (outside / "keep.txt").read_text() == "keep" and not (root / "link").exists()
 
-
 def test_gc_does_not_follow_a_link_out_of_the_home(tmp_path, isolated_home, capsys):
     from fhl import cli
     outside = tmp_path / "outside"
@@ -237,7 +219,6 @@ def test_gc_does_not_follow_a_link_out_of_the_home(tmp_path, isolated_home, caps
     assert cli.main(["gc", "--days", "0"]) == 0
     assert (outside / "outputs" / "keep.txt").read_text() == "keep" and (outside / "workdir").exists()
     assert "skipped" in capsys.readouterr().out
-
 
 # ---- 214872: undo and rewind stay in the working folder --------------------------------------------------------- #
 
@@ -257,7 +238,6 @@ def turn(tmp_path: Path) -> tuple[Snapshots, Path, Path, str]:
     snaps._save([e for e in snaps.entries() if e["commit"] == commit])
     return snaps, work, outside, commit
 
-
 @pytest.mark.parametrize("how", ["undo", "rewind"])
 def test_undo_refuses_when_a_folder_became_a_link_out_of_the_work_tree(tmp_path, how):
     snaps, work, outside, commit = turn(tmp_path)
@@ -273,7 +253,6 @@ def test_undo_refuses_when_a_folder_became_a_link_out_of_the_work_tree(tmp_path,
     assert (outside / "added.txt").read_text() == "outside file of the same name\n"
     assert snaps.entries() == entries                    # nothing was undone, so the checkpoint stays
 
-
 def test_restore_writes_a_file_in_place_of_a_link_never_through_it(tmp_path):
     from fhl import safepath as sp
     root, outside = tmp_path / "root", tmp_path / "outside.txt"
@@ -283,7 +262,6 @@ def test_restore_writes_a_file_in_place_of_a_link_never_through_it(tmp_path):
     sp.write_bytes(root, root / "f.txt", b"restored\n")
     assert outside.read_text() == "outside\n"
     assert not (root / "f.txt").is_symlink() and (root / "f.txt").read_bytes() == b"restored\n"
-
 
 def test_undo_and_rewind_still_restore_ordinary_files(tmp_path):
     snaps, work, outside, commit = turn(tmp_path)

@@ -1,5 +1,4 @@
 """Client-injected MCP connections never become global config or survive their ACP owner."""
-from __future__ import annotations
 
 import contextlib
 import json
@@ -14,7 +13,6 @@ import pytest
 
 from fhl import acp_mcp, mcp, session
 from fhl import config as fhl_config
-
 
 @contextlib.contextmanager
 def http_server(label, *, slow=False, fail=False):
@@ -66,10 +64,8 @@ def http_server(label, *, slow=False, fail=False):
         server.server_close()
         thread.join()
 
-
 def remote(directory, name="host", timeout=3):
     return mcp.open_client(name, acp_mcp.servers(fhl_config.load_settings(), directory)[name], timeout)
-
 
 def test_two_sessions_same_name_http_auth_and_session_ids_are_isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("LITERAL", "must-not-expand")
@@ -102,7 +98,6 @@ def test_two_sessions_same_name_http_auth_and_session_ids_are_isolated(tmp_path,
         with remote(one) as stale, pytest.raises(mcp.McpError, match="reconnect"):
             stale.tools()
 
-
 def test_rebinding_changes_endpoint_and_removed_name_never_falls_back(tmp_path):
     with http_server("old") as (old, _, _, _), http_server("new") as (new, _, _, _):
         b = acp_mcp.Broker(tmp_path, acp_mcp.validate([old], tmp_path))
@@ -121,7 +116,6 @@ def test_rebinding_changes_endpoint_and_removed_name_never_falls_back(tmp_path):
         finally:
             b.close()
 
-
 def test_connection_errors_do_not_echo_host_secrets(tmp_path):
     with http_server("bad", fail=True) as (spec, _, _, secret):
         b = acp_mcp.Broker(tmp_path, acp_mcp.validate([spec], tmp_path))
@@ -131,7 +125,6 @@ def test_connection_errors_do_not_echo_host_secrets(tmp_path):
             assert secret not in str(error.value)
         finally:
             b.close()
-
 
 def test_cancel_stops_a_blocked_http_request_before_returning(tmp_path):
     with http_server("slow", slow=True) as (spec, _, entered, _):
@@ -155,7 +148,6 @@ def test_cancel_stops_a_blocked_http_request_before_returning(tmp_path):
             assert not worker.is_alive() and errors
         finally:
             b.close()
-
 
 def test_stdio_processes_are_reaped_and_owner_cannot_be_stolen(tmp_path):
     script = tmp_path / "server.py"
@@ -186,7 +178,6 @@ for line in sys.stdin:
     else:
         pytest.fail("MCP subprocess outlived its session")
 
-
 @pytest.mark.parametrize("spec", [
     {"name": "bad name", "command": "x", "args": [], "env": []},
     {"name": "host", "type": "sse", "url": "http://localhost", "headers": []},
@@ -199,7 +190,6 @@ def test_invalid_configs_are_rejected_without_echoing_values(tmp_path, spec):
     with pytest.raises(ValueError):
         acp_mcp.validate([spec], tmp_path)
 
-
 def test_global_collisions_and_invalid_binding_fail_closed(tmp_path):
     fhl_config.save_setting("mcp_servers", {"host": {"command": "x"}})
     with pytest.raises(ValueError, match="shadow"):
@@ -209,7 +199,6 @@ def test_global_collisions_and_invalid_binding_fail_closed(tmp_path):
     marker.write_text("not JSON")
     with pytest.raises(mcp.McpError, match="unreadable"):
         acp_mcp.servers(fhl_config.load_settings(), tmp_path)
-
 
 def test_missing_binding_fails_closed_and_can_be_reconnected(tmp_path):
     spec = {"name": "host", "command": sys.executable, "args": [], "env": []}
@@ -226,7 +215,6 @@ def test_missing_binding_fails_closed_and_can_be_reconnected(tmp_path):
     finally:
         b.close()
 
-
 def test_multiline_env_is_literal_but_header_injection_is_rejected(tmp_path):
     value = "line-one\n${LITERAL}\r\nline-three"
     spec = {"name": "host", "command": "x", "args": [], "env": [{"name": "MULTILINE", "value": value}]}
@@ -236,7 +224,6 @@ def test_multiline_env_is_literal_but_header_injection_is_rejected(tmp_path):
                 "headers": [{"name": name, "value": value}]}
         with pytest.raises(ValueError):
             acp_mcp.validate([spec], tmp_path)
-
 
 def test_failed_broker_setup_releases_lease_and_private_socket(tmp_path, monkeypatch):
     roots = []

@@ -1,5 +1,4 @@
 """Workflow contracts for the simple CI and release workflows."""
-from __future__ import annotations
 
 from pathlib import Path
 import re
@@ -7,11 +6,9 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
-
 def test_only_the_ci_and_release_workflows_exist():
     assert {p.name for p in WORKFLOWS.glob("*.yml")} == {"ci.yml", "release.yml"}
     assert not (ROOT / ".github" / "scripts").exists()
-
 
 def test_ci_runs_the_suite_on_linux_and_macos_with_python_315():
     source = (WORKFLOWS / "ci.yml").read_text()
@@ -22,7 +19,6 @@ def test_ci_runs_the_suite_on_linux_and_macos_with_python_315():
     assert "pytest -q" in source
     assert "src/fhl/runtime" in source
 
-
 def test_release_runs_ci_and_publishes_on_version_tags():
     source = (WORKFLOWS / "release.yml").read_text()
     assert 'tags: ["v*.*.*"]' in source
@@ -31,7 +27,6 @@ def test_release_runs_ci_and_publishes_on_version_tags():
     assert "id-token: write" in source
     assert "uv build" in source
     assert "gh-action-pypi-publish@release/v1" in source
-
 
 def test_workflows_use_action_tags_not_sha_pins():
     for path in WORKFLOWS.glob("*.yml"):

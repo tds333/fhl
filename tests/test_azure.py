@@ -1,6 +1,5 @@
 """Azure: a resource the person names, models called by the names of their deployments, in two APIs (Responses for
 Azure OpenAI, Anthropic Messages for Claude in Microsoft Foundry)."""
-from __future__ import annotations
 
 import io
 import json
@@ -17,21 +16,17 @@ from fhl.workbench import WorkbenchError
 
 KEY = "azure-key-never-shown"
 
-
 @pytest.fixture(autouse=True)
 def no_azure_keys(monkeypatch):
     for name in ("AZURE_OPENAI_API_KEY", "ANTHROPIC_FOUNDRY_API_KEY"):
         monkeypatch.delenv(name, raising=False)
 
-
 def login(monkeypatch, *args):
     monkeypatch.setattr(sys, "stdin", io.StringIO(KEY + "\n"))
     return cli.main(["login", *args])
 
-
 def new_config(tmp_path):
     return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
-
 
 def test_login_azure_names_the_resource_and_the_deployment_the_model_is_called_by(tmp_path, monkeypatch, capsys):
     assert login(monkeypatch, "azure", "--resource", "contoso-ai", "--deployment", "prod-gpt") == 0
@@ -43,7 +38,6 @@ def test_login_azure_names_the_resource_and_the_deployment_the_model_is_called_b
     assert cfg["api_base"] == "https://contoso-ai.openai.azure.com/openai/v1" and cfg["model"] == "prod-gpt"
     assert fhl_config.credentials_problem(cfg) is None
 
-
 def test_claude_in_foundry_offers_a_deployment_named_for_the_model(tmp_path, monkeypatch):
     assert login(monkeypatch, "azure-claude", "--resource", "contoso-ai") == 0
     cfg = new_config(tmp_path)
@@ -51,14 +45,12 @@ def test_claude_in_foundry_offers_a_deployment_named_for_the_model(tmp_path, mon
     assert cfg["api_base"] == "https://contoso-ai.services.ai.azure.com/anthropic"
     assert cfg["model"] == "claude-opus-5-5" and cfg["context_window"] == 1000000
 
-
 @pytest.mark.parametrize("resource", ["", "evil.com/x", "contoso.evil", "-dash", "Contoso_AI"])
 def test_no_key_is_saved_without_a_resource_name_that_stays_on_azures_host(monkeypatch, capsys, resource):
     assert login(monkeypatch, "azure", *([f"--resource={resource}"] if resource else [])) == 1
     err = capsys.readouterr().err
     assert "resource name like my-resource" in err and ("--resource" in err) == (not resource)
     assert "AZURE_OPENAI_API_KEY" not in auth.Store().api_keys()
-
 
 def test_an_azure_connection_is_named_for_its_service_and_openais_own_address_is_still_openai():
     azure = {"provider": providers.RESPONSES, "api_key_env": "AZURE_OPENAI_API_KEY",
@@ -70,7 +62,6 @@ def test_an_azure_connection_is_named_for_its_service_and_openais_own_address_is
     assert connections.current_service({"provider": providers.RESPONSES, "auth": "api_key"}) == "openai"
     assert fhl_config.service_of(providers.RESPONSES, "https://contoso-ai.openai.azure.com.evil.com/openai/v1") is None
     assert connections.current_service({**azure, "api_base": "https://gateway.example/v1"}) is None
-
 
 def test_the_page_asks_for_the_resource_and_the_deployment_and_refuses_an_address_left_open():
     presets = {p["id"]: p for p in connections.overview()["presets"]}
@@ -86,11 +77,9 @@ def test_the_page_asks_for_the_resource_and_the_deployment_and_refuses_an_addres
     settings = fhl_config.load_settings()
     assert settings["api_base"] == "https://contoso-ai.openai.azure.com/openai/v1" and settings["model"] == "prod-gpt"
 
-
 def test_a_key_saved_for_azure_without_its_resource_is_refused_before_anything_is_written():
     with pytest.raises(ValueError, match="resource name"):
         connections.preset("azure")
-
 
 def test_azure_openai_gets_the_key_as_a_bearer_token_over_http_and_the_deployment_name(tmp_path, monkeypatch):
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", KEY)
@@ -104,7 +93,6 @@ def test_azure_openai_gets_the_key_as_a_bearer_token_over_http_and_the_deploymen
     assert meta(h)["finish_summary"] == "azure ok"
     assert srv.paths[0] == "/openai/v1/responses" and srv.headers[0]["Authorization"] == f"Bearer {KEY}"
     assert srv.requests[0]["model"] == "prod-gpt" and srv.requests[0]["store"] is False
-
 
 def test_claude_in_foundry_gets_the_key_as_x_api_key_at_the_anthropic_path(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_FOUNDRY_API_KEY", KEY)

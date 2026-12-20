@@ -1,5 +1,4 @@
 """The context bar in the footer and the slam it plays when the model shrinks its context."""
-from __future__ import annotations
 
 import pytest
 from prompt_toolkit.output import DummyOutput
@@ -8,7 +7,6 @@ from fhl import meter, session, style, ui
 
 P = style.PALETTES["dark"]
 
-
 def test_slam_pulls_back_then_slams_to_the_new_level_and_settles():
     s = meter.Slam(0.78, 0.16, start=0.0)
     at = lambda f: s.edge(f)                                           # noqa: E731
@@ -16,7 +14,6 @@ def test_slam_pulls_back_then_slams_to_the_new_level_and_settles():
     assert abs(at(meter.HIT) - 16) < 0.01 and abs(at(meter.END) - 16) < 0.3
     total = 2 * meter.TRAVEL + meter.WAIT + meter.END + meter.HOLD
     assert not s.done(now=(total - 1) / meter.FPS) and s.done(now=total / meter.FPS)
-
 
 def test_the_bar_at_rest_and_on_the_stage():
     rest = meter.footer(0.25, 20, P)
@@ -46,7 +43,6 @@ def test_the_bar_at_rest_and_on_the_stage():
     assert not s.done(now=(meter.TOTAL - 1) / meter.FPS) and s.done(now=meter.TOTAL / meter.FPS)
     assert meter.bar_width(70) == 0 and meter.bar_width(110) == 24
 
-
 def test_the_footer_gives_its_bar_up_while_the_stage_plays():
     from types import SimpleNamespace
 
@@ -63,7 +59,6 @@ def test_the_footer_gives_its_bar_up_while_the_stage_plays():
         area.slam = meter.Slam(0.5, 0.1)
         assert "━" not in "".join(t for _, t in area._footer())
         assert "editing its own context" in "".join(t for _, t in area._stage())
-
 
 def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput())
@@ -88,7 +83,6 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     app.agent.meta["last_context_tokens"] = 2_000                                    # the next request's real usage
     assert app.context_level() == 0.2
 
-
 def test_a_context_edit_that_adds_images_moves_the_bar_by_tokens_not_bytes(tmp_path):
     # a session that put two screenshots into its own context: 13 KB -> 1.2 MB of transcript, but ~5K -> ~8K tokens;
     # the bar used to scale by bytes and jump from 0.5% to 49% of a 1M window
@@ -105,7 +99,6 @@ def test_a_context_edit_that_adds_images_moves_the_bar_by_tokens_not_bytes(tmp_p
     assert played == []                                               # too small a move to play the stage
     assert ui.edit_note({"before": 11, "after": 11, "tokens_before": 5_232, "tokens_after_est": 8_280,
                          "images_before": 0, "images_after": 2}) == "5.2K → ≈8.3K tokens (+58%) · +2 images"
-
 
 def test_a_model_viewing_images_shows_a_view_line_not_the_context_edit_stage(tmp_path):
     app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput())

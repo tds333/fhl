@@ -1,5 +1,4 @@
 """The HTTP transport never follows a redirect: the credentials are for the configured address only."""
-from __future__ import annotations
 
 import json
 import threading
@@ -9,12 +8,10 @@ import pytest
 
 from fhl import mcp
 
-
 def serve(handler):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
-
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(status):
@@ -60,7 +57,6 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
             server.shutdown()
             server.server_close()
     assert seen == []
-
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_a_relative_location_is_reported_as_given_and_not_offered_as_a_url(status):

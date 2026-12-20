@@ -1,6 +1,5 @@
 """Run `fhl` as a person does: its own process in a pseudo-terminal, so it takes the full screen. repl_driver
 hands the UI a console and so never reaches that mode; what a terminal is left in afterwards only shows here."""
-from __future__ import annotations
 
 import fcntl
 import os
@@ -12,7 +11,6 @@ import termios
 import threading
 import time
 from pathlib import Path
-
 
 class Pty:
     def __init__(self, args: list[str], cwd: Path, env: dict[str, str], cols: int = 100, rows: int = 30) -> None:
@@ -86,7 +84,6 @@ class Pty:
             if str(number) in nums.split(";"):
                 last = act == "h"
         return last
-
 
 def environment(home: Path, fhl_home: Path, **extra: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}

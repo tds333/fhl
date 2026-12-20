@@ -1,5 +1,4 @@
 """Context window: from the model list (cached) or the built-in table, in the status line and bar; overflow."""
-from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler
@@ -11,7 +10,6 @@ from fhl import session, ui
 from fhl import config as fhl_config
 from test_runtime import serve
 
-
 def test_the_model_sees_the_window_in_its_status_line(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("ok")]])
     try:
@@ -22,7 +20,6 @@ def test_the_model_sees_the_window_in_its_status_line(tmp_path):
     status = [t for t in developer_texts(transcript(h)) if "[harness] turn 1" in t][0]
     assert "context 1,000 / 500,000 tokens" in status
 
-
 def test_benchmark_sessions_without_a_window_keep_the_old_status_line(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("ok")]])
     try:
@@ -32,7 +29,6 @@ def test_benchmark_sessions_without_a_window_keep_the_old_status_line(tmp_path):
         srv.close()
     status = [t for t in developer_texts(transcript(h)) if "[harness] turn 1" in t][0]
     assert "context 1,000 tokens |" in status
-
 
 def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, monkeypatch):
     d = session.create(tmp_path, interactive=True, overrides={"model": "gpt-6-astra"})
@@ -49,7 +45,6 @@ def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, mo
     d2 = session.create(tmp_path, interactive=True, overrides={"model": "gpt-6.1-sol"})
     assert json.loads((d2 / "config.json").read_text())["context_window"] == 123456
     assert fhl_config.context_window("unknown-model") is None
-
 
 def test_an_overflow_ends_the_turn_as_context_full(tmp_path):
     class Handler(BaseHTTPRequestHandler):
@@ -72,10 +67,8 @@ def test_an_overflow_ends_the_turn_as_context_full(tmp_path):
         server.server_close()
     assert status == "context_full" and "272,000" in summary
 
-
 FM_OVERFLOW = {"error": {"message": "The session's transcript exceeded the model's context size.",
                          "type": "server_error", "code": "500"}}
-
 
 @pytest.mark.parametrize("stream", [True, False])
 def test_apple_fm_overflow_is_context_full_and_not_retried(tmp_path, stream):
@@ -112,7 +105,6 @@ def test_apple_fm_overflow_is_context_full_and_not_retried(tmp_path, stream):
     assert status == "context_full" and "32,768" in summary
     assert len(posts) == 1
 
-
 def test_status_bar_shows_used_over_window(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1", context_window=500000, model="gpt-6.1-sol")
     agent = load_runtime(h).Agent(h)
@@ -120,13 +112,11 @@ def test_status_bar_shows_used_over_window(tmp_path):
     agent.meta["last_context_tokens"] = 450000
     assert "context 450.0K/500.0K (90%)" in ui.status_text(agent)
 
-
 def test_every_current_claude_model_through_a_gateway_has_its_window():
     # a model without a window has no context meter, and the model is never told how full its context is
     for name in ("claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-8", "claude-haiku-5-5"):
         assert fhl_config.context_window(f"gw-anthropic-{name}") == 1000000, name
     assert fhl_config.context_window("gw-anthropic-claude-haiku-4-5") == 200000
-
 
 def test_every_claude_or_gpt_model_with_a_window_has_a_price():
     # The two tables are kept by hand; a model in one and not the other showed no cost (sonnet-4-6 did)

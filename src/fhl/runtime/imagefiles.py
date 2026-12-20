@@ -1,5 +1,4 @@
 """Freeze local transcript images once and expand their session-relative references only for requests."""
-from __future__ import annotations
 
 import base64
 import binascii
@@ -11,11 +10,9 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Callable
 
-
 PREFIX = "fhl-image:"
 DIRECTORY = "image-blobs"
 MAX_BYTES = 20_000_000
-
 
 def image_mime(data: bytes) -> str:
     """Identify the format by its signature, not whether the file finished writing."""
@@ -28,7 +25,6 @@ def image_mime(data: bytes) -> str:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return ""
-
 
 def _complete_png(data: bytes) -> bool:
     # Check chunk boundaries and checksums without decompressing untrusted pixel data.
@@ -50,7 +46,6 @@ def _complete_png(data: bytes) -> bool:
         pos = end + 4
     return False
 
-
 def _looks_complete(data: bytes) -> bool:
     # A screenshot can have a valid signature while still being written. Check framing, not pixel decoding.
     mime = image_mime(data)
@@ -67,7 +62,6 @@ def _looks_complete(data: bytes) -> bool:
         return 20 < end <= len(data) and data[12:16] in (b"VP8 ", b"VP8L", b"VP8X")
     return False
 
-
 def _read(path: Path, limit: int) -> bytes:
     if not path.is_file():
         raise ValueError("image does not exist or is not a regular file.")
@@ -78,7 +72,6 @@ def _read(path: Path, limit: int) -> bytes:
     if not _looks_complete(data):
         raise ValueError("not a supported PNG, JPEG, GIF or WEBP image.")
     return data
-
 
 def local_data(raw: str, workdir: Path, home: Path | None = None, limit: int = MAX_BYTES) -> bytes:
     if raw.lower().startswith("file:"):
@@ -95,7 +88,6 @@ def local_data(raw: str, workdir: Path, home: Path | None = None, limit: int = M
     if not any(root.resolve() in path.parents for root in roots):
         raise ValueError("image is outside the working, attachment and temporary directories.")
     return _read(path, limit)
-
 
 def _store(home: Path, data: bytes) -> str:
     folder = home / DIRECTORY
@@ -115,7 +107,6 @@ def _store(home: Path, data: bytes) -> str:
             Path(file.name).unlink(missing_ok=True)
     return PREFIX + digest
 
-
 def _url(block: dict[str, Any]) -> str | None:
     kind = block.get("type")
     if kind == "image":
@@ -132,7 +123,6 @@ def _url(block: dict[str, Any]) -> str | None:
             raw = raw.get("url") or raw.get("image_url")
         return raw or block.get("path")
     return None
-
 
 def _replace(items: list[dict[str, Any]], provider: str, convert: Callable[[str], str | None]) -> list[dict[str, Any]]:
     def part(block: Any) -> Any:
@@ -178,7 +168,6 @@ def _replace(items: list[dict[str, Any]], provider: str, convert: Callable[[str]
               else m for m in items]
     return items if all(a is b for a, b in zip(items, result)) else result
 
-
 def capture(agent: Any) -> list[dict[str, Any]]:
     def freeze(url: str) -> str | None:
         if url[:5].lower() != "file:" and re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url):
@@ -189,7 +178,6 @@ def capture(agent: Any) -> list[dict[str, Any]]:
         return _store(agent.h, local_data(url, workdir, agent.h, limit))
 
     return _replace(agent.items, agent.provider.name, freeze)
-
 
 def outgoing(agent: Any, provider: str) -> list[dict[str, Any]]:
     encoded: dict[str, str] = {}

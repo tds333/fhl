@@ -4,7 +4,6 @@ The mark is the centre line of the logo ribbon plotted into braille cells, so it
 light, hand-drawn line at any font size. The spectrum runs along the stroke as it does in the logo: from the left tip
 up over the loop, down the stem, round the lower loop and out to the right tip.
 """
-from __future__ import annotations
 
 from rich.style import Style
 from rich.text import Text
@@ -32,7 +31,6 @@ _SCALE = "0123456789abcdefghijklmnopqrstuvwxyz"
 NAME = "fhl"
 SLOGAN = "Give the model a free hand!"
 
-
 def mark(p: dict[str, str]) -> list[Text]:
     """The f, a row of the terminal per entry, each padded to WIDTH."""
     stops = meter.spectrum(p)
@@ -45,11 +43,9 @@ def mark(p: dict[str, str]) -> list[Text]:
         rows.append(row)
     return rows
 
-
 def slogan(p: dict[str, str]) -> Text:
     """The slogan, slanted as the logo sets it and in grey: the mark beside it is the one place the spectrum is."""
     return Text(SLOGAN, style=Style(color=p["dim"], italic=True))
-
 
 def banner(p: dict[str, str], version: str, lines: list[Text], drawn: bool = True) -> list[Text]:
     """The welcome, a Text per row: the mark with the name, the slogan and *lines* (what this session is) beside it.

@@ -1,5 +1,4 @@
 """Amazon Bedrock: a regional service reached with one API key in two APIs (Anthropic Messages, Chat Completions)."""
-from __future__ import annotations
 
 import io
 import json
@@ -16,21 +15,17 @@ from fhl.workbench import WorkbenchError
 
 KEY = "bedrock-key-never-shown"
 
-
 @pytest.fixture(autouse=True)
 def no_aws_region(monkeypatch):
     for name in ("AWS_REGION", "AWS_DEFAULT_REGION", "AWS_BEARER_TOKEN_BEDROCK"):
         monkeypatch.delenv(name, raising=False)
 
-
 def login(monkeypatch, *args):
     monkeypatch.setattr(sys, "stdin", io.StringIO(KEY + "\n"))
     return cli.main(["login", *args])
 
-
 def new_config(tmp_path):
     return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
-
 
 def test_login_bedrock_saves_the_key_and_reaches_claude_in_the_region_named(tmp_path, monkeypatch, capsys):
     assert login(monkeypatch, "bedrock", "--region", "eu-west-1") == 0
@@ -41,7 +36,6 @@ def test_login_bedrock_saves_the_key_and_reaches_claude_in_the_region_named(tmp_
     assert cfg["provider"] == "anthropic" and cfg["api_key_env"] == "AWS_BEARER_TOKEN_BEDROCK"
     assert cfg["api_base"] == "https://bedrock-runtime.eu-west-1.amazonaws.com/anthropic"
     assert cfg["model"] == "global.anthropic.claude-opus-5-5" and cfg["context_window"] == 1000000
-
 
 def test_the_region_comes_from_the_aws_tools_setting_and_a_wrong_one_saves_nothing(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("AWS_REGION", "ap-southeast-2")
@@ -59,7 +53,6 @@ def test_the_region_comes_from_the_aws_tools_setting_and_a_wrong_one_saves_nothi
     with pytest.raises(ValueError):
         fhl_config.service_settings("bedrock", {"region": "us-east-1.evil.com"})
 
-
 def test_a_bedrock_connection_is_named_for_its_service_in_any_region_and_only_on_amazons_host():
     bedrock = {"provider": "anthropic", "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
                "api_base": "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic"}
@@ -73,7 +66,6 @@ def test_a_bedrock_connection_is_named_for_its_service_in_any_region_and_only_on
             == "Current connection"
     assert fhl_config.service_of("anthropic", "https://api.anthropic.com") == "anthropic"
     assert fhl_config.service_of("openai-chat", "https://api.deepseek.com/v1") == "deepseek"
-
 
 def test_the_page_offers_bedrock_with_a_region_and_refuses_an_address_left_unfilled():
     presets = {p["id"]: p for p in connections.overview()["presets"]}
@@ -89,7 +81,6 @@ def test_the_page_offers_bedrock_with_a_region_and_refuses_an_address_left_unfil
     assert saved["ok"] and auth.Store().api_keys()["AWS_BEARER_TOKEN_BEDROCK"] == KEY
     assert fhl_config.load_settings()["api_base"] == "https://bedrock-runtime.eu-north-1.amazonaws.com/anthropic"
 
-
 def test_claude_on_bedrock_gets_the_key_as_the_anthropic_sdk_sends_it_and_the_model_id_verbatim(tmp_path, monkeypatch):
     monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", KEY)
     srv = FakeAnthropic([[text("bedrock ok")]])
@@ -102,7 +93,6 @@ def test_claude_on_bedrock_gets_the_key_as_the_anthropic_sdk_sends_it_and_the_mo
     assert meta(h)["finish_summary"] == "bedrock ok"
     assert srv.paths[0].startswith("/anthropic/v1/messages") and srv.headers[0]["x-api-key"] == KEY
     assert srv.requests[0]["model"] == "global.anthropic.claude-opus-5-5"
-
 
 def test_gpt_oss_on_bedrock_gets_the_key_as_a_bearer_token_and_the_model_id_with_its_colon(tmp_path, monkeypatch):
     monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", KEY)

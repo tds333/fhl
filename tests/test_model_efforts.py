@@ -1,5 +1,4 @@
 """Reasoning efforts per model and service, from the catalog's reasoning_options; no inference calls."""
-from __future__ import annotations
 
 import pytest
 
@@ -10,13 +9,11 @@ from test_provider_conformance import _dummy_agent
 
 KIMI = "https://api.moonshot.ai/v1"
 
-
 def use_kimi(model="kimi-k3.1-pro", effort=None):
     for key, value in {"provider": "openai-chat", "api_base": KIMI, "api_key_env": "MOONSHOT_API_KEY",
                        "model": model, "reasoning_effort": effort}.items():
         if value is not None:
             fhl_config.save_setting(key, value)
-
 
 @pytest.mark.parametrize("options, levels", [
     ([{"type": "effort", "values": ["low", "high", "max"]}], "low high max"),
@@ -28,7 +25,6 @@ def use_kimi(model="kimi-k3.1-pro", effort=None):
     (None, None), ("toggle", None), ([{"type": "effort", "values": "low"}], None)])
 def test_catalog_reasoning_options_become_fhl_levels(options, levels):
     assert modelmetadata.effort_levels(options) == levels
-
 
 def test_levels_are_kept_per_service_and_looked_up_by_the_api_host():
     def entry(*options):
@@ -55,7 +51,6 @@ def test_levels_are_kept_per_service_and_looked_up_by_the_api_host():
     assert look("", "kimi-k3") is None and look(KIMI, "") is None
     assert modelmetadata.clean_efforts({"h": {"m": "low max", "bad": "loud", "n": 3}, "x": []}) == {"h": {"m": "low max"}}
 
-
 def test_the_bundled_snapshot_has_the_levels_the_services_document():
     def look(base, model):
         return modelmetadata.efforts([modelmetadata.bundled_efforts()], base, model)
@@ -63,7 +58,6 @@ def test_the_bundled_snapshot_has_the_levels_the_services_document():
     assert look("https://open.bigmodel.cn/api/paas/v4", "glm-5.2") == ["none", "high", "max"]
     assert look("https://api.minimax.io/v1", "MiniMax-M3") == ["none", "high"]
     assert look("https://api.minimax.cn/v1", "MiniMax-M4") == ["low", "medium", "high", "xhigh", "max"]
-
 
 @pytest.mark.parametrize("effort, offered, fitted", [
     ("medium", ["low", "high", "max"], "high"),                     # a tie goes to the higher level
@@ -76,7 +70,6 @@ def test_the_bundled_snapshot_has_the_levels_the_services_document():
 def test_an_effort_a_model_does_not_take_becomes_the_nearest_it_does(effort, offered, fitted):
     assert fhl_config.fit_effort(effort, offered) == fitted
 
-
 def test_new_sessions_and_model_switches_get_an_effort_the_model_takes(tmp_path):
     use_kimi(effort="medium")
     cfg = fhl_config.new_config(tmp_path, interactive=True)
@@ -85,7 +78,6 @@ def test_new_sessions_and_model_switches_get_an_effort_the_model_takes(tmp_path)
     assert "reasoning_effort" not in fhl_config.model_changes(cfg, "kimi-k2.7-code")     # set by the model
     assert fhl_config.model_efforts(cfg, "kimi-k2.7-code") == []
     assert fhl_config.model_efforts({**cfg, "api_base": "http://127.0.0.1:4000/v1"}) == list(ui.EFFORTS)
-
 
 def test_catalog_sync_stores_the_levels_and_a_model_list_refresh_keeps_them(monkeypatch):
     catalog = {"svc": {"api": "https://svc.example/v1", "models": {"m": {
@@ -97,8 +89,6 @@ def test_catalog_sync_stores_the_levels_and_a_model_list_refresh_keeps_them(monk
     fhl_config.refresh_models("token", "https://svc.example/v1", providers.CHAT)
     assert fhl_config.model_efforts({"api_base": "https://svc.example/v1"}, "m") == ["none", "high"]
 
-
-
 def test_the_command_line_refuses_an_effort_the_model_does_not_take(tmp_path, monkeypatch, capsys):
     use_kimi()
     monkeypatch.chdir(tmp_path)
@@ -108,18 +98,15 @@ def test_the_command_line_refuses_an_effort_the_model_does_not_take(tmp_path, mo
     assert cli.main(["--model", "kimi-k2.7-code", "--effort", "high", "-p", "hi"]) == 2
     assert "cannot be set" in capsys.readouterr().err
 
-
 def test_names_said_for_the_levels():
     assert ui.effort_label("none", ["none", "high"]) == "off" and ui.effort_label("high", ["none", "high"]) == "on"
     assert ui.effort_label("high", ["none", "high", "max"]) == "high"
     assert ui.efforts_text(["low", "high", "max"]) == "low, high or max"
 
-
 @pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-haiku-5-5"])
 def test_claude_turns_thinking_off_for_none_instead_of_sending_an_effort_it_rejects(model):
     params = providers.Anthropic().params(_dummy_agent(model, "https://api.anthropic.com", effort="none"))
     assert params["thinking"] == {"type": "disabled"} and "output_config" not in params
-
 
 @pytest.mark.parametrize("effort", ["none", "high"])
 def test_mistral_medium_35_cli_accepts_documented_efforts(tmp_path, monkeypatch, effort):
@@ -139,7 +126,6 @@ def test_mistral_medium_35_cli_accepts_documented_efforts(tmp_path, monkeypatch,
     agent = _dummy_agent(captured[0]["model"], captured[0]["api_base"], effort=effort)
     assert providers.Chat().body(agent)["reasoning_effort"] == effort
 
-
 @pytest.mark.parametrize("effort", ["low", "medium", "xhigh", "max"])
 def test_mistral_medium_35_cli_rejects_unsupported_efforts(tmp_path, monkeypatch, capsys, effort):
     monkeypatch.chdir(tmp_path)
@@ -147,7 +133,6 @@ def test_mistral_medium_35_cli_rejects_unsupported_efforts(tmp_path, monkeypatch
     assert cli.main(["--provider", "openai-chat", "--api-base", "https://api.mistral.ai/v1",
                      "--model", "mistral-medium-3.5", "--effort", effort, "-p", "hi"]) == 2
     assert "takes the reasoning effort none, high" in capsys.readouterr().err
-
 
 def test_mistral_medium_35_defaults_fit_without_changing_other_services(tmp_path):
     overrides = {"provider": "openai-chat", "api_base": "https://api.mistral.ai/v1",

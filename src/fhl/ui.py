@@ -5,7 +5,6 @@ your messages (`> …`), the model's replies (`● …`, rendered Markdown), eac
 under `⎿`, edits as coloured diffs, and the model's context edits. Interactively, the input area at the bottom
 (tui.InputArea) shows what the model is doing right now; Esc or Ctrl-C stops the turn and Ctrl-D quits.
 """
-from __future__ import annotations
 
 import contextlib
 import difflib
@@ -130,14 +129,12 @@ IRREGULAR = {
 NOT_VERBS = {"anything", "billing", "ceiling", "evening", "everything", "morning", "nothing", "pricing", "something",
              "spring", "string", "thing", "things"}
 
-
 def compaction_note(data: dict[str, Any]) -> str:
     if data.get("error"):
         return "Context compaction skipped: " + str(data["error"])
     head = "Context nearly full, compacted as a fallback" if data.get("fallback") else "Context compacted"
     return (f"{head}: {int(data.get('tokens_before') or 0):,} → "
             f"~{int(data.get('estimated_tokens_after') or 0):,} tokens; original transcript archived")
-
 
 def past_tense(title: str) -> str:
     """"Clarifying the task" -> "Clarified the task": a reasoning step's title once the step is over. Only a leading
@@ -167,15 +164,12 @@ def past_tense(title: str) -> str:
             words[i + 1] = joined
     return " ".join(words)
 
-
 def size_text(n: int) -> str:
     """A file's size as people read it: "512 bytes", "12 KB", "3.4 MB" (an image under a kilobyte read "0 KB")."""
     return f"{n} bytes" if n < 1024 else f"{n // 1024} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
-
 def kfmt(n: float) -> str:
     return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.1f}K" if n >= 1e3 else f"{int(n)}"
-
 
 def edit_note(data: dict[str, Any]) -> str:
     """What a context edit did, in tokens: "48.2K → ≈9.6K tokens (-80%)"; in items when no request has reported
@@ -190,13 +184,11 @@ def edit_note(data: dict[str, Any]) -> str:
         note += f" · {images:+d} image{'s' if abs(images) != 1 else ''}"
     return note
 
-
 def viewed_note(viewed: list[dict[str, Any]]) -> str:
     """The images a model put into its context to view them: "2 images · 1400×954, 1400×954"."""
     sizes = [f"{v['w']}×{v['h']}" if v.get("w") else f"{v.get('kb', 0)} KB" for v in viewed]
     shown = ", ".join(sizes[:3]) + (f", +{len(sizes) - 3}" if len(sizes) > 3 else "")
     return f"{len(viewed)} image{'s' if len(viewed) != 1 else ''} · {shown}"
-
 
 def cost_text(agent: Agent, long: bool = True) -> str:
     m = agent.meta
@@ -205,7 +197,6 @@ def cost_text(agent: Agent, long: bool = True) -> str:
     if m.get("auth") == "chatgpt":
         return f"≈${m['cost_usd']:.2f}" + (" at API prices" if long else "")
     return f"${m['cost_usd']:.2f}"
-
 
 def status_text(agent: Agent) -> str:
     m, cfg = agent.meta, agent.cfg
@@ -217,12 +208,10 @@ def status_text(agent: Agent) -> str:
     return (f"{cfg['model']} · {cfg.get('reasoning_effort')} · context {used} · "
             f"session in {kfmt(m['input_tokens'])}{cached} out {kfmt(m['output_tokens'])}{cost}")
 
-
 def context_share(agent: Agent) -> float | None:
     """The share of the context window the last request used, or None before the first one."""
     window, used = agent.cfg.get("context_window"), agent.meta.get("last_context_tokens") or 0
     return min(1.0, used / window) if window and used else None
-
 
 def footer_parts(agent: Agent) -> tuple[str, str]:
     """The footer around its context bar: model and effort before it, cost after."""
@@ -232,16 +221,13 @@ def footer_parts(agent: Agent) -> tuple[str, str]:
         after.append(cost_text(agent, long=False))
     return f"{cfg.get('model')} · {cfg.get('reasoning_effort')}", " · ".join(after)
 
-
 def key_text(env: str) -> str:
     """The key a session signs with, named as /status lists the credentials: "NAME saved" or "NAME in the
     environment" ("" for none)."""
     return f"{env} in the environment" if env and os.environ.get(env) else f"{env} saved" if \
         env and providers.api_key(env) else ""
 
-
 PLAN_SERVICES = ("ChatGPT plan",)      # subscriptions: paid by the month, not by the token
-
 
 def service_text(cfg: dict[str, Any], kind: str = "") -> str:
     """The service a session's requests go to, in a few words for the sidebar: whose plan or key is being used.
@@ -267,9 +253,7 @@ def service_text(cfg: dict[str, Any], kind: str = "") -> str:
         return "ChatGPT plan"
     return "OpenAI API"
 
-
 NAME_A_KEY = "--api-key-env names one"     # ends what plan_text says of another address that is sent no key
-
 
 def plan_text(agent: Agent) -> str:
     """How this session signs its requests: which credential, and the service when it is not the provider's own
@@ -296,7 +280,6 @@ def plan_text(agent: Agent) -> str:
         return f"Using an API key{via}"
     return unnamed[0].upper() + unnamed[1:] if unnamed else "Not signed in: /login, or set OPENAI_API_KEY"
 
-
 def user_item_text(item: Any) -> str:
     """The text of a message the person sent (any provider's format); "" for other items."""
     if not isinstance(item, dict) or item.get("role") != "user":
@@ -306,12 +289,10 @@ def user_item_text(item: Any) -> str:
         return content
     return " ".join(str(b.get("text", "")) for b in content or [] if isinstance(b, dict))
 
-
 def short_path(p: Path) -> str:
     home = str(Path.home())
     s = str(p)
     return "~" + s[len(home):] if s == home or s.startswith(home + os.sep) else s
-
 
 # ---- Markdown in the terminal ------------------------------------------------------------------------------------- #
 # headings bold (the first level also italic and underlined) without their #s; code blocks unindented and unboxed;
@@ -321,7 +302,6 @@ class _Heading(Heading):
         self.text.justify = "left"
         yield self.text
 
-
 class _CodeBlock(CodeBlock):
     def __rich_console__(self, console: Console, options: Any) -> Any:
         code = str(self.text).rstrip()
@@ -329,7 +309,6 @@ class _CodeBlock(CodeBlock):
             yield Text(code, style="markdown.code")
             return
         yield Syntax(code, self.lexer_name, theme=self.theme, word_wrap=True, background_color="default")
-
 
 class _ListItem(ListItem):
     def render_bullet(self, console: Console, options: Any) -> Any:
@@ -348,7 +327,6 @@ class _ListItem(ListItem):
             yield from line
             yield Segment("\n")
 
-
 class _Table(TableElement):
     def __rich_console__(self, console: Console, options: Any) -> Any:
         table = Table(box=box.SQUARE, show_lines=True, style="markdown.table.border")
@@ -362,11 +340,9 @@ class _Table(TableElement):
                 table.add_row(*[cell.content for cell in row.cells])
         yield table
 
-
 class _Rule(HorizontalRule):
     def __rich_console__(self, console: Console, options: Any) -> Any:
         yield Text("---", style="markdown.hr")
-
 
 class Md(Markdown):
     elements = {**Markdown.elements, "heading_open": _Heading, "fence": _CodeBlock, "code_block": _CodeBlock,
@@ -375,7 +351,6 @@ class Md(Markdown):
     def __init__(self, text: str, code_theme: Any = "ansi_dark") -> None:
         # show links as text and address: terminal hyperlinks (OSC 8) came out of the full screen as "8;id=…;https://…"
         super().__init__(clean(text), code_theme=code_theme, hyperlinks=False)
-
 
 class Deferred:
     """A renderable built when it is drawn, at the width it is drawn at: the full screen draws its log again when
@@ -397,7 +372,6 @@ class Deferred:
     def __rich_console__(self, console: Console, options: Any) -> Any:
         yield self.build()
 
-
 # a run of shell commands is summed up by kind: what it searched, read and listed, and what else it ran
 KINDS = {"search": ("Searching for", "Searched for", "pattern", "patterns"),
          "read": ("Reading", "Read", "file", "files"),
@@ -407,10 +381,8 @@ SEARCH = {"grep", "rg", "ag", "ack", "find", "fd", "git grep"}
 READ = {"cat", "head", "tail", "less", "more", "nl", "wc", "bat"}
 LIST = {"ls", "tree", "du", "exa", "eza"}
 
-
 # writes to a file (not to /dev/null or another descriptor): `cat > f << EOF` writes, it does not read
 WRITES = re.compile(r"(?<![0-9&])>>?\s*(?!/dev/null\b|&)\S|\btee\b|\bsed\s+(?:-\w+\s+)*-i|\s-(?:delete|exec)\b")
-
 
 def command_kind(command: str) -> str:
     """search, read, list or run, from the first command that is not a cd or an export. What writes a file is run."""
@@ -423,7 +395,6 @@ def command_kind(command: str) -> str:
         first = "git grep" if words[:2] == ["git", "grep"] else words[0]
         return "search" if first in SEARCH else "read" if first in READ else "list" if first in LIST else "run"
     return "run"
-
 
 def summary_text(commands: list[str], active: bool) -> Text:
     """ "Read 2 files, ran 1 shell command", or while one runs "Reading 2 files, running 1 shell command…"."""
@@ -443,29 +414,23 @@ def summary_text(commands: list[str], active: bool) -> Text:
         t.append("…")
     return t
 
-
 ESCAPES = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]"
                      r"|[\x00-\x08\x0b-\x1f\x7f]")
-
 
 def plain_line(line: str) -> str:
     """A line of a command's output as text to show in a cell grid: its colours and other escapes left out."""
     return ESCAPES.sub("", line.expandtabs(4))
-
 
 def clean(text: Any) -> str:
     """Text from the model or a command with terminal control sequences removed: written raw, they act on the
     terminal (clear the screen, move the cursor, set the clipboard) instead of being read. Newlines and tabs stay."""
     return ESCAPES.sub("", str(text))
 
-
 def paste_lines(data: str) -> int:
     """Lines in pasted text as an editor counts them: a newline at the end starts no line of its own."""
     return data.rstrip("\n").count("\n") + 1
 
-
 STOPPED = "[stopped]"     # the result of a command the person stopped with Esc, which never sent one
-
 
 def bash_parts(result: str) -> tuple[str, bool, str]:
     """A bash result as (output, succeeded, status such as "2.0s" or "exit 1 · 2.0s")."""
@@ -476,7 +441,6 @@ def bash_parts(result: str) -> tuple[str, bool, str]:
     parts = tail.strip("[]").split(", ") if tail else ["not run"]
     return body, ok, " · ".join(parts[1:] if ok else parts)
 
-
 class Commands:
     """The shell commands between two other things on the thread, shown as one summary line once they are done."""
 
@@ -486,7 +450,6 @@ class Commands:
         self.block: Deferred | None = None
         self.printed = False
 
-
 def tail_lines(body: str, limit: int, hint: str = "") -> list[str]:
     """The last *limit* lines of a command's output, where a failure says why; what is left out is counted first."""
     lines = body.rstrip("\n").splitlines()
@@ -494,9 +457,7 @@ def tail_lines(body: str, limit: int, hint: str = "") -> list[str]:
         return lines
     return [f"… +{len(lines) - limit + 1} earlier lines{hint}"] + lines[-(limit - 1):]
 
-
 _rich_wrap = Text.wrap
-
 
 def _wrap(self: Text, console: Console, width: int, **kwargs: Any) -> Lines:
     """Text.wrap, and on the full screen a mark at the end of each line it wrapped, which a copy joins to the next
@@ -527,9 +488,7 @@ def _wrap(self: Text, console: Console, width: int, **kwargs: Any) -> Lines:
         out.extend(lines)
     return out
 
-
 Text.wrap = _wrap  # type: ignore[method-assign]
-
 
 def gutter(console: Console, mark: Text, body: Any, rest: Text | None = None) -> Text:
     """*body* rendered beside *mark* (before its first line) and *rest* (before the others; blank by default),
@@ -559,16 +518,13 @@ def gutter(console: Console, mark: Text, body: Any, rest: Text | None = None) ->
             out.append(seg.text, seg.style)
     return out
 
-
 def _shaded(seg: Segment) -> bool:
     bg = seg.style.bgcolor if seg.style else None
     return bg is not None and not bg.is_default
 
-
 def shimmer(text: str, now: float, p: dict[str, str], theme: str) -> list[tuple[str, str]]:
     """*text* with a slow band of light running along it, in the accent's own hue."""
     return [(f"fg:{c}", ch) for c, ch in zip(meter.shimmer(len(text), now, p, theme == "dark"), text)]
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class Spinner:
@@ -609,7 +565,6 @@ class Spinner:
             self._thread = self._stop = None
             self.stream.write("\r\033[K")
             self.stream.flush()
-
 
 class Renderer:
     """Shows what the agent does. *live* (interactive): a tool call is printed once it ends, with its outcome, while
@@ -1264,7 +1219,6 @@ class Renderer:
             args = entry["args"] if "_truncated" not in entry["args"] else {"command": entry["args"]["_truncated"]}
             self.c.print(Deferred(lambda: self.header(k, args, None if ok and r else Text("failed", style="err"))))
 
-
 # ----------------------------------------------------------------------------------------------------------------- #
 def said_item(provider: str, text: str) -> dict[str, Any] | None:
     """What the model had written of a reply when it was stopped, as an item of its transcript in *provider*'s
@@ -1276,7 +1230,6 @@ def said_item(provider: str, text: str) -> dict[str, Any] | None:
     if provider == providers.ANTHROPIC:
         return {"role": "assistant", "content": [{"type": "text", "text": text}]}
     return None
-
 
 class Interactive:
     """The input stays at the bottom while the model works in a background thread. Enter while it works sends a
@@ -2781,7 +2734,6 @@ class Interactive:
                 return None
         return places
 
-
     def login_key(self, service: str, default: bool = False) -> None:
         """Ask for an API key without showing it and save it in auth.json: it goes from the masked field to the
         store and is never printed, logged or put in the input's history. *default*: the service was picked by
@@ -3122,18 +3074,15 @@ class Interactive:
         self.model_cache[key] = list(got)
         return list(got)
 
-
 def label_text(entry: dict[str, Any]) -> str:
     """A checkpoint's label (the start of the message it was taken for), with … where it was cut: labels written
     before they were cut that way stopped at 80 characters, mid-word."""
     label = str(entry.get("label") or "")
     return label + "…" if len(label) >= 80 and not label.endswith("…") else label
 
-
 def urlparse_host(api_base: Any) -> str:
     from urllib.parse import urlparse
     return urlparse(str(api_base or "")).netloc or "the server"
-
 
 # A gateway's model list takes seconds to fetch, and a picker that waits for it feels broken: what was fetched is
 # kept for the process (per service, not per key value) and shown at once, and fetched again behind it when old.
@@ -3143,7 +3092,6 @@ _models_seen: dict[tuple[str, ...], tuple[float, list[str]]] = {}
 _models_warming: set[tuple[str, ...]] = set()
 _models_lock = threading.Lock()
 
-
 def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
     gw = cfg.get("gateway")
     if gw:
@@ -3152,12 +3100,10 @@ def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
     return (str(cfg.get("provider") or "openai-responses"), str(cfg.get("api_base") or ""),
             str(cfg.get("api_key_env") or ""), str(cfg.get("auth") or "auto"))
 
-
 def models_scope(cfg: dict[str, Any]) -> str:
     """An opaque picker identity: connection edits invalidate lists without exposing connection details."""
     identity = (cfg.get("connection_id") or "current", models_key(cfg))
     return hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest()
-
 
 def list_models(cfg: dict[str, Any]) -> list[str]:
     """The models a session with this config can switch to, fetched now (and kept for models_now). Raises
@@ -3167,18 +3113,15 @@ def list_models(cfg: dict[str, Any]) -> list[str]:
         _models_seen[models_key(cfg)] = (time.time(), list(got))
     return got
 
-
 def effort_label(effort: Any, offered: list[str]) -> str:
     """How a level is called: "none" is thinking off, and a model that only turns thinking on or off has on/off."""
     if effort == "none":
         return "off"
     return "on" if offered == ["none", "high"] and effort == "high" else str(effort)
 
-
 def efforts_text(offered: list[str]) -> str:
     names = [effort_label(e, offered) for e in offered]
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
-
 
 def models_reply(cfg: dict[str, Any]) -> dict[str, Any]:
     """A model list for the connection picker (the saved list when there is one), with the reasoning efforts each
@@ -3186,7 +3129,6 @@ def models_reply(cfg: dict[str, Any]) -> dict[str, Any]:
     models = offered_models(cfg)
     return {"models": models, "current": cfg.get("model"), "models_scope": models_scope(cfg),
             "efforts": {name: fhl_config.model_efforts(cfg, name) for name in models if isinstance(name, str)}}
-
 
 def models_now(cfg: dict[str, Any]) -> list[str]:
     """The list at once when it was fetched before (fetched again in the background when old), else fetched now."""
@@ -3196,12 +3138,10 @@ def models_now(cfg: dict[str, Any]) -> list[str]:
     warm_models(cfg)
     return list(hit[1])
 
-
 def offered_models(cfg: dict[str, Any]) -> list[str]:
     """The models a picker offers: the connection's saved list when it has one, else discovery now."""
     saved = connections.saved_models(cfg)
     return list(saved) if saved is not None else models_now(cfg)
-
 
 def warm_models(cfg: dict[str, Any]) -> None:
     """Fetch the list in the background unless it is fresh or on its way, so a picker opens without waiting."""
@@ -3221,7 +3161,6 @@ def warm_models(cfg: dict[str, Any]) -> None:
             with _models_lock:
                 _models_warming.discard(key)
     threading.Thread(target=fetch, name="fhl-models", daemon=True).start()
-
 
 def _fetch_models(cfg: dict[str, Any]) -> list[str]:
     provider = str(cfg.get("provider") or "openai-responses")
@@ -3245,7 +3184,6 @@ def _fetch_models(cfg: dict[str, Any]) -> list[str]:
     can_list = key or provider == "openai-chat" or cfg.get("auth") == "none"
     return [m["slug"] for m in auth.list_models(key, cfg["api_base"])] if can_list else []
 
-
 def discard(d: Path) -> None:
     """Remove a session that was never used, with its call trace."""
     import shutil
@@ -3254,14 +3192,12 @@ def discard(d: Path) -> None:
     shutil.rmtree(d, ignore_errors=True)
     shutil.rmtree(calltrace.trace_dir(d), ignore_errors=True)
 
-
 def file_changes(snaps: Snapshots, commit: str, path: str = "") -> tuple[list[tuple[str, str, str, str]], str]:
     """The files that differ between the checkpoint *commit* and now, as (status, path, lines added, lines removed;
     "-" for a binary file), and the unified diff. *path* narrows both to a file or a folder."""
     found = snaps.diff(commit, max_chars=10_000_000, path=path)
     count = lambda f, key: "-" if f["binary"] else str(f[key])
     return [(f["status"], f["path"], count(f, "added"), count(f, "deleted")) for f in found["files"]], found["patch"]
-
 
 def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, width: int) -> Any:
     """The answer to /diff: a line of totals, a row per file, then the diff with added and removed lines shaded."""
@@ -3312,12 +3248,10 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
     body.right_crop(1)                                           # the last line's break, not its shading
     return Group(head, grid, body)
 
-
 def code_blocks(text: str) -> list[tuple[str, str]]:
     """The fenced code blocks of a reply, as (language, code)."""
     return [(m.group(2).strip(), m.group(3).rstrip("\n"))
             for m in re.finditer(r"^ {0,3}(```|~~~)[ \t]*([^\n`]*)\n(.*?)^ {0,3}\1[ \t]*$", text, re.MULTILINE | re.DOTALL)]
-
 
 def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tuple[str, str]]:
     rows = []
@@ -3335,7 +3269,6 @@ def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tup
         else:
             rows.append((title, f"{tui.ago(s['updated'])} · {calls}{cost}"))
     return rows
-
 
 class JsonEvents:
     """`fhl -p --json`: one JSON object per line on stdout for what the agent does."""
@@ -3371,9 +3304,7 @@ class JsonEvents:
     def settle(self, finished: bool = True) -> None:
         pass
 
-
 JSON_SCHEMA = 1          # of the events `-p --json` prints; raised when an event changes its meaning or loses a field
-
 
 def run_headless(session_dir: Path, *, console: Console, json_out: Any = None, message: str | None = None,
                  overrides: dict[str, Any] | None = None) -> tuple[int, str]:

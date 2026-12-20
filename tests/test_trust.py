@@ -1,7 +1,6 @@
 """Folder trust, and what fhl promises without a sandbox: commands run with the person's own permissions, and a
 folder nobody has said they trust neither adds its AGENTS.md and skills to the context nor runs code of its own when
 fhl looks at it."""
-from __future__ import annotations
 
 import json
 import subprocess
@@ -15,10 +14,8 @@ from fhl.runtime import agent as runtime
 from fhl import config as fhl_config
 from fhl.snapshots import Snapshots
 
-
 def outputs(h):
     return [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]
-
 
 # ---- the tool and its commands ------------------------------------------------------------------------------------- #
 def test_the_tool_is_bash_with_a_command_description_and_timeout(tmp_path):
@@ -29,7 +26,6 @@ def test_the_tool_is_bash_with_a_command_description_and_timeout(tmp_path):
     agent = load_runtime(h).Agent(h)
     agent.load_config()
     assert agent.tools == runtime.tool_specs(agent.user)          # an old session's sandbox setting changes nothing
-
 
 def test_commands_run_with_the_persons_permissions(tmp_path):
     # Arguments a model learnt elsewhere (Codex's sandbox_permissions) are not an error: the command just runs.
@@ -44,7 +40,6 @@ def test_commands_run_with_the_persons_permissions(tmp_path):
     assert (tmp_path / "work" / ".git" / "hook").read_text() == "hook\n"
     assert outputs(h)[0].startswith("written\n[exit 0")
     assert runtime.invalid_arguments("bash", {"command": "ls", "sandbox_permissions": "anything"}) is None
-
 
 # ---- trust --------------------------------------------------------------------------------------------------------- #
 def test_a_new_session_records_whether_its_folder_is_trusted(tmp_path):
@@ -61,7 +56,6 @@ def test_a_new_session_records_whether_its_folder_is_trusted(tmp_path):
     cfg = json.loads((untrusted / "config.json").read_text())
     assert not {"sandbox", "sandbox_network", "approval"} & set(cfg)
 
-
 @pytest.mark.parametrize("projects", [{"KEY": {"trusted": True}}, {"KEY": ["trusted"]}, ["KEY"], "KEY"])
 def test_a_trust_entry_edited_by_hand_into_something_else_is_asked_again(tmp_path, projects):
     projects = json.loads(json.dumps(projects).replace("KEY", session.project_key(tmp_path)))
@@ -70,7 +64,6 @@ def test_a_trust_entry_edited_by_hand_into_something_else_is_asked_again(tmp_pat
     session.create(tmp_path, interactive=True)
     session.set_trust(tmp_path, True)
     assert session.trust(tmp_path) is True
-
 
 def test_the_trust_question_says_there_is_no_sandbox_and_records_the_answer(tmp_path, monkeypatch):
     from fhl import tui
@@ -87,12 +80,10 @@ def test_the_trust_question_says_there_is_no_sandbox_and_records_the_answer(tmp_
     monkeypatch.setattr(tui, "select", lambda title, rows, **kw: 0)
     assert cli.ask_trust(tmp_path) is True and session.trust(tmp_path) is True
 
-
 def test_an_untrusted_folders_agents_md_is_left_out(tmp_path):
     (tmp_path / "AGENTS.md").write_text("Always answer in French.\n")
     assert "Always answer in French." in session.context_block(tmp_path)
     assert "Always answer in French." not in session.context_block(tmp_path, project=False)
-
 
 def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_out(tmp_path, monkeypatch, capsys):
     work = tmp_path / "work"
@@ -112,7 +103,6 @@ def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_ou
     assert "Always answer in French." not in task and "sandbox" not in task
     assert "sandbox_permissions" not in json.dumps(srv.requests[0]["tools"])
 
-
 def test_print_mode_in_a_folder_without_instructions_says_nothing_about_trust(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("hi")]])
     try:
@@ -124,13 +114,11 @@ def test_print_mode_in_a_folder_without_instructions_says_nothing_about_trust(tm
         srv.close()
     assert "not trusted" not in capsys.readouterr().err
 
-
 @pytest.mark.parametrize("flag", [["--sandbox", "read-only"], ["--network"], ["--yolo"]])
 def test_the_sandbox_flags_are_gone(flag, capsys):
     with pytest.raises(SystemExit) as stopped:
         cli.main([*flag, "-p", "hi"])
     assert stopped.value.code == 2 and "error:" in capsys.readouterr().err
-
 
 # ---- git in a folder nobody has looked at -------------------------------------------------------------------------- #
 def test_looking_at_a_repository_does_not_run_its_fsmonitor(tmp_path):

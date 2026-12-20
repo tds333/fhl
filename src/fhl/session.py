@@ -3,7 +3,6 @@
 A session is a runtime directory under $FHL_DATA_HOME/sessions/<id>/ with the runtime's usual layout (prompt.md,
 config.json, transcript.json, log/, .state/) plus session.json (cwd, created, mode).
 """
-from __future__ import annotations
 
 import contextlib
 import json
@@ -31,10 +30,8 @@ INTERACTIVE_NOTE = ("\nThis is an interactive session with a person. A reply wit
                     "shown to them; their next message continues the session.\n")
 PROJECT_FILE = "AGENTS.md"
 
-
 def sessions_dir() -> Path:
     return auth.data_home() / "sessions"
-
 
 def create(cwd: Path | None, *, interactive: bool, overrides: dict[str, Any] | None = None,
            project: bool = True, worktree: dict[str, Any] | None = None) -> Path:
@@ -65,11 +62,9 @@ def create(cwd: Path | None, *, interactive: bool, overrides: dict[str, Any] | N
     (d / "session.json").write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
     return d
 
-
 def project_path(info: dict[str, Any]) -> str | None:
     """The selected folder, not the working directory; older sessions were always started in a project."""
     return info.get("project", info.get("cwd"))
-
 
 def info(d: Path) -> dict[str, Any]:
     try:
@@ -99,7 +94,6 @@ def info(d: Path) -> dict[str, Any]:
     data["meta"] = meta
     return data
 
-
 def _transcript_items(d: Path) -> list[dict[str, Any]]:
     """Read transcript.json whether wrapped in {"items": [...]} or edited as a bare list."""
     try:
@@ -110,7 +104,6 @@ def _transcript_items(d: Path) -> list[dict[str, Any]]:
     if not isinstance(items, list):
         return []
     return [it for it in items if isinstance(it, dict)]
-
 
 def first_user_text(d: Path) -> str:
     """The person's first words in the session, without the context block that precedes them."""
@@ -128,7 +121,6 @@ def first_user_text(d: Path) -> str:
             return clip_title(text.splitlines()[0]) if text else ""
     return ""
 
-
 def clip_title(line: str, limit: int = 80) -> str:
     """A first line too long to be a title, ended at a word with an ellipsis: cut mid-word, it reads as a fault."""
     if len(line) <= limit:
@@ -138,7 +130,6 @@ def clip_title(line: str, limit: int = 80) -> str:
     if space > limit // 2:                            # text without spaces (Chinese, a path) is cut where it is
         cut = cut[:space]
     return cut.rstrip(" ,;:-") + "…"
-
 
 def all_sessions() -> list[dict[str, Any]]:
     """Every session the person has sent a message in, or that has run a model call; the one they wrote to last
@@ -150,12 +141,10 @@ def all_sessions() -> list[dict[str, Any]]:
     return sorted((s for s in found if s.get("turns") or s.get("has_messages")), key=lambda s: s["asked"],
                   reverse=True)
 
-
 def find(prefix: str) -> Path | None:
     root = sessions_dir()
     matches = [d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)] if root.is_dir() else []
     return matches[0] if len(matches) == 1 else None
-
 
 def fork(d: Path, items: list[dict[str, Any]] | None = None, messages: list[dict[str, Any]] | None = None,
          rewind_users: int | None = None) -> Path:
@@ -208,7 +197,6 @@ def fork(d: Path, items: list[dict[str, Any]] | None = None, messages: list[dict
     set_title(new, title if title.endswith("(branch)") else f"{title} (branch)")
     return new
 
-
 @contextlib.contextmanager
 def locked(d: Path) -> Iterator[None]:
     """Keep a session idle until its directory has moved or been removed."""
@@ -226,13 +214,11 @@ def locked(d: Path) -> Iterator[None]:
                                "first") from None
         yield
 
-
 def trash(d: Path) -> Path:
     """Take a session out of every list by moving it to trash/ under fhl's home:
     not deleted, so a mistake can be undone by moving it back. Refused while a turn runs in it elsewhere."""
     with locked(d):
         return _move_to_trash(d)
-
 
 def _move_to_trash(d: Path) -> Path:
     import shutil
@@ -245,22 +231,18 @@ def _move_to_trash(d: Path) -> Path:
     shutil.move(str(d), str(target))
     return target
 
-
 def set_title(d: Path, title: str) -> None:
     path = d / "session.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data["title"] = title
     fhl_config._atomic_write_json(path, data)
 
-
 TITLE_PROMPT = ("You name conversations. Given the start of one, reply with a title for it and nothing else: at most "
                 "six words, in the language the person writes in, without quotes, Markdown or a full stop. Do not "
                 "call a tool.")
 
-
 def auto_titles() -> bool:
     return fhl_config.load_settings().get("session_titles", "auto") != "off"
-
 
 def auto_title(d: Path) -> str | None:
     """Name a session after its first exchange, with one small call to its own model, and keep the name. Nothing is
@@ -300,14 +282,12 @@ def auto_title(d: Path) -> str | None:
     set_title(d, title)
     return title
 
-
 def clean_title(reply: str) -> str:
     line = next((x for x in (reply or "").strip().splitlines() if x.strip()), "")
     for _ in range(2):                                # **Title: "x"**: the wrapping, the label, the wrapping again
         line = line.strip().lstrip("#").strip().strip("*_`\"'“”‘’「」『』").strip()
         line = re.sub(r"^(title|标题)\s*[:：]\s*", "", line, flags=re.I)
     return line.rstrip(".。!！").strip()[:80]
-
 
 def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     """The whole session as Markdown, from its journal: every message, command, output, patch and context edit,
@@ -391,7 +371,6 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
                 + (f"${m.get('cost_usd', 0):.2f} at API prices" if m.get("cost_known", True) else "cost unknown"), ""]
     return "\n".join(out)
 
-
 def for_cwd(cwd: Path, interactive_only: bool = True) -> list[dict[str, Any]]:
     """Sessions started in *cwd* (the interactive ones, unless told otherwise), most recently used first."""
     root = sessions_dir()
@@ -401,12 +380,10 @@ def for_cwd(cwd: Path, interactive_only: bool = True) -> list[dict[str, Any]]:
     return sorted((s for s in found if s.get("cwd") == str(cwd) and (s.get("turns") or s.get("has_messages"))
                    and (s.get("interactive") or not interactive_only)), key=lambda s: s["asked"], reverse=True)
 
-
 # ---- context for the first message ------------------------------------------------------------------------------- #
 # Git run by fhl itself in a folder nobody has looked at yet: a repository's own .git/config can name a command
 # (core.fsmonitor) that `git ls-files` or `git status` would run, so opening a folder would run code from it.
 GIT = ("git", "-c", "core.fsmonitor=false")
-
 
 def git_root(cwd: Path) -> Path | None:
     try:
@@ -416,11 +393,9 @@ def git_root(cwd: Path) -> Path | None:
         return None
     return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
 
-
 def project_key(cwd: Path) -> str:
     """What a trust decision is recorded for: the repository a folder is in, or the folder itself."""
     return str(git_root(cwd.resolve()) or cwd.resolve())
-
 
 def trust(cwd: Path) -> bool | None:
     """True or False once the person has said whether they trust this folder (`projects` in config.json), else None."""
@@ -429,7 +404,6 @@ def trust(cwd: Path) -> bool | None:
     # a value edited by hand into something else is asked about again, rather than stopping every session
     return {"trusted": True, "untrusted": False}.get(level) if isinstance(level, str) else None
 
-
 def set_trust(cwd: Path, trusted: bool) -> None:
     with fhl_config._settings_lock():
         data = fhl_config.read_settings()
@@ -437,7 +411,6 @@ def set_trust(cwd: Path, trusted: bool) -> None:
         projects[project_key(cwd)] = "trusted" if trusted else "untrusted"
         data["projects"] = projects
         fhl_config.write_settings(data)
-
 
 def project_files(cwd: Path) -> list[Path]:
     """AGENTS.md from the repository root down to cwd, plus one directory above cwd, outermost first."""
@@ -453,7 +426,6 @@ def project_files(cwd: Path) -> list[Path]:
             found.append(f)
     return found
 
-
 def environment(cwd: Path) -> str:
     system = platform.system()
     os_name = f"macOS {platform.mac_ver()[0]}" if system == "Darwin" else f"{system} {platform.release()}"
@@ -465,12 +437,10 @@ def environment(cwd: Path) -> str:
         lines.append(f"git repository: {root}")
     return "\n".join(lines)
 
-
 def user_file() -> Path | None:
     """The person's own instructions for every session: AGENTS.md in $FHL_CONFIG_HOME."""
     f = auth.config_home() / "AGENTS.md"
     return f if f.is_file() else None
-
 
 def front_matter(text: str) -> dict[str, str]:
     """The `key: value` lines between the two `---` lines that open a SKILL.md; a value may be quoted, or run over
@@ -493,7 +463,6 @@ def front_matter(text: str) -> dict[str, str]:
         out[key] = "" if value in (">", "|", ">-", "|-") else value.strip("\"'")
     return out
 
-
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
     """Where skills are looked for: the person's own, then (in a folder they trust) the repository's and cwd's."""
     dirs = [auth.config_home() / "skills"]
@@ -502,7 +471,6 @@ def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
         for base in dict.fromkeys([git_root(cwd) or cwd, cwd]):
             dirs += [base / ".agents" / "skills", base / ".fhl" / "skills"]
     return dirs
-
 
 def skills(cwd: Path, project: bool = True) -> list[dict[str, str]]:
     """Skills as the Agent Skills format has them: a directory with a SKILL.md that opens with a name and a
@@ -519,12 +487,10 @@ def skills(cwd: Path, project: bool = True) -> list[dict[str, str]]:
                            "path": str(f), "model_invocation": _model_invocation(meta.get("disable-model-invocation"))}
     return list(found.values())
 
-
 def _model_invocation(value: str | None) -> bool:
     """Whether a skill may be offered to the model. `disable-model-invocation: true` (or yes) in a SKILL.md's
     frontmatter keeps it out of the model's context while leaving it available to the person as a slash command."""
     return (value or "").strip().lower() not in ("true", "yes", "1")
-
 
 def context_block(cwd: Path, max_chars: int = 40000, project: bool = True,
                   mcp_names: list[str] | None = None) -> str:
@@ -550,7 +516,6 @@ def context_block(cwd: Path, max_chars: int = 40000, project: bool = True,
     if names:
         parts.append(mcp.note(names, own_command() + " mcp"))
     return "<context>\n" + "\n".join(parts) + "\n</context>\n\n"
-
 
 def own_command() -> str:
     """How a command the model runs reaches this fhl: `fhl` when that name on PATH is this installation,

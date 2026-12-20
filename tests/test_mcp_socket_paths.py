@@ -1,11 +1,9 @@
 """Unix socket path limits apply to encoded bytes, not Unicode characters."""
-from __future__ import annotations
 
 import os
 from pathlib import Path
 
 from fhl import mcp
-
 
 def test_unicode_home_uses_the_short_socket_fallback(monkeypatch):
     monkeypatch.setattr(mcp.auth, "data_home", lambda: Path("/home/" + "用" * 30))
@@ -14,7 +12,6 @@ def test_unicode_home_uses_the_short_socket_fallback(monkeypatch):
     path = mcp._socket_path("server", {"command": "fake"})
     assert path.parent == Path("/tmp")
     assert len(os.fsencode(path)) <= 96
-
 
 def test_short_ascii_home_keeps_its_private_socket_directory(monkeypatch):
     monkeypatch.setattr(mcp.auth, "data_home", lambda: Path("/home/test/data"))

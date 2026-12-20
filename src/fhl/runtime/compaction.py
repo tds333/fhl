@@ -4,7 +4,6 @@ Inspired by pi (https://github.com/earendil-works/pi, MIT License, Copyright (c)
 packages/coding-agent/src/core/compaction/compaction.ts and utils.ts,
 packages/coding-agent/src/core/messages.ts and packages/ai/src/utils/overflow.ts.
 """
-from __future__ import annotations
 
 import hashlib
 import json
@@ -33,7 +32,6 @@ SPLIT_FORMAT = ("Summarize the beginning of this user task so the retained later
                 "Use headings: Original Request, Early Progress, Context Needed to Continue. "
                 "Preserve exact paths, decisions, constraints and pending work. Do not infer later messages.")
 
-
 class SummaryRequest:
     """Isolate the request input while sharing cancellation, transports and accounting with the real agent."""
 
@@ -54,7 +52,6 @@ class SummaryRequest:
         else:
             # In particular, the active HTTP stream must remain reachable by Agent.cancel().
             setattr(self.agent, name, value)
-
 
 def validate(value: Any) -> dict[str, Any]:
     if value is None:
@@ -86,14 +83,12 @@ def validate(value: Any) -> dict[str, Any]:
         budgets(entry)
     return value
 
-
 def settings(cfg: dict[str, Any]) -> dict[str, Any]:
     value = validate(cfg.get("compaction"))
     result = {**DEFAULTS, **{k: v for k, v in value.items() if k != "model_overrides"}}
     key = f"{cfg.get('provider', 'openai-responses')}/{cfg.get('model', '')}"
     result.update(value.get("model_overrides", {}).get(key, {}))
     return result
-
 
 def threshold(cfg: dict[str, Any], resolved: dict[str, Any]) -> int | None:
     fixed = resolved["threshold_tokens"]
@@ -103,7 +98,6 @@ def threshold(cfg: dict[str, Any], resolved: dict[str, Any]) -> int | None:
         return min(fixed, limit) if fixed is not None else limit
     return fixed
 
-
 def text(content: Any) -> str:
     if isinstance(content, str):
         return content
@@ -111,7 +105,6 @@ def text(content: Any) -> str:
         return ""
     return "".join(str(p.get("text") or "") for p in content if isinstance(p, dict)
                    and p.get("type") in ("text", "input_text", "output_text"))
-
 
 def estimate(value: Any) -> int:
     def chars(v: Any) -> int:
@@ -127,15 +120,12 @@ def estimate(value: Any) -> int:
         return 0
     return (chars(value) + 3) // 4
 
-
 def fingerprint(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
-
 
 def usage_checkpoint(agent: Any) -> dict[str, Any]:
     return {"count": len(agent.items), "prefix": fingerprint(agent.items),
             "request": fingerprint([agent.cfg.get("model"), agent.provider.name, agent.prompt, agent.tools])}
-
 
 def context_tokens(agent: Any) -> int:
     baseline = agent.meta.get("compaction_usage") or {}
@@ -146,7 +136,6 @@ def context_tokens(agent: Any) -> int:
                 [agent.cfg.get("model"), agent.provider.name, agent.prompt, agent.tools])):
         return baseline["tokens"] + estimate(agent.items[count:])
     return estimate(agent.prompt) + estimate(agent.tools) + estimate(agent.items)
-
 
 def calls_and_results(item: dict[str, Any]) -> tuple[list[str], list[str]]:
     calls, results = [], []
@@ -166,11 +155,9 @@ def calls_and_results(item: dict[str, Any]) -> tuple[list[str], list[str]]:
             results.append(block.get("tool_use_id"))
     return calls, results
 
-
 def user_start(item: dict[str, Any]) -> bool:
     return (item.get("role") == "user" and not calls_and_results(item)[1]
             and not text(item.get("content")).startswith(("[harness]", PREFIX)))
-
 
 def prepare(items: list[dict[str, Any]], keep_tokens: int) -> dict[str, Any] | None:
     previous = text(items[0].get("content")) if items else ""
@@ -206,7 +193,6 @@ def prepare(items: list[dict[str, Any]], keep_tokens: int) -> dict[str, Any] | N
     return {"cut": cut, "previous": previous, "history": items[start:turn_start if split else cut],
             "prefix": items[turn_start:cut] if split else [], "kept": items[cut:]}
 
-
 def serialize(items: list[dict[str, Any]], provider: Any) -> str:
     # Conversion is only for the summary prompt. Never round-trip the retained native messages.
     if provider.name == "openai-chat":
@@ -240,13 +226,11 @@ def serialize(items: list[dict[str, Any]], provider: Any) -> str:
                 lines.append(f"[{str(item.get('role', 'user')).title()}]: {content}")
     return "\n\n".join(lines)
 
-
 def prompt(items: list[dict[str, Any]], provider: Any, previous: str = "", split: bool = False) -> str:
     result = "<conversation>\n" + serialize(items, provider) + "\n</conversation>\n\n"
     if previous:
         result += "<previous-summary>\n" + previous + "\n</previous-summary>\n\n"
     return result + (SPLIT_FORMAT if split else FORMAT)
-
 
 def overflow(exc: Any) -> bool:
     import re

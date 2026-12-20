@@ -1,5 +1,4 @@
 """The interactive session as a person runs it: its own process on a full screen in a pseudo-terminal."""
-from __future__ import annotations
 
 import re
 
@@ -9,7 +8,6 @@ from fakes import FakeResponses, say
 from fhl import session
 from fhl import config as fhl_config
 from pty_driver import Pty, environment
-
 
 @pytest.fixture
 def started(tmp_path, isolated_home):
@@ -25,7 +23,6 @@ def started(tmp_path, isolated_home):
     finally:
         term.close()
         srv.close()
-
 
 def test_quitting_gives_the_terminal_back_as_it_was(started):
     # Left as the full screen sets them, the shell afterwards cuts every long line at the edge (no wrapping) or
@@ -45,7 +42,6 @@ def test_quitting_gives_the_terminal_back_as_it_was(started):
     # what was said stays in the scrollback, written out once the alternate screen is gone
     after = re.sub(r"\x1b\[[0-9;?]*[@-~]", "", started.raw.rsplit("\x1b[?1049l", 1)[-1])
     assert "› hi" in after and "hello hello" in after and after.index("hello") < after.index("Session saved")
-
 
 def test_shortcuts_can_be_paged_in_a_small_terminal(tmp_path, isolated_home):
     session.set_trust(tmp_path, True)
@@ -71,7 +67,6 @@ def test_shortcuts_can_be_paged_in_a_small_terminal(tmp_path, isolated_home):
     finally:
         term.close()
 
-
 def test_small_terminal_setup_reaches_every_choice_and_shows_how_to_cancel(tmp_path, isolated_home):
     session.set_trust(tmp_path, True)
     fhl_config.save_setting("theme", "dark")
@@ -88,7 +83,6 @@ def test_small_terminal_setup_reaches_every_choice_and_shows_how_to_cancel(tmp_p
         assert term.wait_exit() == 0 and "Traceback" not in term.text
     finally:
         term.close()
-
 
 def test_a_task_after_fhl_is_the_first_message(tmp_path, isolated_home):
     # `fhl "fix the test"`, as `claude "..."` starts: the session opens and the message is sent at once.
@@ -111,7 +105,6 @@ def test_a_task_after_fhl_is_the_first_message(tmp_path, isolated_home):
         srv.close()
     sent = srv.requests[0]["input"][0]["content"][0]["text"]
     assert sent.endswith("fix the failing test") and srv.requests[0]["reasoning"]["effort"] == "low"
-
 
 @pytest.mark.parametrize("argv, rest, first", [
     (["fix it"], [], "fix it"),

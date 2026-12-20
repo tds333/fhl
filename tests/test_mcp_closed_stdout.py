@@ -1,5 +1,4 @@
 """A live MCP process can close stdout before exiting; report it as a transport error."""
-from __future__ import annotations
 
 import sys
 import time
@@ -7,7 +6,6 @@ import time
 import pytest
 
 from fhl import mcp
-
 
 def test_a_server_that_closes_stdout_without_exiting_reports_an_mcp_error():
     transport = mcp.Stdio({"command": sys.executable, "args": ["-c", "import os,time; os.close(1); time.sleep(15)"]})
@@ -18,7 +16,6 @@ def test_a_server_that_closes_stdout_without_exiting_reports_an_mcp_error():
     finally:
         transport.proc.terminate()
         transport.close()
-
 
 def test_a_server_that_closes_stdout_fails_subsequent_receives_immediately():
     transport = mcp.Stdio({"command": sys.executable, "args": ["-c", "import os,time; os.close(1); time.sleep(15)"]})

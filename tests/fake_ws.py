@@ -2,7 +2,6 @@
 a list of output items, or {"output": [...], "hold": True, "continue": [...]} for a response that waits (up to a few
 seconds) for a `response.steer`, accepts it, ends, and is continued in a new response with the "continue" output (or
 not continued when "continue" is None, as the service does after a tool call)."""
-from __future__ import annotations
 
 import base64
 import hashlib
@@ -16,14 +15,12 @@ from fakes import stream_events
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-
 def _frame(obj):
     data = json.dumps(obj).encode()
     n = len(data)
     head = struct.pack("!BB", 0x81, n) if n < 126 else (struct.pack("!BBH", 0x81, 126, n) if n < 65536
                                                          else struct.pack("!BBQ", 0x81, 127, n))
     return head + data
-
 
 def _read_frame(rfile):
     b1, b2 = rfile.read(2)
@@ -35,7 +32,6 @@ def _read_frame(rfile):
     mask = rfile.read(4)
     data = bytes(b ^ mask[i % 4] for i, b in enumerate(rfile.read(n)))
     return b1 & 0x0F, data
-
 
 class FakeResponsesWS:
     def __init__(self, script, refuse=None):

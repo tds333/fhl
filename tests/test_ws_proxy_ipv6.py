@@ -1,12 +1,10 @@
 """An HTTP CONNECT target brackets IPv6 literals before appending the port."""
-from __future__ import annotations
 
 import io
 
 import pytest
 
 from fhl.runtime import wsclient
-
 
 @pytest.mark.parametrize("host, authority", [("2001:db8::1", "[2001:db8::1]:443"),
                                             ("api.example.test", "api.example.test:443")])

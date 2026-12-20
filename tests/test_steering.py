@@ -1,12 +1,10 @@
 """Mid-turn steering over the Responses API's WebSocket mode, against a scripted fake service."""
-from __future__ import annotations
 
 import json
 import threading
 
 from fake_ws import FakeResponsesWS
 from fakes import call, load_runtime, make_session, say, transcript
-
 
 def steerable_agent(tmp_path, url, **config):
     h = make_session(tmp_path, url, mid_turn_steering=True, **config)
@@ -15,14 +13,12 @@ def steerable_agent(tmp_path, url, **config):
     agent.steerable = True
     return h, agent
 
-
 def run_and_steer(agent, srv, text, message):
     def steer():
         srv.holding.wait(10)
         agent.queue_message(message)
     threading.Thread(target=steer, daemon=True).start()
     return agent.submit(text)
-
 
 def test_a_message_sent_while_the_model_writes_steers_the_running_response(tmp_path):
     srv = FakeResponsesWS([{"output": [say("Half a poem.")], "hold": True, "continue": [say("Steered.")]}])
@@ -41,7 +37,6 @@ def test_a_message_sent_while_the_model_writes_steers_the_running_response(tmp_p
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert any(e["kind"] == "user" and e.get("steered") and e["text"] == "stop, say steered" for e in journal)
 
-
 def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
     srv = FakeResponsesWS([{"output": [call("bash", 1, command="echo hi")], "hold": True, "continue": None},
                            [say("Done, and noted.")]])
@@ -55,7 +50,6 @@ def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
     assert "also note this" in second and second.index("function_call_output") < second.index("also note this")
     assert agent.take_inbox() == []
 
-
 def test_a_service_without_websocket_mode_is_used_over_http(tmp_path):
     srv = FakeResponsesWS([[say("Over HTTP.")], [say("Still HTTP.")]], refuse=404)
     try:
@@ -65,7 +59,6 @@ def test_a_service_without_websocket_mode_is_used_over_http(tmp_path):
     finally:
         srv.close()
     assert len(srv.http) == 2 and agent._ws_off
-
 
 def test_steering_is_on_by_default_only_for_gpt_6_at_openai_and_an_interface(tmp_path):
     from fhl.runtime import providers
@@ -82,7 +75,6 @@ def test_steering_is_on_by_default_only_for_gpt_6_at_openai_and_an_interface(tmp
     assert not r.steerable(agent)                                   # a gateway: unless mid_turn_steering is true
     agent.cfg["mid_turn_steering"] = True
     assert r.steerable(agent)
-
 
 def test_image_messages_wait_whole_and_later_text_does_not_overtake_them(tmp_path):
     from fhl.runtime.agent import image_part

@@ -1,5 +1,4 @@
 """Sign in with ChatGPT against a fake OpenAI auth server; the browser is simulated by following the redirect."""
-from __future__ import annotations
 
 import base64
 import hashlib
@@ -13,14 +12,12 @@ import pytest
 from fakes import FakeAuth, signed_in_store
 from fhl.runtime import auth
 
-
 @pytest.fixture()
 def fake_auth(monkeypatch):
     srv = FakeAuth()
     monkeypatch.setenv("FHL_AUTH_BASE", srv.url)
     yield srv
     srv.close()
-
 
 def browser(srv, *, client_id="oaiapp_test", state=None, seen=None):
     """Plays the user's browser: records the authorize URL, then lands on the redirect URI."""
@@ -38,7 +35,6 @@ def browser(srv, *, client_id="oaiapp_test", state=None, seen=None):
         except urllib.error.HTTPError:
             pass
     return open_browser
-
 
 def test_first_sign_in_registers_and_stores_credentials_privately(fake_auth, isolated_home):
     store = auth.Store()
@@ -64,7 +60,6 @@ def test_first_sign_in_registers_and_stores_credentials_privately(fake_auth, iso
     saved = json.loads(store.path.read_text())
     assert saved["active"] == "user-1" and saved["accounts"]["user-1"]["refresh_token"] == "refresh-1"
 
-
 def test_wrong_state_is_ignored_and_the_real_callback_still_completes(fake_auth):
     store = auth.Store()
     real = browser(fake_auth)
@@ -75,12 +70,10 @@ def test_wrong_state_is_ignored_and_the_real_callback_still_completes(fake_auth)
     acct, _ = auth.login(store, port=0, open_browser=open_browser, notify=lambda s: None)
     assert acct["client_id"] == "oaiapp_test" and len(fake_auth.forms) == 1
 
-
 def test_registration_without_issued_client_id_is_incomplete(fake_auth):
     with pytest.raises(auth.AuthError, match="registration incomplete"):
         auth.login(auth.Store(), port=0, open_browser=browser(fake_auth, client_id=None), notify=lambda s: None)
     assert not fake_auth.forms
-
 
 def test_later_sign_in_reuses_the_issued_client_id(fake_auth):
     store = auth.Store()
@@ -93,7 +86,6 @@ def test_later_sign_in_reuses_the_issued_client_id(fake_auth):
     assert seen["client_id"] == "oaiapp_test" and "agent_name_hint" not in seen
     assert seen["login_hint"] == "dev@example.com" and seen["ext_agent_host_id"] == store.host_id()
 
-
 def test_nonce_mismatch_is_rejected(fake_auth, monkeypatch):
     real_post = auth.post_form
 
@@ -105,7 +97,6 @@ def test_nonce_mismatch_is_rejected(fake_auth, monkeypatch):
         auth.login(auth.Store(), port=0, open_browser=browser(fake_auth), notify=lambda s: None)
     assert not auth.Store().active()
 
-
 def test_grant_without_plan_scope_disables_plan_usage(monkeypatch):
     srv = FakeAuth(scope="openid profile email offline_access")
     monkeypatch.setenv("FHL_AUTH_BASE", srv.url)
@@ -114,7 +105,6 @@ def test_grant_without_plan_scope_disables_plan_usage(monkeypatch):
     finally:
         srv.close()
     assert acct["plan_usage"] is False and not auth.Store().has_login()
-
 
 def test_refresh_rotates_tokens_without_sending_scope(fake_auth, isolated_home):
     signed_in_store(isolated_home, expires_in=10)       # inside the refresh margin
@@ -126,7 +116,6 @@ def test_refresh_rotates_tokens_without_sending_scope(fake_auth, isolated_home):
     assert store.active()["refresh_token"] == "refresh-1"
     assert store.access_token() == "access-1" and len(fake_auth.forms) == 1      # still valid: no second refresh
 
-
 def test_terminal_refresh_error_clears_tokens_but_keeps_the_registration(fake_auth, isolated_home):
     signed_in_store(isolated_home, expires_in=10)
     fake_auth.refresh_error = "refresh_token_reused"
@@ -135,7 +124,6 @@ def test_terminal_refresh_error_clears_tokens_but_keeps_the_registration(fake_au
         store.access_token()
     acct = store.active()
     assert "refresh_token" not in acct and "access_token" not in acct and acct["client_id"] == "oaiapp_test"
-
 
 def test_logout_revokes_the_refresh_token(fake_auth, isolated_home):
     signed_in_store(isolated_home)
@@ -146,13 +134,11 @@ def test_logout_revokes_the_refresh_token(fake_auth, isolated_home):
     acct = store.active()
     assert "refresh_token" not in acct and acct["client_id"] == "oaiapp_test" and store.host_id() == host
 
-
 def test_list_models_shows_only_listed_plan_models_and_reads_api_key_lists(fake_auth, monkeypatch):
     assert auth.list_models("t", fake_auth.url + "/v1") == [{"slug": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]
     monkeypatch.setattr(auth, "get_json",
                         lambda url, token=None, timeout=5: {"data": [{"id": "gpt-x"}, {"object": "model"}]})
     assert auth.list_models("sk-test") == [{"slug": "gpt-x", "name": "gpt-x"}]
-
 
 def test_a_chatgpt_sign_in_is_never_sent_to_another_address_or_over_a_named_key(monkeypatch):
     from fhl.runtime import agent as agent_mod
@@ -166,7 +152,6 @@ def test_a_chatgpt_sign_in_is_never_sent_to_another_address_or_over_a_named_key(
     assert not agent_mod.plan_signs({**resp, "auth": "api_key"})
     assert agent_mod.plan_signs({**resp, "auth": "chatgpt", "api_base": "http://127.0.0.1:1/v1"})   # asked for
     assert not agent_mod.plan_signs({"provider": "anthropic", "auth": "auto"})
-
 
 def test_the_homes_are_private_to_their_owner_even_if_an_older_version_left_them_open(tmp_path, monkeypatch):
     fresh = tmp_path / "fresh"

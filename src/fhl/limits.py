@@ -13,7 +13,6 @@ ChatGPT: the sign-in's own token cannot read the plan's limits (api.openai.com r
 the Codex CLI can, through its app server (`account/rateLimits/read`). So that is asked, when it is installed and
 signed in; its numbers are those of the account Codex is signed in to.
 """
-from __future__ import annotations
 
 import json
 import os
@@ -36,7 +35,6 @@ CODEX_LOGIN = "codex login"
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _lock = threading.Lock()
 
-
 def find_codex() -> str | None:
     """The Codex CLI: on PATH, or where npm puts global programs, which a server started from a GUI (with the
     short PATH of a graphical session) would not find by PATH alone."""
@@ -52,7 +50,6 @@ def find_codex() -> str | None:
             return str(place / "codex")
     return None
 
-
 def find_npm() -> str | None:
     found = shutil.which("npm")
     if found:
@@ -60,7 +57,6 @@ def find_npm() -> str | None:
     node = shutil.which("node")
     beside = Path(os.path.realpath(node)).parent / "npm" if node else None
     return str(beside) if beside and os.access(beside, os.X_OK) else None
-
 
 def install_codex() -> dict[str, Any]:
     """Install the Codex CLI with npm, as the person asked. The command is fixed: nothing the interface sends
@@ -77,7 +73,6 @@ def install_codex() -> dict[str, Any]:
         return {"ok": False, "detail": str(exc)[:300]}
     tail = "\n".join((done.stderr or done.stdout or "").strip().splitlines()[-6:])[:600]
     return {"ok": done.returncode == 0 and find_codex() is not None, "detail": tail}
-
 
 def _rpc(command: list[str], calls: list[tuple[str, dict[str, Any] | None]], timeout: float) -> list[dict[str, Any]]:
     """Run an app server over standard input and output (a JSON object a line) and return the reply to each call."""
@@ -116,7 +111,6 @@ def _rpc(command: list[str], calls: list[tuple[str, dict[str, Any] | None]], tim
         proc.kill()
         proc.wait()
 
-
 def _codex_windows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     windows = []
     for key in ("primary", "secondary"):
@@ -128,7 +122,6 @@ def _codex_windows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                         "minutes": int(minutes) if isinstance(minutes, (int, float)) and minutes > 0 else None,
                         "resets_at": float(resets) if isinstance(resets, (int, float)) and resets > 0 else None})
     return windows
-
 
 def chatgpt() -> dict[str, Any]:
     """The ChatGPT plan's limits as the Codex CLI reports them."""
@@ -156,12 +149,9 @@ def chatgpt() -> dict[str, Any]:
         return {**base, "state": "error", "detail": "Codex returned no limits for this account."}
     return {**base, "state": "ok", "plan": str(snapshot.get("planType") or ""), "windows": windows}
 
-
 READERS: dict[str, Callable[[], dict[str, Any]]] = {"chatgpt": chatgpt}
 
-
 INSTALLERS: dict[str, Callable[[], dict[str, Any]]] = {"chatgpt": install_codex}
-
 
 def install(service: str) -> dict[str, Any]:
     """Install the program that reports *service*'s limits, then forget what was read before it was there."""
@@ -172,7 +162,6 @@ def install(service: str) -> dict[str, Any]:
     with _lock:
         _cache.pop(service, None)
     return result
-
 
 def read(service: str, fresh: bool = False) -> dict[str, Any] | None:
     """The limits of one service, or None when nothing can report them. Cached for a minute unless *fresh*."""

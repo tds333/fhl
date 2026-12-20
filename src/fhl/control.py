@@ -5,7 +5,6 @@ the files first, the environment and instructions in front of the first message,
 the model's next step), and reports what happens as plain dicts to whoever listens. What has happened before is read
 back from the journal with history(), in the same shapes.
 """
-from __future__ import annotations
 
 import base64
 import codecs
@@ -35,8 +34,6 @@ OUTPUT_MAX = 20000            # characters of a command's output sent to an inte
 TAIL_EVERY_S = 0.2            # how often a running command's output file is read for the interface
 WATCH_EVERY_S = 0.5           # how often the journal is looked at for what another fhl process does
 IMAGES_MAX = attachments.IMAGES_MAX
-
-
 
 def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] | None:
     """What a turn is at after *event*: thinking, writing, running a command (its first line) or another tool,
@@ -75,12 +72,10 @@ class ControlError(Exception):
         super().__init__(message)
         self.detail = detail
 
-
 def clip(text: str, limit: int = OUTPUT_MAX) -> str:
     if len(text) <= limit:
         return text
     return text[: limit // 2] + f"\n… {len(text) - limit:,} characters …\n" + text[-limit // 2:]
-
 
 def edit_event(data: dict[str, Any], you: bool) -> dict[str, Any]:
     if data.get("viewed"):
@@ -89,14 +84,12 @@ def edit_event(data: dict[str, Any], you: bool) -> dict[str, Any]:
     return {"type": "context_edit", "you": you, "note": ui.edit_note(data),
             "tokens_before": before, "tokens_after": after}
 
-
 class TurnStart(NamedTuple):
     offset: int
     line: int
     images: int
     preview: str = ""
     at: float = 0
-
 
 class HistoryIndex:
     """Keep turn boundaries and a small parsed tail, never the (much larger) command outputs.
@@ -194,7 +187,6 @@ class HistoryIndex:
             return {"sent": sent, "older": older}
         return {"history": history(d, records, first, start.images), "previews": previews, "older": older}
 
-
 def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0,
             image_offset: int = 0) -> list[dict[str, Any]]:
     """The session so far as the events an interface shows, from its journal. "at" is when each happened, where the
@@ -258,7 +250,6 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
             out.append(entry)
     return out
 
-
 def item_summary(item: Any) -> dict[str, Any]:
     """One item of the transcript for the context view: what it is, how big, and how it starts. The three APIs keep
     different shapes; this reads all of them."""
@@ -299,9 +290,7 @@ def item_summary(item: Any) -> dict[str, Any]:
         kind = "note"
     return {"kind": kind, "chars": size, "preview": preview, "images": images}
 
-
 said_item = ui.said_item
-
 
 class Controller:
     def __init__(self, session_dir: Path, cwd: Path) -> None:

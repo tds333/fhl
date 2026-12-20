@@ -1,7 +1,6 @@
 """Built-in slash commands that are messages: /init and /review. Typed as `/name more words`, they send their
 text to the model, with the words put in at `$ARGUMENTS` (or after it). They decide nothing for the model: they
 are what the person would type, kept."""
-from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
@@ -18,10 +17,8 @@ BUILTIN = {
                "important first, each with the file and line. Do not change any file.\n\n$ARGUMENTS"),
 }
 
-
 def _gone(taken: Any) -> set[str]:
     return {str(t).lstrip("/") for t in taken}
-
 
 def available(cwd: Path | None = None, project: bool = True, taken: Any = ()) -> list[dict[str, str]]:
     """Each built-in message command: name (without the /), description, kind "builtin" and empty path. Names in
@@ -29,7 +26,6 @@ def available(cwd: Path | None = None, project: bool = True, taken: Any = ()) ->
     gone = _gone(taken)
     return [{"name": name, "description": about, "kind": "builtin", "path": ""}
             for name, (about, _) in sorted(BUILTIN.items()) if name not in gone]
-
 
 def expand(cwd: Path | None = None, text: str = "", project: bool = True, taken: Any = ()) -> str | None:
     """The message a built-in `/name words` stands for, or None when no such command is here."""

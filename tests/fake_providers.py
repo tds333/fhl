@@ -1,12 +1,10 @@
 """Scripted stand-ins for the Anthropic Messages API and an OpenAI-compatible Chat Completions service."""
-from __future__ import annotations
 
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fakes import SERVER_POLL_INTERVAL, send_json
-
 
 def _sse(handler, events, content_type="text/event-stream"):
     handler.send_response(200)
@@ -16,7 +14,6 @@ def _sse(handler, events, content_type="text/event-stream"):
         line = f"event: {name}\n" if name else ""
         handler.wfile.write(f"{line}data: {payload if isinstance(payload, str) else json.dumps(payload)}\n\n".encode())
     handler.wfile.flush()
-
 
 class _Server:
     def __init__(self, respond):
@@ -45,18 +42,14 @@ class _Server:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-
 def thinking(text, signature):
     return {"type": "thinking", "thinking": text, "signature": signature}
-
 
 def text(t):
     return {"type": "text", "text": t}
 
-
 def tool_use(name, n, **inp):
     return {"type": "tool_use", "id": f"toolu_{name}_{n}", "name": name, "input": inp}
-
 
 class FakeAnthropic(_Server):
     """Each script entry is a list of content blocks, (blocks, stop_reason[, stop_details]), ("error", status, payload),
@@ -133,7 +126,6 @@ class FakeAnthropic(_Server):
                                                                    **({"stop_details": details} if details else {})},
                                 "usage": {"output_tokens": 40}}
         yield "message_stop", {"type": "message_stop"}
-
 
 class FakeChat(_Server):
     """Each script entry is a dict {"content": str, "tool_calls": [(name, args[, extra])], "reasoning": str,

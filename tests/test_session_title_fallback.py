@@ -1,5 +1,4 @@
 """Fallback titles must not let one message hide otherwise readable saved sessions."""
-from __future__ import annotations
 
 import json
 
@@ -7,14 +6,12 @@ import pytest
 
 from fhl import session
 
-
 def saved_session(cwd, content):
     saved = session.create(cwd, interactive=True)
     (saved / "messages.json").write_text('[{"time": 1, "text": "hello"}]', encoding="utf-8")
     (saved / "transcript.json").write_text(
         json.dumps({"items": [{"role": "user", "content": content}]}), encoding="utf-8")
     return saved
-
 
 @pytest.mark.parametrize("bad_text", [None, 42, False, [], {}], ids=["null", "number", "bool", "list", "object"])
 @pytest.mark.parametrize("with_valid_text", [False, True], ids=["no-valid-text", "mixed-text"])
@@ -28,7 +25,6 @@ def test_non_string_text_parts_are_ignored(tmp_path, bad_text, with_valid_text):
     assert session.first_user_text(saved) == ("Hello world" if with_valid_text else "")
     assert (saved / "transcript.json").read_bytes() == before
 
-
 @pytest.mark.parametrize("content", [
     "<context>demo</context>",
     "<context>demo</context> \n\t",
@@ -40,7 +36,6 @@ def test_context_only_first_message_has_no_title(tmp_path, content):
     saved = saved_session(tmp_path, content)
     assert session.first_user_text(saved) == ""
 
-
 @pytest.mark.parametrize(("content", "expected"), [
     ("First line\nSecond line", "First line"),
     ("<context>demo</context>\n  你好\nSecond line", "你好"),
@@ -51,7 +46,6 @@ def test_context_only_first_message_has_no_title(tmp_path, content):
 def test_readable_first_message_titles_are_unchanged(tmp_path, content, expected):
     saved = saved_session(tmp_path, content)
     assert session.first_user_text(saved) == expected
-
 
 @pytest.mark.parametrize(("content", "expected"), [
     ([{"text": None}], ""),

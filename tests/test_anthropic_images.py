@@ -1,5 +1,4 @@
 """Local image blocks are converted on the wire, never left to poison an Anthropic session."""
-from __future__ import annotations
 
 import ast
 import base64
@@ -15,7 +14,6 @@ from fake_providers import FakeAnthropic, text, thinking, tool_use
 from fakes import load_runtime, make_session, meta, transcript
 from fhl.runtime import providers
 
-
 # Keep provider replay tests independent of the optional terminal image decoder.
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP8z4AATAxEcQAz0QEH0oWRNwAAAABJRU5ErkJggg==")
@@ -30,14 +28,12 @@ WEBP = base64.b64decode(
     "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=")
 MISSING_SOURCE = "Failed to deserialize the JSON body into the target type: messages[1].content: missing field `source`"
 
-
 def messages(block, nested=False):
     if nested:
         return [{"role": "assistant", "content": [tool_use("bash", 99, command="true")]},
                 {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_bash_99",
                                                "content": [text("Keep this result."), block]}]}]
     return [{"role": "user", "content": [text("Keep this message."), block]}]
-
 
 def blocks(items):
     for item in items:
@@ -47,12 +43,10 @@ def blocks(items):
             else:
                 yield b
 
-
 def params(items, workdir):
     agent = SimpleNamespace(items=items, cfg={"model": "claude-opus-5-5", "workdir": str(workdir)},
                             prompt="test", tools=[])
     return providers.Anthropic().params(agent)["messages"]
-
 
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("data,mime", [
@@ -72,7 +66,6 @@ def test_path_images_are_sniffed_and_materialized_without_editing_items(tmp_path
         "cache_control": {"type": "ephemeral"}}
     assert items == original
     assert params(items, tmp_path) == sent
-
 
 @pytest.mark.parametrize("source", [None, {}, [], "invalid", {"type": "base64"},
     {"type": "base64", "media_type": "image/png", "data": ""},
@@ -95,7 +88,6 @@ def test_malformed_sources_are_converted_or_replaced(tmp_path, source, has_path)
         assert "source" in sent["text"] and "path" in sent["text"]
     assert items == original
 
-
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("case,reason", [
     ("missing", "does not exist"), ("directory", "not a regular file"), ("nonimage", "not a supported"),
@@ -115,7 +107,6 @@ def test_unusable_paths_become_explanatory_text(tmp_path, nested, case, reason):
     assert reason in sent["text"] and sent["cache_control"] == {"type": "ephemeral"}
     assert items == original
 
-
 def test_unreadable_image_is_a_note_not_an_exception(tmp_path, monkeypatch):
     path = tmp_path / "image.png"
     path.write_bytes(PNG)
@@ -124,7 +115,6 @@ def test_unreadable_image_is_a_note_not_an_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "open", denied)
     sent = list(blocks(params(messages({"type": "image", "path": str(path)}), tmp_path)))[-1]
     assert sent["type"] == "text" and "Permission denied" in sent["text"]
-
 
 @pytest.mark.parametrize("source", [
     {"type": "base64", "media_type": "image/png", "data": base64.b64encode(PNG).decode()},
@@ -143,7 +133,6 @@ def test_native_sources_and_unrelated_blocks_are_unchanged(tmp_path, monkeypatch
     monkeypatch.setattr(Path, "open", no_reads)
     assert params(items, tmp_path) == original
     assert items == original
-
 
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("readable", [False, True])
@@ -196,7 +185,6 @@ def test_strict_gateway_accepts_snapshots_without_embedding_bytes_in_history(
         assert any("does not exist" in b.get("text", "") for b in saved)
     assert not any(b.get("type") == "image" and "path" in b for b in saved)
 
-
 @pytest.mark.parametrize("status", [400, 422])
 @pytest.mark.parametrize("nested", [False, True])
 def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, nested):
@@ -223,7 +211,6 @@ def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, 
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert len([item for item in journal if item["kind"] == "image_strip"]) == 1
 
-
 @pytest.mark.parametrize("message", ["invalid image data", "tools[0]: missing field `name`", MISSING_SOURCE])
 @pytest.mark.parametrize("has_image", [False, True])
 def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monkeypatch, message, has_image):
@@ -247,7 +234,6 @@ def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monk
     assert len(srv.requests) == (2 if stripped else 1)
     assert meta(h)["status"] == "error"
     assert any(b["type"] == "image" for b in blocks(transcript(h))) == (has_image and not stripped)
-
 
 def test_providers_stay_python315_compatible():
     ast.parse(Path(providers.__file__).read_text(), feature_version=(3, 15))

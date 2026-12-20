@@ -1,5 +1,4 @@
 """A gitlink is not a backup of an embedded repository or its uncommitted work."""
-from __future__ import annotations
 
 import os
 import subprocess
@@ -9,13 +8,11 @@ import pytest
 
 from fhl.snapshots import SnapshotError, Snapshots
 
-
 def git(cwd: Path, *args: str) -> str:
     # Background maintenance can remove a transient lock between the before/after byte comparisons.
     return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@localhost",
                            "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
                           cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
-
 
 def repository(path: Path, git_dir: Path | None = None) -> None:
     path.mkdir(parents=True, exist_ok=True)
@@ -24,7 +21,6 @@ def repository(path: Path, git_dir: Path | None = None) -> None:
     git(path, "add", "tracked.txt")
     git(path, "commit", "-qm", "initial")
 
-
 def advance(path: Path) -> None:
     (path / "tracked.txt").write_text("local commit\n")
     git(path, "add", "tracked.txt")
@@ -32,14 +28,11 @@ def advance(path: Path) -> None:
     (path / "tracked.txt").write_text("uncommitted edit\n")
     (path / "draft.txt").write_text("untracked draft\n")
 
-
 def finish(snaps: Snapshots, commit: str) -> None:
     snaps.finish(commit, snaps.diff(commit, max_chars=0)["to"])
 
-
 def contents(path: Path) -> dict[str, bytes]:
     return {str(p.relative_to(path)): p.read_bytes() for p in path.rglob("*") if p.is_file()}
-
 
 @pytest.fixture
 def workspace(tmp_path):
@@ -48,7 +41,6 @@ def workspace(tmp_path):
     session.mkdir()
     (work / "a.txt").write_text("before\n")
     return Snapshots(session, work)
-
 
 @pytest.mark.parametrize("outer_git", [False, True])
 @pytest.mark.parametrize("change", ["advanced", "added"])
@@ -75,7 +67,6 @@ def test_undo_checks_the_whole_plan_before_touching_any_files(workspace, outer_g
     assert git(inner, "rev-parse", "HEAD") == head
     assert snaps.entries() == entries
 
-
 @pytest.mark.parametrize("operation", ["restore", "restore_paths", "restore_to", "preview_restore_to"])
 def test_every_restore_entry_point_protects_the_repository(workspace, operation):
     snaps, work = workspace, workspace.workdir
@@ -89,7 +80,6 @@ def test_every_restore_entry_point_protects_the_repository(workspace, operation)
     with pytest.raises(SnapshotError, match="nested Git repository.*inner"):
         getattr(snaps, operation)(*args)
     assert contents(work) == before and snaps.entries() == entries
-
 
 @pytest.mark.parametrize("selective", [False, True])
 def test_ordinary_file_restore_does_not_block_an_unaffected_repository(workspace, selective):
@@ -114,7 +104,6 @@ def test_ordinary_file_restore_does_not_block_an_unaffected_repository(workspace
         assert snaps.entries() == []
     assert (work / "a.txt").read_text() == "before\n" and contents(inner) == before
 
-
 @pytest.mark.parametrize("kind", ["gitfile", "worktree", "submodule"])
 def test_git_files_and_linked_worktrees_are_also_protected(workspace, tmp_path, kind):
     snaps, inner = workspace, workspace.workdir / "inner"
@@ -138,7 +127,6 @@ def test_git_files_and_linked_worktrees_are_also_protected(workspace, tmp_path, 
         snaps.undo(require_end=True)
     assert contents(inner) == before and contents(storage) == stored and snaps.entries() == entries
 
-
 def test_restoring_a_file_does_not_delete_a_directory_containing_a_repository(workspace):
     snaps, work = workspace, workspace.workdir
     (work / "container").write_text("was a file\n")
@@ -149,7 +137,6 @@ def test_restoring_a_file_does_not_delete_a_directory_containing_a_repository(wo
     with pytest.raises(SnapshotError, match="nested Git repository.*container/deep/inner"):
         snaps.restore_paths(commit, ["container"])
     assert contents(work) == before and snaps.entries() == entries
-
 
 def test_restoring_old_child_paths_does_not_write_into_a_new_repository(workspace):
     snaps, work = workspace, workspace.workdir
@@ -163,7 +150,6 @@ def test_restoring_old_child_paths_does_not_write_into_a_new_repository(workspac
     with pytest.raises(SnapshotError, match="nested Git repository.*inner"):
         snaps.restore_paths(commit, ["inner/old.txt"])
     assert contents(work) == before
-
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks require privileges on Windows")
 def test_removing_a_symlink_to_a_repository_leaves_the_repository_alone(workspace, tmp_path):
@@ -179,7 +165,6 @@ def test_removing_a_symlink_to_a_repository_leaves_the_repository_alone(workspac
     snaps.undo(require_end=True)
     assert not (work / "link").is_symlink() and not (work / "container").exists()
     assert contents(outside) == before
-
 
 def test_an_unreadable_directory_aborts_the_plan_before_any_changes(workspace, monkeypatch):
     snaps, work = workspace, workspace.workdir
@@ -198,7 +183,6 @@ def test_an_unreadable_directory_aborts_the_plan_before_any_changes(workspace, m
     with pytest.raises(SnapshotError, match="Cannot check restore paths"):
         snaps.restore_paths(commit, ["added.txt", "container"])
     assert contents(work) == before and snaps.entries() == entries
-
 
 def test_repository_marker_uses_the_filesystems_case_rules(workspace):
     snaps, inner = workspace, workspace.workdir / "inner"

@@ -1,5 +1,4 @@
 """JSON diagnostic values on stdout are not JSON-RPC messages or an EOF marker."""
-from __future__ import annotations
 
 import json
 import sys
@@ -7,7 +6,6 @@ import sys
 import pytest
 
 from fhl import mcp
-
 
 @pytest.mark.parametrize("diagnostic", [None, [], "starting", 42, True])
 def test_json_diagnostics_do_not_break_a_later_valid_reply(diagnostic):

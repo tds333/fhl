@@ -1,12 +1,10 @@
 """A browser compare link must keep the whole Git ref out of URL fragments and queries."""
-from __future__ import annotations
 
 from urllib.parse import unquote, urlsplit
 
 import pytest
 
 from fhl import gitflow
-
 
 @pytest.mark.parametrize("branch", ["fix/#123", "feature/100%done", "feature/a&b", "feature/中文"])
 def test_browser_pr_links_encode_both_refs(tmp_path, monkeypatch, branch):

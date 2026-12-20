@@ -1,6 +1,5 @@
 """Git actions the person starts from the interface: the one-click action (commit, push, open a
 pull request), the branch, and a worktree of its own for a new conversation. Nothing here runs for the model."""
-from __future__ import annotations
 
 import json
 import re
@@ -20,14 +19,12 @@ _PRS: dict[tuple[str, str], tuple[float, dict[str, Any] | None]] = {}
 _PRS_LOCK = threading.Lock()
 PR_TTL = 60.0
 
-
 def web_url(remote: str) -> str | None:
     """The web page of a GitHub (or GitHub-like) remote, for its compare and pull request pages."""
     remote = remote.strip()
     found = (re.fullmatch(r"[\w.-]+@([\w.-]+):([\w./-]+?)(?:\.git)?/?", remote)
              or re.fullmatch(r"(?:https|ssh)://(?:[^@/]+@)?([\w.-]+)(?::\d+)?/([\w./-]+?)(?:\.git)?/?", remote))
     return f"https://{found.group(1)}/{found.group(2)}" if found else None
-
 
 def _try(root: Path, *args: str) -> str:
     """A read the header makes by itself: nothing the repository's config names is run (workbench.read_git)."""
@@ -37,14 +34,12 @@ def _try(root: Path, *args: str) -> str:
     except WorkbenchError:
         return ""
 
-
 def default_branch(root: Path, remote: str) -> str:
     head = _try(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD") if remote else ""
     if head:
         return head.split("/", 1)[-1]
     branches = set(_try(root, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines())
     return next((b for b in ("main", "master", "trunk") if b in branches), "")
-
 
 def pull_request(root: Path, branch: str) -> dict[str, Any] | None:
     """The open or last pull request of *branch*, through the GitHub CLI when it is installed and signed in. A
@@ -68,16 +63,13 @@ def pull_request(root: Path, branch: str) -> dict[str, Any] | None:
         _PRS[key] = (time.monotonic(), found)
     return found
 
-
 def forget_pull_request(root: Path, branch: str) -> None:
     with _PRS_LOCK:
         _PRS.pop((str(root), branch), None)
 
-
 def main_worktree(root: Path) -> Path:
     first = _try(root, "worktree", "list", "--porcelain").split("\n", 1)[0]
     return Path(first[len("worktree "):]).resolve() if first.startswith("worktree ") else root
-
 
 def summary(cwd: Path, pr: bool = True) -> dict[str, Any]:
     """What the header and the composer show about the repository *cwd* is in, and the one action offered."""
@@ -114,7 +106,6 @@ def summary(cwd: Path, pr: bool = True) -> dict[str, Any]:
     out["quick"] = quick_action(out)
     return out
 
-
 def quick_action(s: dict[str, Any]) -> dict[str, Any]:
     """The header's one button, after the state of the branch: what most people do next with it. The person still
     confirms what it does (a commit asks for its message, a push or a pull request says where it goes)."""
@@ -149,15 +140,12 @@ def quick_action(s: dict[str, Any]) -> dict[str, Any]:
         return {"label": "Create PR", "action": "pr"}
     return hint("Up to date", "Nothing to commit or push.")
 
-
 def commit_all(root: Path, message: str) -> str:
     require(isinstance(message, str) and message.strip(), "Write a commit message.")
     git(root, "add", "--all")
     return git(root, "commit", "-m", message[:10000], timeout=120)
 
-
 REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}")
-
 
 def remote_name(raw: Any, remotes: list[str]) -> str:
     """A remote the repository has configured, by its exact name: never an option, an empty or an unknown name."""
@@ -165,10 +153,8 @@ def remote_name(raw: Any, remotes: list[str]) -> str:
     require(raw in remotes, "Choose a configured remote.")
     return raw
 
-
 def _valid_branch(root: Path, name: str) -> bool:
     return bool(name) and not name.startswith("-") and _try(root, "check-ref-format", "--branch", name) == name
-
 
 def push_plan(root: Path, upstream: Any = None) -> tuple[str, str, str, bool]:
     """Where a push of the current branch goes: (branch, remote, remote branch, set upstream). Read from the
@@ -187,7 +173,6 @@ def push_plan(root: Path, upstream: Any = None) -> tuple[str, str, str, bool]:
         return branch, remote_name(target[0], remotes), target[1][len("refs/heads/"):], False
     return branch, remote_name("origin" if "origin" in remotes else remotes[0], remotes), branch, True
 
-
 def push(root: Path, upstream: Any = None, expect: Any = None) -> str:
     """Push the current branch to the one remote branch push_plan() names, as one explicit refspec after `--`: a
     remote or branch name can never be read as an option, and push.default or a remote's push refspecs cannot
@@ -204,7 +189,6 @@ def push(root: Path, upstream: Any = None, expect: Any = None) -> str:
     return run(root, [*workbench.GIT, "-c", "protocol.ext.allow=never", "push", "--receive-pack=git-receive-pack",
                       *(["--set-upstream"] if track else []), "--", remote,
                       f"refs/heads/{branch}:refs/heads/{into}"], timeout=120)
-
 
 def create_pr(root: Path, title: str = "", body: str = "", expect: Any = None) -> dict[str, Any]:
     """A pull request of the current branch into the default one: with the GitHub CLI when there is one, else the
@@ -226,13 +210,11 @@ def create_pr(root: Path, title: str = "", body: str = "", expect: Any = None) -
     base, head = quote(s["default"] or "main", safe=""), quote(s["branch"], safe="")
     return {"url": f"{s['web']}/compare/{base}...{head}?expand=1", "created": False}
 
-
 def branch_name(raw: Any) -> str:
     require(isinstance(raw, str) and raw.strip(), "Name the branch.")
     name = raw.strip()
     require(not name.startswith("-") and len(name) <= 200, "Invalid branch name.")
     return name
-
 
 def new_worktree(project: Path, branch: str, base: str = "") -> Path:
     """A worktree of *project*'s repository on a new *branch* (from *base*, else from what is checked out), in
@@ -250,7 +232,6 @@ def new_worktree(project: Path, branch: str, base: str = "") -> Path:
     target = parent / (re.sub(r"[^A-Za-z0-9_.-]", "-", branch)[:60] + "-" + format(time.time_ns() % 16**6, "06x"))
     git(root, "worktree", "add", "-b", branch, str(target), *([base] if base else []), timeout=120)
     return target.resolve()
-
 
 def merge_back(worktree: Path) -> dict[str, Any]:
     """Merge the branch of a linked worktree into the branch checked out in the repository's main folder. Refused,

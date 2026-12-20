@@ -12,7 +12,6 @@ Each hook receives a JSON event object on stdin. A non-zero exit from `pre_bash`
 stderr (or stdout) to the model as the refusal reason; other hooks are observational and never fail a turn.
 fhl waits for the hook command itself; processes it starts in the background keep running after it exits.
 """
-from __future__ import annotations
 
 import json
 import subprocess
@@ -25,7 +24,6 @@ from fhl import config as fhl_config
 EVENTS = ("on_session_start", "pre_bash", "post_bash", "post_turn")
 DEFAULT_TIMEOUT_S = 15.0
 MAX_TIMEOUT_S = 120.0
-
 
 def configured(event: str) -> list[dict[str, Any]]:
     """Hook specs for *event* from user config.json: [{"command": str, "timeout_s": float}, ...]."""
@@ -50,7 +48,6 @@ def configured(event: str) -> list[dict[str, Any]]:
             out.append({"command": item["command"].strip(), "timeout_s": t})
     return out
 
-
 def _hook_reason(stderr: Any, stdout: Any) -> str:
     """The refusal reason from a non-zero hook: stderr if it has anything, else stdout (at most 64 KiB each)."""
     for stream in (stderr, stdout):
@@ -62,7 +59,6 @@ def _hook_reason(stderr: Any, stdout: Any) -> str:
         if text:
             return text[:1000]
     return ""
-
 
 def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, blocking: bool = False) -> str | None:
     """Run all configured hooks for *event*. When *blocking* is True, the first non-zero exit returns its reason."""
@@ -95,7 +91,6 @@ def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, b
         if blocking and done.returncode != 0:
             return reason or f"hook exited with status {done.returncode}"
     return None
-
 
 def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
     """Wire user hooks onto *agent* without making runtime/ depend on hooks.py."""

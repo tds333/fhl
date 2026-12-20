@@ -8,7 +8,6 @@ the user and workspace, which every later sign-in and refresh uses. The access t
 Credentials live in $FHL_CONFIG_HOME/auth.json (default ~/.config/fhl), written atomically with mode 0600.
 Tokens are never logged or printed. Standard library only, Python 3.15+.
 """
-from __future__ import annotations
 
 import base64
 import contextlib
@@ -56,17 +55,13 @@ REFRESH_MARGIN_S = 300           # refresh this close to expiry so no request st
 TERMINAL_REFRESH_ERRORS = {"invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
                            "refresh_token_invalidated", "refresh_token_reused"}
 
-
 class AuthError(Exception):
     """A sign-in or refresh problem; temporary unless it is a NeedLogin."""
-
 
 class NeedLogin(AuthError):
     """No usable credentials: the user has to run `fhl login`."""
 
-
 _PRIVATE_HOMES: set[str] = set()
-
 
 def _private(path: Path) -> Path:
     """Keep fhl's home private to its owner (0700) like ~/.ssh.
@@ -82,7 +77,6 @@ def _private(path: Path) -> Path:
                 path.chmod(0o700)
     return path
 
-
 def config_home() -> Path:
     """$FHL_CONFIG_HOME, else $XDG_CONFIG_HOME/fhl (~/.config/fhl), private (0700)."""
     raw = os.environ.get("FHL_CONFIG_HOME")
@@ -90,7 +84,6 @@ def config_home() -> Path:
         base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
-
 
 def data_home() -> Path:
     """$FHL_DATA_HOME, else $XDG_DATA_HOME/fhl (~/.local/share/fhl), private (0700)."""
@@ -100,7 +93,6 @@ def data_home() -> Path:
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
 
-
 def cache_home() -> Path:
     """$FHL_CACHE_HOME, else $XDG_CACHE_HOME/fhl (~/.cache/fhl), private (0700)."""
     raw = os.environ.get("FHL_CACHE_HOME")
@@ -109,14 +101,11 @@ def cache_home() -> Path:
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
 
-
 def auth_base() -> str:
     return (os.environ.get("FHL_AUTH_BASE") or "https://auth.openai.com").rstrip("/")
 
-
 def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
 
 def jwt_claims(token: str) -> dict[str, Any]:
     try:
@@ -124,7 +113,6 @@ def jwt_claims(token: str) -> dict[str, Any]:
         return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except Exception as exc:  # noqa: BLE001
         raise AuthError(f"malformed ID token ({exc})") from None
-
 
 def error_code(body: str) -> str | None:
     try:
@@ -138,16 +126,13 @@ def error_code(body: str) -> str | None:
         return err.get("code") or err.get("type")
     return err if isinstance(err, str) else data.get("code")
 
-
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
-
 def api_opener(*handlers: Any) -> urllib.request.OpenerDirector:
     """Only the configured endpoint may receive an API request, including its headers and body."""
     return urllib.request.build_opener(_NoRedirect, *handlers)
-
 
 def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str, Any]:
     req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST", headers={
@@ -157,14 +142,12 @@ def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str
         raw = resp.read()
     return json.loads(raw) if raw.strip() else {}
 
-
 def get_json(url: str, token: str | None = None, timeout: float = 60) -> Any:
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     with api_opener().open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
         return json.loads(resp.read())
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class Store:
@@ -289,11 +272,9 @@ class Store:
             self.save(data)
             return acct["access_token"]
 
-
 def _clear_tokens(acct: dict[str, Any]) -> None:
     for key in ("access_token", "refresh_token", "id_token", "expires_at"):
         acct.pop(key, None)
-
 
 def _apply_token_response(acct: dict[str, Any], token: dict[str, Any]) -> None:
     """Replace access token, expiry, scopes and (rotated) refresh token together."""
@@ -306,7 +287,6 @@ def _apply_token_response(acct: dict[str, Any], token: dict[str, Any]) -> None:
                 scopes=scopes, plan_usage=PLAN_SCOPE in scopes, saved_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     if token.get("id_token"):
         acct["id_token"] = token["id_token"]
-
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class _Callback:
@@ -368,7 +348,6 @@ class _Callback:
         self.server.shutdown()
         self.server.server_close()
 
-
 def check_id_token(id_token: str, client_id: str, nonce: str) -> dict[str, Any]:
     """Validate the ID token's claims. It comes straight from the token endpoint over TLS, which OpenID Connect Core
     (3.1.3.7) accepts in place of checking the signature; the standard library has no RS256 verifier."""
@@ -385,7 +364,6 @@ def check_id_token(id_token: str, client_id: str, nonce: str) -> dict[str, Any]:
     if not claims.get("sub"):
         raise AuthError("ID token has no subject")
     return claims
-
 
 def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
           open_browser: Callable[[str], Any] | None = None, notify: Callable[[str], Any] = print,
@@ -451,7 +429,6 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
     store.save(data)
     return acct, first
 
-
 def logout(store: Store) -> bool:
     """Revoke the refresh token, then clear the tokens. Keeps the issued client ID and the host ID.
     Returns whether revocation was confirmed."""
@@ -476,7 +453,6 @@ def logout(store: Store) -> bool:
     _clear_tokens(acct)
     store.save(data)
     return revoked
-
 
 def list_models(token: str, api_base: str = RESOURCE, timeout: float = 5) -> list[dict[str, Any]]:
     """Models this credential may use, in the server's order. Plan sign-in returns {"models": [...]} with slug,
