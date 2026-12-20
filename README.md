@@ -1,7 +1,8 @@
-# fhl (FreeHand-Lite)
+# fhl FreeHand-Lite
 
-FreeHand-Lite is a TUI-only spin-off from [FreeHand](https://github.com/microsoft/FreeHand):
-an agent harness that leaves the decisions to the model.
+A command line agent harness that leaves the decisions to the model.
+
+FreeHand-Lite is a TUI-only spin-off from [FreeHand](https://github.com/microsoft/FreeHand).
 
 ## Installation
 
@@ -23,10 +24,10 @@ uv tool install --upgrade fhl
 
 ## Documentation
 
-- [Usage](docs/usage.md)
-- [Configuration](docs/config.md)
-- [ACP](docs/acp.md)
-- [Security](docs/security.md)
+- [Usage](https://github.com/tds333/fhl/blob/main/docs/usage.md)
+- [Configuration](https://github.com/tds333/fhl/blob/main/docs/config.md)
+- [ACP](https://github.com/tds333/fhl/blob/main/docs/acp.md)
+- [Security](https://github.com/tds333/fhl/blob/main/docs/security.md)
 
 ## Development
 
