@@ -273,7 +273,7 @@ class Server:
             reply = {"error": {"code": -32602, "message": "Invalid session or MCP configuration."}}
         except control.ControlError:
             reply = {"error": {"code": -32000, "message": "Session is busy or unavailable."}}
-        except Exception:
+        except Exception:  # noqa: BLE001  (protocol diagnostics must not echo secrets)
             # Client MCP values and provider errors may carry secrets. Protocol diagnostics must not echo them.
             reply = {"error": {"code": -32603, "message": "fhl could not complete the request."}}
         if not notification:

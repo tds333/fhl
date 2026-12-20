@@ -99,7 +99,7 @@ def _store(home: Path, data: bytes) -> str:
     target = folder / digest
     if not target.exists():
         # Publish a complete snapshot even if a different process opens the conversation during the write.
-        file = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+        file = tempfile.NamedTemporaryFile(dir=folder, delete=False)  # noqa: SIM115  (closed below)
         try:
             with file:
                 file.write(data)

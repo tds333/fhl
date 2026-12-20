@@ -31,6 +31,7 @@ import re
 import socket
 import threading
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,7 +39,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 try:                                   # imported as fhl.runtime.providers
     from . import auth as _auth
@@ -519,7 +520,7 @@ class _SocketTracker:
         for sock in live:
             _abort_socket(sock)
 
-    def __enter__(self) -> _SocketTracker:
+    def __enter__(self) -> Self:
         setter = getattr(self.agent, "_set_abort", None)
         if setter is not None:
             setter(self.abort)
@@ -590,10 +591,11 @@ class _StallWatch:
         with self._lock:
             self._done.set()
 
-    def __enter__(self) -> _StallWatch:
+    def __enter__(self) -> Self:
         return self.start()
 
-    def __exit__(self, _kind: Any, exc: Any, _tb: Any) -> None:
+    def __exit__(self, _kind: type[BaseException] | None, exc: BaseException | None,
+                 _tb: types.TracebackType | None) -> None:
         self.stop()
         # A failure the service reported is kept; anything else after the cut is the cut itself.
         if self.fired and isinstance(exc, Exception) and not isinstance(exc, (StreamFailure, HTTPStatusError)):
@@ -672,23 +674,23 @@ def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], r
     if not req.has_header("User-agent"):
         req.add_header("User-Agent", agent.user_agent)
     try:
-        with _SocketTracker(agent) as tracker:
-            with _abortable_opener(tracker).open(req, timeout=response_timeout(agent)) as resp:
-                agent._response_started = True
-                agent._resp = resp
-                try:
-                    ctype = resp.headers.get("Content-Type") or ""
-                    if "event-stream" in ctype or (body.get("stream") and "json" not in ctype):
-                        try:
-                            with _StallWatch(tracker, stall_timeout(agent)) as watch:
-                                return read_stream(watch.lines(resp))
-                        except StreamFailure as exc:
-                            if exc.retry_after is None:
-                                exc.retry_after = _retry_after(resp.headers)
-                            raise
-                    return json.loads(resp.read().decode("utf-8"))
-                finally:
-                    agent._resp = None
+        with _SocketTracker(agent) as tracker, \
+                _abortable_opener(tracker).open(req, timeout=response_timeout(agent)) as resp:
+            agent._response_started = True
+            agent._resp = resp
+            try:
+                ctype = resp.headers.get("Content-Type") or ""
+                if "event-stream" in ctype or (body.get("stream") and "json" not in ctype):
+                    try:
+                        with _StallWatch(tracker, stall_timeout(agent)) as watch:
+                            return read_stream(watch.lines(resp))
+                    except StreamFailure as exc:
+                        if exc.retry_after is None:
+                            exc.retry_after = _retry_after(resp.headers)
+                        raise
+                return json.loads(resp.read().decode("utf-8"))
+            finally:
+                agent._resp = None
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             exc.close()
@@ -1513,7 +1515,7 @@ class Anthropic:
         finally:
             try:
                 client.close()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
         data = msg.to_dict()
         if not data.get("stop_reason"):

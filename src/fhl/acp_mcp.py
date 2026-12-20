@@ -19,7 +19,7 @@ import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from urllib.parse import urlsplit
 
 from fhl import config as fhl_config
@@ -36,7 +36,8 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
     global_names = mcp.servers(fhl_config.load_settings())
     for item in raw:
         if not isinstance(item, dict):
-            raise ValueError("Each MCP server must be an object.")
+            raise ValueError(  # noqa: TRY004  (config validation)
+                "Each MCP server must be an object.")
         name = item.get("name")
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name):
             raise ValueError("MCP names must use letters, digits, underscore, dot or hyphen.")
@@ -46,7 +47,8 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
         field = "headers" if kind == "http" else "env"
         pairs = item.get(field)
         if not isinstance(pairs, list):
-            raise ValueError("MCP env/headers must be lists of name/value pairs.")
+            raise ValueError(  # noqa: TRY004  (config validation)
+                "MCP env/headers must be lists of name/value pairs.")
         values = {}
         for pair in pairs:
             if (not isinstance(pair, dict) or not isinstance(pair.get("name"), str) or not pair["name"]
@@ -86,7 +88,7 @@ def metadata(directory: Path) -> dict[str, Any]:
     try:
         data = json.loads((directory / "session.json").read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError
+            raise ValueError  # noqa: TRY004  (invalid config)
         return data
     except FileNotFoundError:
         return {}
@@ -104,7 +106,7 @@ def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | Non
                 raise ValueError
             data = {"names": [], "removed": historic, "socket": ""}
         if not isinstance(data, dict) or not isinstance(data["names"], list) or not isinstance(data["socket"], str):
-            raise ValueError
+            raise ValueError  # noqa: TRY004  (invalid config)
         names = data["names"] + data.get("removed", []) + historic
         if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", n) for n in names):
             raise ValueError
@@ -126,7 +128,7 @@ class Remote:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float):
         self.name, self.spec, self.timeout = name, spec, timeout
 
-    def __enter__(self) -> Remote:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -281,7 +283,7 @@ class Broker:
                     result = self.slots[msg["name"]].request(
                         msg, lambda: not self.closed.is_set() and self.epoch == epoch)
                     answer = {"result": result}
-                except Exception:
+                except Exception:  # noqa: BLE001  (server errors may carry secrets)
                     # Servers can put authorization headers or URLs in their errors. Never echo those to the model.
                     answer = {"error": "Session MCP request failed."}
                 with contextlib.suppress(OSError):
@@ -313,7 +315,7 @@ def worker() -> None:
                 result = (client.tools() if msg["method"] == "tools"
                           else client.call(msg["tool"], msg["arguments"]))
                 reply = {"result": result}
-            except Exception:
+            except Exception:  # noqa: BLE001  (never echo server secrets)
                 reply = {"error": "Session MCP request failed."}
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()
@@ -321,7 +323,7 @@ def worker() -> None:
 def main() -> None:
     try:
         worker()
-    except Exception:
+    except Exception:  # noqa: BLE001  (a failed worker exits non-zero)
         sys.exit(1)
 
 if __name__ == "__main__":

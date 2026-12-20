@@ -75,7 +75,7 @@ def ask_background(timeout: float = 0.2) -> str | None:
         sys.stdout.write("\x1b]11;?\x1b\\")
         sys.stdout.flush()
         end = time.monotonic() + timeout
-        while time.monotonic() < end and not (reply.endswith(b"\x07") or reply.endswith(b"\x1b\\")):
+        while time.monotonic() < end and not (reply.endswith((b"\x07", b"\x1b\\"))):
             if not select.select([fd], [], [], max(0.0, end - time.monotonic()))[0]:
                 break
             reply += os.read(fd, 64)

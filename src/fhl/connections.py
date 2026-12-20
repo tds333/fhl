@@ -338,7 +338,7 @@ def models(request: dict, cwd: Path) -> dict:
         cache = fhl_config.models_cache().get("models") or {}
         return {"models": names, "current": cfg.get("model"),
                 "metadata": {name: fhl_config.model_metadata(name, cache=cache) for name in names}}
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  (discovery_error classifies it)
         code, message = discovery_error(exc)
         raise WorkbenchError(message, 502, code="discovery_" + code) from None
 
@@ -383,7 +383,7 @@ def current_service(s: dict[str, Any]) -> str | None:
     name = str(s.get("provider") or fhl_config.default_provider())
     try:
         own = providers.get(name).api_base.rstrip("/")
-    except Exception:                       # a provider this version does not know: not one of the rows
+    except Exception:                       # noqa: BLE001  (a provider this version does not know: not one of the rows)
         return None
     base = str(s.get("api_base") or own).rstrip("/")
     if name == providers.RESPONSES and base == own:

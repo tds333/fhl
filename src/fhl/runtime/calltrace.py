@@ -126,7 +126,7 @@ class Trace:
 # ---- reading ---------------------------------------------------------------------------------------------------- #
 def _lines(path: Path) -> Iterator[dict[str, Any]]:
     try:
-        f = open(path, encoding="utf-8")
+        f = open(path, encoding="utf-8")  # noqa: SIM115  (closed by the with below)
     except FileNotFoundError:
         return
     with f:

@@ -863,7 +863,7 @@ class InputArea:
                 if code is None:
                     self.flash(f"Could not start the editor {shlex.join(argv[:1])}: set $VISUAL or $EDITOR", 4.0)
                 elif code == 0:
-                    with open(path, encoding="utf-8", errors="replace") as f:
+                    with open(path, encoding="utf-8", errors="replace") as f:  # noqa: ASYNC230  (small temp file)
                         new = f.read()
                     new = new.removesuffix("\n")
                     self.buffer.restore_document(Document(new, len(new)))

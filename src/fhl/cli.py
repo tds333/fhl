@@ -107,8 +107,8 @@ def save_key(label: str, provider: str | None, name: str, key: str, default: boo
     store = auth.Store()
     others = store.has_login() or any(providers.api_key(v[2]) for v in KEY_SERVICES.values())
     store.set_api_key(name, key)
-    said = [f"Saved in {store.path} (only your account can read it). It is used when "
-            f"{name} is not set in the environment."]
+    said = [(f"Saved in {store.path} (only your account can read it). It is used when "
+             f"{name} is not set in the environment.")]
     if provider is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = fhl_config.service_settings(service or "", places, model)
@@ -293,7 +293,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             print("Plan usage is not enabled for this sign-in; run `fhl login` again and allow it.")
         left = float(acct.get("expires_at") or 0) - time.time()
-        print(f"Access token: {'valid for %d min' % (left // 60) if left > 0 else 'expired'} (refreshed automatically)")
+        status = f"valid for {int(left // 60)} min" if left > 0 else "expired"
+        print(f"Access token: {status} (refreshed automatically)")
     else:
         print("Not signed in with ChatGPT (`fhl login`).")
     saved = store.api_keys()

@@ -20,7 +20,7 @@ import threading
 import time
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from rich import box
 from rich._loop import loop_first
@@ -345,8 +345,9 @@ class _Rule(HorizontalRule):
         yield Text("---", style="markdown.hr")
 
 class Md(Markdown):
-    elements = {**Markdown.elements, "heading_open": _Heading, "fence": _CodeBlock, "code_block": _CodeBlock,
-                "list_item_open": _ListItem, "table_open": _Table, "hr": _Rule}
+    elements: ClassVar[dict[str, Any]] = {
+        **Markdown.elements, "heading_open": _Heading, "fence": _CodeBlock, "code_block": _CodeBlock,
+        "list_item_open": _ListItem, "table_open": _Table, "hr": _Rule}
 
     def __init__(self, text: str, code_theme: Any = "ansi_dark") -> None:
         # show links as text and address: terminal hyperlinks (OSC 8) came out of the full screen as "8;id=…;https://…"
@@ -1235,8 +1236,8 @@ class Interactive:
     """The input stays at the bottom while the model works in a background thread. Enter while it works sends a
     message for its next step; Esc or Ctrl-C stops the turn; Ctrl-D quits when idle."""
 
-    BUSY_OK = {"/help", "/status", "/usage", "/thinking", "/theme", "/skills", "/diff", "/copy", "/quit", "/vim",
-               "/mouse"}
+    BUSY_OK: ClassVar[set[str]] = {"/help", "/status", "/usage", "/thinking", "/theme", "/skills", "/diff",
+                                    "/copy", "/quit", "/vim", "/mouse"}
 
     def __init__(self, session_dir: Path, cwd: Path, *, console: Console | None = None,
                  pt_input: Any = None, pt_output: Any = None, first: str | None = None,
@@ -1610,7 +1611,7 @@ class Interactive:
                     window = fhl_config.context_window(str(self.agent.cfg["model"]))
                     if window and window != self.agent.cfg.get("context_window"):
                         self.set_session_config("context_window", window)
-            except Exception:  # noqa: BLE001  (offline or signed out: the built-in table stays in use)
+            except Exception:  # noqa: BLE001, S110  (offline or signed out: the built-in table stays in use)
                 pass
         threading.Thread(target=work, name="fhl-models", daemon=True).start()
 
@@ -3155,7 +3156,7 @@ def warm_models(cfg: dict[str, Any]) -> None:
     def fetch() -> None:
         try:
             list_models(cfg)
-        except Exception:  # noqa: BLE001  (no key, no network: the picker says so when it is opened)
+        except Exception:  # noqa: BLE001, S110  (no key, no network: the picker says so when it is opened)
             pass
         finally:
             with _models_lock:
@@ -3244,7 +3245,7 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
             body.append_text(row)
             body.append("\n")
         else:
-            body.append(cut + "\n", style="dim" if line.startswith("\\") or line.startswith("Binary") else "")
+            body.append(cut + "\n", style="dim" if line.startswith(("\\", "Binary")) else "")
     body.right_crop(1)                                           # the last line's break, not its shading
     return Group(head, grid, body)
 
@@ -3273,7 +3274,8 @@ def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tup
 class JsonEvents:
     """`fhl -p --json`: one JSON object per line on stdout for what the agent does."""
 
-    STREAM = {"response.output_text.delta": "text", "response.reasoning_summary_text.delta": "reasoning"}
+    STREAM: ClassVar[dict[str, str]] = {"response.output_text.delta": "text",
+                                        "response.reasoning_summary_text.delta": "reasoning"}
 
     def __init__(self, out: Any) -> None:
         self.out = out

@@ -761,7 +761,7 @@ class Agent:
         if self.observer:
             try:
                 self.observer(kind, data)
-            except Exception:  # noqa: BLE001  (a display problem must never stop the agent)
+            except Exception:  # noqa: BLE001, S110  (a display problem must never stop the agent)
                 pass
 
     # ---- control from another thread (interactive UI) ------------------------------------------------------------ #
@@ -776,7 +776,7 @@ class Agent:
         if fn is not None and cancelled:
             try:
                 fn()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
 
     def cancel(self) -> None:
@@ -792,7 +792,7 @@ class Agent:
         if abort is not None:
             try:
                 abort()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
         elif resp is not None:
             try:
@@ -800,7 +800,7 @@ class Agent:
             except Exception:  # noqa: BLE001
                 try:
                     resp.close()
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001, S110
                     pass
 
     def _check_cancel(self) -> None:
@@ -882,7 +882,8 @@ class Agent:
         try:
             data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict):
-                raise ValueError("config.json must be a JSON object")
+                raise ValueError(  # noqa: TRY004  (config validation)
+                    "config.json must be a JSON object")
             _compaction.validate(data.get("compaction"))
             if "progress_updates" in data and type(data["progress_updates"]) is not bool:
                 raise ValueError("progress_updates must be true or false")
@@ -1343,9 +1344,9 @@ class Agent:
             self._check_cancel()
             if retries >= limit:
                 if getattr(self, "_last_transport", None) == "websocket" and not getattr(self, "_ws_off", False):
-                    if retry_after is not None:
-                        if not self._backoff(retry_after, reason, retries, status, detail, max_retries=limit):
-                            break
+                    if retry_after is not None and not self._backoff(
+                            retry_after, reason, retries, status, detail, max_retries=limit):
+                        break
                     self.fallback_http(detail or reason)
                     retries = 0
                     continue
@@ -1605,7 +1606,7 @@ class Agent:
         if self.post_bash_hook:
             try:
                 self.post_bash_hook(cmd, rc, dur)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
         size = outfile.stat().st_size
         with open(outfile, "rb") as f:
@@ -2036,7 +2037,7 @@ def main() -> int:
             try:
                 agent.save_transcript(good=False)
                 agent.save_meta()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
         (agent.state_dir / "last_error.txt").write_text(tb, encoding="utf-8")
         return 1

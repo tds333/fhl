@@ -375,7 +375,7 @@ class Controller:
         for listener in listeners:
             try:
                 listener(event)
-            except Exception:  # noqa: BLE001  (an interface that went away must not stop the turn)
+            except Exception:  # noqa: BLE001, S110  (an interface that went away must not stop the turn)
                 pass
 
     def replay_after(self, last_seq: int) -> list[dict[str, Any]] | None:

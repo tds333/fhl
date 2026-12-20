@@ -34,7 +34,7 @@ import urllib.request
 from collections import deque
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from fhl.runtime import auth, pylaunch
 
@@ -224,7 +224,7 @@ class Client:
         if isinstance(self.transport, Http):
             self.transport.timeout = timeout
 
-    def __enter__(self) -> Client:
+    def __enter__(self) -> Self:
         try:
             hello = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
                                                 "clientInfo": {"name": "fhl", "version": package_version("fhl")}})
@@ -457,7 +457,7 @@ class PersistentClient:
             time.sleep(0.05)
         raise McpError("the persistent server did not start in time")
 
-    def __enter__(self) -> PersistentClient:
+    def __enter__(self) -> Self:
         self._ensure()
         return self
 

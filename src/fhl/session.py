@@ -302,8 +302,8 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     except (FileNotFoundError, ValueError):
         pass
     out = [f"# {s.get('title') or d.name}", "",
-           f"fhl session `{d.name}` · {s.get('cwd')} · {cfg.get('provider', 'openai-responses')} "
-           f"{cfg.get('model')} · started {s.get('created')}", ""]
+           (f"fhl session `{d.name}` · {s.get('cwd')} · {cfg.get('provider', 'openai-responses')} "
+            f"{cfg.get('model')} · started {s.get('created')}"), ""]
     fence = "````"
     open_console = False
     from fhl import export

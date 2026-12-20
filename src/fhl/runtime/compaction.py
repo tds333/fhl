@@ -57,7 +57,8 @@ def validate(value: Any) -> dict[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, dict):
-        raise ValueError("compaction must be a JSON object")
+        raise ValueError(  # noqa: TRY004  (config validation)
+            "compaction must be a JSON object")
     if set(value) - (set(DEFAULTS) | {"model_overrides"}):
         raise ValueError("unknown compaction setting")
     if "enabled" in value and type(value["enabled"]) is not bool:
@@ -74,7 +75,8 @@ def validate(value: Any) -> dict[str, Any]:
     budgets(value)
     overrides = value.get("model_overrides", {})
     if not isinstance(overrides, dict):
-        raise ValueError("compaction.model_overrides must be an object")
+        raise ValueError(  # noqa: TRY004  (config validation)
+            "compaction.model_overrides must be an object")
     for key, entry in overrides.items():
         if not isinstance(key, str) or "/" not in key or not isinstance(entry, dict):
             raise ValueError("compaction.model_overrides uses provider/model keys and object values")

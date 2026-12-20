@@ -260,7 +260,7 @@ def _diff(patch: str) -> str:
     for line in patch.splitlines():
         if line in ("*** Begin Patch", "*** End Patch"):
             continue
-        cls = "f" if line.startswith("***") or line.startswith("@@") else "a" if line.startswith("+") else \
+        cls = "f" if line.startswith(("***", "@@")) else "a" if line.startswith("+") else \
             "d" if line.startswith("-") else ""
         rows.append(f'<div class="{cls}">{html.escape(line) or " "}</div>')
     return f'<div class="diff">{"".join(rows)}</div>'

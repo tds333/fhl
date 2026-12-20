@@ -15,7 +15,11 @@ bundle-cli: ## Build the single-file standalone CLI executable (dist/fhl)
 ##@ Quality
 .PHONY: lint
 lint: ## Run code checks
-	uv run ruff check src tests
+	uv run ruff check src
+
+.PHONY: type-check
+type-check: ## Run code type checks
+	uv run ty check src
 
 .PHONY: runtime-check
 runtime-check: ## Verify stdlib-only runtime imports on Python 3.15
