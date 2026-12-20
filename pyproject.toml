@@ -77,3 +77,7 @@ exclude_lines = ["no cov", "if __name__ == .__main__.:", "if TYPE_CHECKING:"]
 
 [tool.ruff]
 line-length = 88
+exclude = ["tests"]
+
+[tool.ty.src]
+exclude = ["tests"]

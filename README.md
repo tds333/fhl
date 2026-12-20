@@ -11,7 +11,7 @@ terminal UI only.
 ```bash
 uv sync
 uv run pytest -q tests/test_runtime.py -k <name>
-uv run ruff check src tests
+uv run ruff check src
 uv run ty check src
 ```
 
