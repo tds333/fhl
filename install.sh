@@ -3,8 +3,8 @@
 #
 #   curl -LsSf https://raw.githubusercontent.com/tds333/fhl/main/install.sh | sh
 #
-# fhl is built from its source on GitHub; it is not published on PyPI yet. FHL_INSTALL_SPEC picks something
-# else to install, for example a local checkout. Run it again, or `fhl update`, to upgrade.
+# fhl is built from its source on GitHub. FHL_INSTALL_SPEC picks something else to install, for example the
+# PyPI release (`fhl`) or a local checkout. Run it again, or `fhl update`, to upgrade.
 set -eu
 
 spec="${FHL_INSTALL_SPEC:-git+https://github.com/tds333/fhl}"

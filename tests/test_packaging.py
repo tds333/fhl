@@ -150,7 +150,7 @@ def test_install_sh_says_how_to_reach_fhl_when_its_directory_is_not_on_path(tmp_
     assert "not on" not in run(f"{fake}:{tools}:/usr/bin:/bin")
 
 def test_install_sh_builds_from_the_github_source_unless_told_otherwise(tmp_path):
-    # fhl is not on PyPI yet, so the one-line install must not ask uv for a package it cannot find there.
+    # the one-line install builds from the GitHub source unless FHL_INSTALL_SPEC says otherwise.
     import os
     import subprocess
     fake = tmp_path / "fake-bin"
