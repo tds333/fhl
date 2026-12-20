@@ -40,6 +40,7 @@ fhl = "fhl.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=9",
+    "pytest-cov>=7.1.0",
     "pytest-xdist>=3.9.0",
     "ruff",
     "ty",
@@ -62,6 +63,19 @@ pythonpath = ["src", "tests"]
 testpaths = ["tests"]
 addopts = "-n auto"
 markers = ["browser: requires a real Chrome/Chromium process"]
+
+[tool.coverage.run]
+parallel = true
+branch = true
+source = ["fhl"]
+
+[tool.coverage.paths]
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_lines = ["no cov", "if __name__ == .__main__.:", "if TYPE_CHECKING:"]
 
 [tool.ruff]
 line-length = 88

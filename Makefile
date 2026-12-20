@@ -13,6 +13,10 @@ bundle-cli: ## Build the single-file standalone CLI executable (dist/fhl)
 	sh packaging/bundle-cli.sh
 
 ##@ Quality
+.PHONY: test-cov
+test-cov: ## Run tests with coverage
+	uv run pytest --cov-report=term-missing --cov-config=pyproject.toml --cov=src
+
 .PHONY: lint
 lint: ## Run code checks
 	uv run ruff check src
