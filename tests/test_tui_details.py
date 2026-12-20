@@ -155,7 +155,8 @@ def test_messages_a_stop_left_unsent_go_back_into_the_input_before_what_is_typed
         srv.close()
 
 def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads_it(tmp_path):
-    srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 3")], [say("done")]])
+    srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; while [ ! -f go ]; do sleep .02; done")],
+                         [say("done")]])
     try:
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
@@ -168,6 +169,7 @@ def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads
         drv.send("\x1b[A")                                          # ↑ on the empty input
         wait_until(lambda: buffer.text == "oops, not this", what="the message to come back")
         assert drv.app.queued == []
+        (tmp_path / "go").write_text("", encoding="utf-8")
         drv.wait_idle()
         drv.send("\x1b")
         time.sleep(0.3)

@@ -129,7 +129,8 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
 
 # ---- 2. a question open while the model works ---------------------------------------------------------------------- #
 def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, monkeypatch):
-    srv, drv = started(tmp_path, [[call("bash", 1, command="echo $$ > pid; sleep 3")], [say("done")]])
+    srv, drv = started(tmp_path, [[call("bash", 1, command="echo $$ > pid; while [ ! -f go ]; do sleep .02; done")],
+                                 [say("done")]])
     try:
         drv.send("work\r")
         wait_until(lambda: (tmp_path / "pid").exists(), what="the command")
@@ -142,6 +143,7 @@ def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, m
         assert seen
         drv.send("\x1b")
         back(drv)
+        (tmp_path / "go").write_text("", encoding="utf-8")
         drv.wait_idle()
         drv.quit()
     finally:
