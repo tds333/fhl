@@ -126,10 +126,20 @@ def rich_theme(p: dict[str, str]) -> Theme:
         "markdown.table.border": p["rule"], "markdown.table.header": "bold",
     })
 
-def syntax_theme(p: dict[str, str]) -> "object":
+def syntax_theme(p: dict[str, str]) -> object:
     """Code blocks in the palette's own few colours, so they read the same on a dark and on a light terminal (a
     ready-made theme such as monokai is drawn for one background and is unreadable on the other)."""
-    from pygments.token import Comment, Error, Generic, Keyword, Name, Number, Operator, String, Token
+    from pygments.token import (
+        Comment,
+        Error,
+        Generic,
+        Keyword,
+        Name,
+        Number,
+        Operator,
+        String,
+        Token,
+    )
     from rich.syntax import ANSISyntaxTheme
     return ANSISyntaxTheme({
         Token: Style(), Comment: Style(color=p["dim"], italic=True), Keyword: Style(color=p["accent"]),
@@ -143,7 +153,7 @@ def syntax_theme(p: dict[str, str]) -> "object":
         Generic.Emph: Style(italic=True), Generic.Strong: Style(bold=True), Generic.Prompt: Style(color=p["shell"]),
     })
 
-def pt_style(p: dict[str, str]) -> "object":
+def pt_style(p: dict[str, str]) -> object:
     from prompt_toolkit.styles import Style as PtStyle
     return PtStyle.from_dict({
         "rule": p["rule"], "rule.shell": p["shell"], "prompt": p["dim"], "prompt.shell": f"{p['shell']} bold",

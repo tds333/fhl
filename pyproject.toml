@@ -39,7 +39,7 @@ fhl = "fhl.cli:main"
 
 [dependency-groups]
 dev = [
-    "pytest>=8",
+    "pytest>=9",
     "pytest-xdist>=3.9.0",
     "ruff",
     "ty",

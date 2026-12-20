@@ -17,13 +17,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlsplit
 
-from fhl import mcp, session
-from fhl.runtime import pylaunch
 from fhl import config as fhl_config
+from fhl import mcp
+from fhl.runtime import pylaunch
 
 MAX_BYTES = 16 * 1024 * 1024
 MARKER = ".state/acp-mcp.json"
@@ -128,7 +129,7 @@ class Remote:
     def __enter__(self) -> Remote:
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         pass
 
     def request(self, method: str, **params: Any) -> Any:
@@ -259,7 +260,7 @@ class Broker:
         while not self.closed.is_set():
             try:
                 conn, _ = self.sock.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 break

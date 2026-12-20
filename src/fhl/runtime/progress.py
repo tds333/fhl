@@ -1,7 +1,7 @@
 """Opt-in progress communication; reminders ride existing model requests, never start their own."""
 
 import time
-from typing import Callable
+from collections.abc import Callable
 
 PROMPT = """
 ## Progress updates

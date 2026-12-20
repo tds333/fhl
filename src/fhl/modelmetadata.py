@@ -1,10 +1,10 @@
 """Small, offline model capabilities shared by catalog sync and the connection editor."""
 
 import json
+import urllib.parse
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-import urllib.parse
 
 LIMITS = ("context_window", "max_output_tokens")
 # fhl's reasoning effort levels, in order; "none" turns thinking off where a model allows that.

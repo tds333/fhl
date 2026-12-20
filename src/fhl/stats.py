@@ -8,12 +8,14 @@ prices from the runtime's price table; models without a price are counted but no
 
 import json
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from fhl import session
 from fhl.runtime.agent import PRICING, base_model, cached_pricing
+
 
 @dataclass
 class Totals:

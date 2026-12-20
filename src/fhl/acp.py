@@ -13,9 +13,10 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fhl import acp_mcp, control, mcp, session
 from fhl import config as fhl_config

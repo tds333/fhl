@@ -12,15 +12,17 @@ import re
 import subprocess
 import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 try:
     import fcntl
 except ImportError:
     fcntl = None  # type: ignore[assignment]
 
-from fhl import config as fhl_config, safepath
+from fhl import config as fhl_config
+from fhl import safepath
 from fhl.runtime import auth, imagefiles
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
@@ -286,7 +288,7 @@ def clean_title(reply: str) -> str:
     line = next((x for x in (reply or "").strip().splitlines() if x.strip()), "")
     for _ in range(2):                                # **Title: "x"**: the wrapping, the label, the wrapping again
         line = line.strip().lstrip("#").strip().strip("*_`\"'“”‘’「」『』").strip()
-        line = re.sub(r"^(title|标题)\s*[:：]\s*", "", line, flags=re.I)
+        line = re.sub(r"^(title|标题)\s*[:：]\s*", "", line, flags=re.IGNORECASE)
     return line.rstrip(".。!！").strip()[:80]
 
 def export_markdown(d: Path, max_output_lines: int = 60) -> str:
@@ -387,8 +389,8 @@ GIT = ("git", "-c", "core.fsmonitor=false")
 
 def git_root(cwd: Path) -> Path | None:
     try:
-        out = subprocess.run([*GIT, "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True, text=True,
-                             timeout=5)
+        out = subprocess.run([*GIT, "rev-parse", "--show-toplevel"], check=False, cwd=cwd, capture_output=True,
+                             text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
     return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None

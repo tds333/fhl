@@ -44,6 +44,7 @@ from fhl import (
     attachments,
     brand,
     cli,
+    commands,
     connections,
     export,
     hooks,
@@ -52,7 +53,6 @@ from fhl import (
     session,
     style,
     tui,
-    commands,
 )
 from fhl import config as fhl_config
 from fhl.runtime import auth, providers
@@ -1939,7 +1939,7 @@ class Interactive:
         if mode == "system" and sys.platform == "darwin":
             message = "Turn finished" if status in ("replied", "done") else f"Turn ended: {status}"
             subprocess.run(["osascript", "-e", f'display notification "{message}" with title "fhl"'],
-                           capture_output=True, timeout=5)
+                           check=False, capture_output=True, timeout=5)
         else:
             sys.stdout.write("\a")
             sys.stdout.flush()

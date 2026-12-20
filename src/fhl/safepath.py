@@ -6,6 +6,7 @@ import shutil
 import stat
 from pathlib import Path
 
+
 class OutsideRoot(OSError):
     """The path is not, without following links, a real entry under its root."""
 

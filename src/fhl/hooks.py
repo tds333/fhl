@@ -76,7 +76,7 @@ def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, b
                 stdin.write(body)
                 stdin.seek(0)
                 done = subprocess.run(
-                    spec["command"], shell=True, stdin=stdin, stdout=stdout, stderr=stderr,
+                    spec["command"], check=False, shell=True, stdin=stdin, stdout=stdout, stderr=stderr,
                     timeout=spec["timeout_s"], cwd=str(cwd) if cwd and cwd.is_dir() else None,
                 )
                 reason = _hook_reason(stderr, stdout) if blocking and done.returncode != 0 else ""

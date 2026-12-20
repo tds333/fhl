@@ -1,7 +1,8 @@
 """Terminal appearance reports share the keyboard's input stream, including while a picker is open."""
 
 import re
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from prompt_toolkit.input.vt100_parser import Vt100Parser
 from prompt_toolkit.output.plain_text import PlainTextOutput
@@ -39,9 +40,7 @@ class ColorParser(Vt100Parser):
             elif self.pending.startswith(_PASTE):
                 self.pending = self.pending[len(_PASTE):]
                 super().feed(_PASTE)
-            elif any(start.startswith(self.pending) for start in (*_STARTS, _PASTE)):
-                break
-            elif len(self.pending) <= 256 and _PARTIAL.fullmatch(self.pending):
+            elif any(start.startswith(self.pending) for start in (*_STARTS, _PASTE)) or len(self.pending) <= 256 and _PARTIAL.fullmatch(self.pending):
                 break
             else:
                 end = self.pending.find("\x1b", 1)

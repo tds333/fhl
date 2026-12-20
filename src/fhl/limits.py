@@ -20,9 +20,10 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fhl.runtime import auth
 
@@ -65,7 +66,8 @@ def install_codex() -> dict[str, Any]:
     if not npm:
         return {"ok": False, "detail": "npm was not found. Install Node.js first, then try again."}
     try:
-        done = subprocess.run([npm, *CODEX_INSTALL.split()[1:]], capture_output=True, text=True, encoding="utf-8",
+        done = subprocess.run([npm, *CODEX_INSTALL.split()[1:]], check=False, capture_output=True, text=True,
+                              encoding="utf-8",
                               errors="replace", timeout=INSTALL_TIMEOUT_S, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return {"ok": False, "detail": "The installation did not finish in time."}

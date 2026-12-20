@@ -14,8 +14,8 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
 
-from fhl import safepath
 from fhl import config as fhl_config
+from fhl import safepath
 from fhl.runtime import agent as runtime
 from fhl.runtime import auth, providers
 
@@ -922,7 +922,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 1. Git (needed for /undo snapshots and @file indexing)
     git_bin = shutil.which("git")
     if git_bin:
-        ver = subprocess.run([git_bin, "--version"], capture_output=True, text=True, timeout=5).stdout.strip()
+        ver = subprocess.run([git_bin, "--version"], check=False, capture_output=True, text=True,
+                                    timeout=5).stdout.strip()
         row(True, "git", ver)
     else:
         row(None, "git", "not found (/undo snapshots disabled)")
@@ -1043,7 +1044,7 @@ def cmd_gc(args: argparse.Namespace) -> int:
                     continue
             if not dry and shutil.which("git") and (repo / "HEAD").exists():
                 subprocess.run(["git", f"--git-dir={repo}", "gc", "--auto", "--quiet"],
-                               capture_output=True, timeout=60)
+                               check=False, capture_output=True, timeout=60)
     if actions:
         print("\n".join(actions))
         print(f"{'Would free' if dry else 'Freed'} {_fmt_bytes(freed)}.")

@@ -95,7 +95,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pytest", specifier = ">=8" },
+    { name = "pytest", specifier = ">=9" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "ruff" },
     { name = "ty" },

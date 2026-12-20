@@ -3,8 +3,9 @@
 import json
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fhl import config as fhl_config
 from fhl.runtime.agent import Agent

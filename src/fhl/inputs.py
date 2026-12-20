@@ -7,8 +7,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from pathlib import Path, PureWindowsPath
-from typing import Any, Iterable
+from typing import Any
 
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
@@ -27,7 +28,7 @@ GENERATED = re.compile(r"(^|/)(__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_ca
 # names screenshots "Screenshot 2026-11-03 at 11.27.37\u202fAM.png", and a terminal escapes the plain spaces of a
 # dragged-in file but not that one.
 IMAGE_RE = re.compile(r"""'([^']+?\.(?:png|jpe?g|gif|webp))'|"([^"]+?\.(?:png|jpe?g|gif|webp))"|"""
-                      r"""((?:[^\s'"\\]|[\u00a0\u202f]|\\.)+\.(?:png|jpe?g|gif|webp))(?=$|[\s,.;:)!?])""", re.I)
+                      r"""((?:[^\s'"\\]|[\u00a0\u202f]|\\.)+\.(?:png|jpe?g|gif|webp))(?=$|[\s,.;:)!?])""", re.IGNORECASE)
 
 def existing(raw: str, cwd: Path) -> Path | None:
     """The file *raw* names, relative to *cwd* unless absolute; a typed or copied screenshot name with a plain space
@@ -52,7 +53,8 @@ def _image_file(raw: str, cwd: Path, *, shell_escaped: bool) -> Path | None:
         if sys.platform != "linux":
             return None
         try:
-            out = subprocess.run(["wslpath", "-a", "-u", raw], capture_output=True, text=True, timeout=2)
+            out = subprocess.run(["wslpath", "-a", "-u", raw], check=False, capture_output=True, text=True,
+                            timeout=2)
         except (OSError, subprocess.SubprocessError):
             return None
         translated = out.stdout.rstrip("\r\n")
@@ -87,7 +89,7 @@ class FileIndex:
         try:
             # NUL delimiters preserve names that Git otherwise quotes, including tabs, quotes and backslashes.
             out = subprocess.run([*GIT, "ls-files", "-z", "-co", "--exclude-standard"],
-                                 cwd=self.root, capture_output=True, text=True, timeout=5)
+                                 check=False, cwd=self.root, capture_output=True, text=True, timeout=5)
             if out.returncode == 0:
                 return [f for f in out.stdout.split("\0") if f and not GENERATED.search(f)][:MAX_FILES]
         except (OSError, subprocess.SubprocessError):
@@ -157,8 +159,7 @@ class ProjectHistory(FileHistory):
         import datetime
         with open(self.filename, "ab") as f:
             f.write(f"\n# {datetime.datetime.now()} · {self.cwd}\n".encode("utf-8", errors="replace"))
-            for line in string.split("\n"):
-                f.write(f"+{line}\n".encode("utf-8", errors="replace"))
+            f.writelines(f"+{line}\n".encode("utf-8", errors="replace") for line in string.split("\n"))
 
 class InputCompleter(Completer):
     def __init__(self, commands: Iterable[str], files: FileIndex) -> None:
@@ -208,26 +209,27 @@ def clipboard_image() -> bytes | None:
                     path = os.path.join(tmp, name)
                     script = (f'set f to (open for access POSIX file "{path}" with write permission)\n'
                               f'try\nwrite (the clipboard as «class {cls}») to f\nend try\nclose access f')
-                    subprocess.run(["osascript", "-e", script], capture_output=True, timeout=5)
+                    subprocess.run(["osascript", "-e", script], check=False, capture_output=True, timeout=5)
                     if os.path.getsize(path) if os.path.exists(path) else 0:
                         if cls == "TIFF":
                             png = os.path.join(tmp, "clip.png")
-                            subprocess.run(["sips", "-s", "format", "png", path, "--out", png], capture_output=True,
-                                           timeout=10)
+                            subprocess.run(["sips", "-s", "format", "png", path, "--out", png], check=False,
+                                           capture_output=True, timeout=10)
                             path = png
                         data = Path(path).read_bytes()
                         return data or None
             return None
         if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"):
-            types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5).stdout
+            types = subprocess.run(["wl-paste", "--list-types"], check=False, capture_output=True, text=True,
+                                   timeout=5).stdout
             if "image/png" in types.split():
-                return subprocess.run(["wl-paste", "--type", "image/png"], capture_output=True, timeout=5).stdout or None
+                return subprocess.run(["wl-paste", "--type", "image/png"], check=False, capture_output=True, timeout=5).stdout or None
         if shutil.which("xclip"):
-            targets = subprocess.run(["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"], capture_output=True,
-                                     text=True, timeout=5).stdout
+            targets = subprocess.run(["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"], check=False,
+                                     capture_output=True, text=True, timeout=5).stdout
             if "image/png" in targets.split():
-                return subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], capture_output=True,
-                                      timeout=5).stdout or None
+                return subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], check=False,
+                                      capture_output=True, timeout=5).stdout or None
     except (OSError, subprocess.SubprocessError):
         return None
     return None
@@ -238,7 +240,7 @@ def image_path(text: str, cwd: Path) -> Path | None:
     quoted = len(raw) > 1 and raw[0] == raw[-1] and raw[0] in "'\""
     if quoted:
         raw = raw[1:-1]
-    if "\n" in raw or not re.search(r"\.(png|jpe?g|gif|webp)$", raw, re.I):
+    if "\n" in raw or not re.search(r"\.(png|jpe?g|gif|webp)$", raw, re.IGNORECASE):
         return None
     return _image_file(raw, cwd, shell_escaped=not quoted)
 

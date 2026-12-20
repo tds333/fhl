@@ -17,9 +17,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fhl import attachments, limits, safepath, session, workbench_state
-from fhl.runtime import auth
 from fhl import config as fhl_config
+from fhl.runtime import auth
 from fhl.terminals import Terminal
+
 
 class WorkbenchError(ValueError):
     def __init__(self, message: str, status: int = 400, *, code: str = "workbench") -> None:
@@ -70,7 +71,8 @@ def all_records(trash: bool = False) -> list[dict]:
 
 def run(cwd: Path, args: list[str], timeout: int = 20) -> str:
     try:
-        result = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
+        result = subprocess.run(args, check=False, cwd=cwd, stdin=subprocess.DEVNULL,
+                                capture_output=True,
                                 encoding="utf-8", errors="replace", timeout=timeout,
                                 env={**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
                                      "GIT_LITERAL_PATHSPECS": "1", "GIT_TERMINAL_PROMPT": "0"})
@@ -95,6 +97,7 @@ def filters(cwd: Path) -> list[str]:
     """The content filters Git is configured with here (`filter.<name>.clean/smudge/process`), from any config file."""
     try:
         out = subprocess.run([*GIT, "config", "-z", "--includes", "--get-regexp", r"^filter\."], cwd=cwd,
+                             check=False,
                              stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
                              timeout=5, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
     except (OSError, subprocess.SubprocessError):
@@ -418,7 +421,9 @@ class Workbench:
                              "partial": cut, "owners": owners})
             return {"items": rows, "free": shutil.disk_usage(auth.data_home()).free}
         if action in ("usage", "tasks"):
-            from fhl import ui                 # here, not at the top: ui is heavy and imports half the package
+            from fhl import (
+                ui,  # here, not at the top: ui is heavy and imports half the package
+            )
             rows = []
             seen = json.loads(workbench_state.read().get("fhl.seen", "{}"))
             for s in self.hub.listed_sessions():

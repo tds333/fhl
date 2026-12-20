@@ -12,7 +12,8 @@ import struct
 import threading
 import urllib.parse
 import urllib.request
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -55,7 +56,7 @@ def _connect(host: str, port: int, scheme: str, timeout: float,
     authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     req = [f"CONNECT {authority} HTTP/1.1", f"Host: {authority}"]
     if p.username is not None:
-        creds = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}".encode("utf-8")
+        creds = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}".encode()
         req.append("Proxy-Authorization: Basic " + base64.b64encode(creds).decode("ascii"))
     raw.sendall(("\r\n".join(req) + "\r\n\r\n").encode("utf-8"))
     buf = b""

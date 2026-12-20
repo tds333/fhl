@@ -76,7 +76,7 @@ def wsl_image(tmp_path, monkeypatch):
         if args[0] != "wslpath":
             return run(args, **kwargs)
         assert args[:3] == ["wslpath", "-a", "-u"] and len(args) == 4
-        assert kwargs == {"capture_output": True, "text": True, "timeout": 2}
+        assert kwargs == {"check": False, "capture_output": True, "text": True, "timeout": 2}
         calls.append(args[3])
         return subprocess.CompletedProcess(args, 0, str(path) + "\n", "")
 

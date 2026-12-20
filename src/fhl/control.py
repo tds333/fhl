@@ -15,12 +15,13 @@ import threading
 import time
 import uuid
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, NamedTuple
+from typing import Any, NamedTuple
 
 from fhl import attachments, export, hooks, inputs, session, ui
-from fhl.runtime import imagefiles
 from fhl import config as fhl_config
+from fhl.runtime import imagefiles
 from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part
 from fhl.snapshots import SnapshotError, Snapshots
 from fhl.suggestions import Suggestions
@@ -1169,6 +1170,7 @@ class Controller:
         and only from the working directory, its Git worktrees, the session or the temp directories, so a reply
         cannot put an unrelated file of the machine on the interface."""
         import tempfile
+
         from fhl import workbench
         from fhl.runtime.agent import image_mime
         workdir = Path(self.agent.cfg.get("workdir") or self.cwd).expanduser().resolve()

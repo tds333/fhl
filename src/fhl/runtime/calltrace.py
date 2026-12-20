@@ -28,8 +28,9 @@ Nothing here is shown to the model; the record only grows (resumed sessions cont
 import hashlib
 import json
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 HOLE = "<items>"                                       # where the item list sits in a stored frame
 

@@ -156,7 +156,8 @@ class Snapshots:
             try:
                 out = subprocess.run(
                     [*GIT, *case, f"--git-dir={self.git_dir}", f"--work-tree={self.workdir}", *IDENTITY, *args],
-                    cwd=self.workdir, capture_output=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S,
+                    cwd=self.workdir, check=False, capture_output=True, encoding="utf-8", errors="replace",
+                    timeout=TIMEOUT_S,
                     env=env)
             except FileNotFoundError:
                 self._permanent_disabled = True
@@ -198,7 +199,8 @@ class Snapshots:
         """In a git repository: read the project's objects instead of storing a copy (never written to)."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         try:
-            out = subprocess.run([*GIT, "rev-parse", "--git-common-dir"], cwd=self.workdir, capture_output=True,
+            out = subprocess.run([*GIT, "rev-parse", "--git-common-dir"], check=False, cwd=self.workdir,
+                                 capture_output=True,
                                  text=True, timeout=TIMEOUT_S, env=env)
         except (OSError, subprocess.SubprocessError):
             return
@@ -211,7 +213,7 @@ class Snapshots:
     def _has_commit(self, path: str) -> bool:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         try:
-            return subprocess.run([*GIT, "rev-parse", "--verify", "-q", "HEAD"], cwd=self.workdir / path,
+            return subprocess.run([*GIT, "rev-parse", "--verify", "-q", "HEAD"], check=False, cwd=self.workdir / path,
                                   capture_output=True, timeout=TIMEOUT_S, env=env).returncode == 0
         except (OSError, subprocess.SubprocessError):
             return False
@@ -361,7 +363,8 @@ class Snapshots:
 
     def _blob(self, oid: str) -> bytes:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        out = subprocess.run([*GIT, f"--git-dir={self.git_dir}", "cat-file", "blob", oid], capture_output=True,
+        out = subprocess.run([*GIT, f"--git-dir={self.git_dir}", "cat-file", "blob", oid], check=False,
+                             capture_output=True,
                              timeout=TIMEOUT_S, env=env)
         if out.returncode != 0:
             raise SnapshotError(out.stderr.decode("utf-8", "replace").strip()[:500])
@@ -384,7 +387,8 @@ class Snapshots:
                 (Path(tmp) / name).write_bytes(data)
                 names.append(str(Path(tmp) / name))
             try:
-                out = subprocess.run([*GIT, "merge-file", "-p", *names], capture_output=True, timeout=TIMEOUT_S)
+                out = subprocess.run([*GIT, "merge-file", "-p", *names], check=False, capture_output=True,
+                                     timeout=TIMEOUT_S)
             except (OSError, subprocess.SubprocessError):
                 return None
         return out.stdout if out.returncode == 0 else None

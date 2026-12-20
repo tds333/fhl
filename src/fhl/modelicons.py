@@ -60,7 +60,7 @@ def build(catalog: dict[str, Any], icons: list[str], version: str) -> dict[str, 
                 _vote(families, family, who, weight)
             if family:
                 family_of[name][family] += 1
-    pick = lambda table: {k: v.most_common(1)[0][0] for k, v in table.items() if v}  # noqa: E731
+    pick = lambda table: {k: v.most_common(1)[0][0] for k, v in table.items() if v}
     heads = {f.split("-")[0] for f in families} | {f.split("-")[0] for v in family_of.values() for f in v}
     return {"version": version, "icons": sorted(set(icons)),
             "models": pick(models), "families": pick(families), "family_of": pick(family_of),

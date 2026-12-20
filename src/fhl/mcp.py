@@ -224,7 +224,7 @@ class Client:
         if isinstance(self.transport, Http):
             self.transport.timeout = timeout
 
-    def __enter__(self) -> "Client":
+    def __enter__(self) -> Client:
         try:
             hello = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
                                                 "clientInfo": {"name": "fhl", "version": package_version("fhl")}})
@@ -236,7 +236,7 @@ class Client:
             raise
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         self.transport.close()
 
     def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -372,7 +372,7 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
             while time.time() - last_active < idle_s and _client_alive(client):
                 try:
                     conn, _ = srv.accept()
-                except socket.timeout:
+                except TimeoutError:
                     continue
                 last_active = time.time()
                 with conn:
@@ -457,11 +457,11 @@ class PersistentClient:
             time.sleep(0.05)
         raise McpError("the persistent server did not start in time")
 
-    def __enter__(self) -> "PersistentClient":
+    def __enter__(self) -> PersistentClient:
         self._ensure()
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         pass
 
     def tools(self) -> list[dict[str, Any]]:

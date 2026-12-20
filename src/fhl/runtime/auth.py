@@ -21,9 +21,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
 
 try:
     import fcntl
@@ -31,7 +32,8 @@ except ImportError:  # Windows: refreshes are not serialized across processes
     fcntl = None  # type: ignore[assignment]
 
 if __package__:
-    from importlib.metadata import PackageNotFoundError, version as _package_version
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as _package_version
 
     try:
         _version = _package_version("fhl")

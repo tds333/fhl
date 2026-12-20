@@ -23,7 +23,6 @@ import base64
 import contextlib
 import errno
 import getpass
-from importlib.metadata import PackageNotFoundError, version
 import hashlib
 import http.client
 import json
@@ -42,8 +41,10 @@ import traceback
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable, Iterator
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
 
 try:
     import fcntl
@@ -52,21 +53,21 @@ except ImportError:
 
 try:                                   # imported as fhl.runtime.agent
     from . import auth as _auth
-    from . import providers as _providers
-    from . import compaction as _compaction
-    from . import progress as _progress
-    from . import shellenv as _shellenv
     from . import calltrace as _trace
+    from . import compaction as _compaction
     from . import imagefiles as _images
+    from . import progress as _progress
+    from . import providers as _providers
+    from . import shellenv as _shellenv
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import auth as _auth  # noqa: E402
-    import providers as _providers  # noqa: E402
-    import compaction as _compaction  # noqa: E402
-    import progress as _progress  # noqa: E402
-    import shellenv as _shellenv  # noqa: E402
-    import calltrace as _trace  # noqa: E402
-    import imagefiles as _images  # noqa: E402
+    import auth as _auth
+    import calltrace as _trace
+    import compaction as _compaction
+    import imagefiles as _images
+    import progress as _progress
+    import providers as _providers
+    import shellenv as _shellenv
 # Re-exported: the stream helpers live with the providers.
 StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamInterrupted
 iter_sse, read_stream = _providers.iter_sse, _providers.read_stream
@@ -368,7 +369,7 @@ NO_RESULT = "[harness] this tool call has no result: the agent process stopped b
 # The APIs' answers to a tool call without a result (Messages, Responses, Chat Completions).
 UNPAIRED = re.compile(r"`tool_use` ids were found without `tool_result` blocks|No tool output found for function call|"
                       r"must be followed by tool messages responding to each|number of function response parts|"
-                      r"not the same number of function calls and responses", re.I)
+                      r"not the same number of function calls and responses", re.IGNORECASE)
 
 def invalid_arguments(name: str | None, args: Any) -> str | None:
     """Why a tool call cannot run as given, or None. Streamed tool inputs can arrive truncated or mistyped."""
@@ -548,9 +549,9 @@ class ModelError(Exception):
         if self.status == 422:
             # Only content-schema diagnostics identify the edited history, not tool definitions or model settings.
             message = error_detail(self.body)
-            return bool(re.search(r"\b(?:messages|input)(?:\[\d+\]|\.\d+)(?:\.content)?(?=\s|:|$)", message, re.I)
+            return bool(re.search(r"\b(?:messages|input)(?:\[\d+\]|\.\d+)(?:\.content)?(?=\s|:|$)", message, re.IGNORECASE)
                         and re.search(r"\b(?:missing field|invalid type|unknown variant|unknown field)\b",
-                                      message, re.I))
+                                      message, re.IGNORECASE))
         # A gateway can accept the HTTP request and reject its tool history inside the stream.
         if self.status != 200 or self.code not in ("validation_error", "invalid_request_error"):
             return False
@@ -562,10 +563,10 @@ def image_input_error(body: str) -> bool:
     """Some gateways report image validation as an HTTP 200 stream with an unknown error code."""
     # A generic processing failure can also be transient. Only treat an explicit input rejection as permanent.
     if _auth.error_code(body) == "invalid_request_error" and re.fullmatch(
-            r"could not process (?:the )?image[.!]?", error_detail(body), re.I):
+            r"could not process (?:the )?image[.!]?", error_detail(body), re.IGNORECASE):
         return True
     return bool(re.search(r"input_image image_url normalization error|\binvalid_image(?:_[a-z]+)?\b|"
-                          r"\binvalid image\b|\bimage data\b.*\b(?:invalid|valid image|decode)\b", body, re.I))
+                          r"\binvalid image\b|\bimage data\b.*\b(?:invalid|valid image|decode)\b", body, re.IGNORECASE))
 
 def _connection_problem(exc: BaseException | None) -> str:
     """What went wrong with a connection, in words rather than an exception's repr."""
@@ -619,7 +620,7 @@ def error_detail(body: str) -> str:
                     return _innermost(inner[key])
         if isinstance(data.get("detail"), str):
             return _innermost(data["detail"])
-    title = re.search(r"<title>(.*?)</title>", text, re.I | re.S)
+    title = re.search(r"<title>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
     if title:
         return title.group(1).strip()[:200]
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip()
@@ -1616,7 +1617,7 @@ class Agent:
                 raw += f.read()
         text = raw.decode("utf-8", errors="replace")
         prefix = f"$ {cmd}\n"
-        text = text[len(prefix):] if text.startswith(prefix) else text
+        text = text.removeprefix(prefix)
         self.meta["bash_calls"] += 1
         self.journal("tool_result", tool="bash", exit_code=rc, killed=killed, duration_s=round(dur, 1), chars=len(text), output=str(outfile))
         shown = truncate_middle(text, int(self.cfg.get("tool_output_max_chars") or 40000), str(outfile))
@@ -1869,7 +1870,7 @@ class Agent:
                 resp = self.call_model()
             except ModelError as exc:
                 # An effort validation error cannot be repaired by rewriting the conversation or dropping thinking.
-                if exc.status == 400 and re.search(r"\beffort\b|\breasoning_effort\b", exc.body, re.I):
+                if exc.status == 400 and re.search(r"\beffort\b|\breasoning_effort\b", exc.body, re.IGNORECASE):
                     return "error", self.failure_text(exc)
                 if _compaction.overflow(exc):
                     if rollback is None and self.compact_context(force=True):
@@ -1901,7 +1902,7 @@ class Agent:
                 if exc.status == 400 and UNPAIRED.search(exc.body) and self.repair_tool_pairs():
                     continue
                 image_rejected = ((exc.status in (400, 422)
-                                   and (re.search(r"\b(?:image|vision|multimodal)\b", exc.body, re.I)
+                                   and (re.search(r"\b(?:image|vision|multimodal)\b", exc.body, re.IGNORECASE)
                                         or image_input_error(exc.body)))
                                   or (exc.status == 200 and image_input_error(exc.body)))
                 if image_rejected and self.provider.strip_images(self.items):
@@ -1916,7 +1917,7 @@ class Agent:
                     self.save_transcript()
                     self.save_meta()
                     continue
-                if (exc.status == 400 and re.search(r"reasoning|encrypted|thinking|signature|thought", exc.body, re.I)
+                if (exc.status == 400 and re.search(r"reasoning|encrypted|thinking|signature|thought", exc.body, re.IGNORECASE)
                         and self.provider.strip_reasoning(self.items)):
                     # Encrypted reasoning only verifies for the model that produced it, e.g. after /model.
                     self.append_note("[harness] the API rejected earlier reasoning items (HTTP 400), so "
@@ -1931,7 +1932,7 @@ class Agent:
                 if exc.code == "context_length_exceeded" or re.search(
                         r"context (length|window)|maximum context|prompt is too long|input token count.*exceeds|"
                         r"exceeded the model's context size",
-                        exc.body, re.I):
+                        exc.body, re.IGNORECASE):
                     window = f" of {int(self.cfg['context_window']):,}" if self.cfg.get("context_window") else ""
                     return "context_full", (f"the context no longer fits the model's window{window} tokens "
                                             f"(last request: {m['last_context_tokens']:,} tokens before this turn)")

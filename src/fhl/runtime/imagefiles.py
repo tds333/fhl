@@ -7,8 +7,9 @@ import os
 import re
 import tempfile
 import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 PREFIX = "fhl-image:"
 DIRECTORY = "image-blobs"

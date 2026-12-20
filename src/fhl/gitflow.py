@@ -12,8 +12,17 @@ from urllib.parse import quote
 
 from fhl import workbench
 from fhl.runtime import auth
-from fhl.workbench import (WorkbenchError, filters, git, git_root, push_target, read_git, require, run,
-                                status_rows)
+from fhl.workbench import (
+    WorkbenchError,
+    filters,
+    git,
+    git_root,
+    push_target,
+    read_git,
+    require,
+    run,
+    status_rows,
+)
 
 _PRS: dict[tuple[str, str], tuple[float, dict[str, Any] | None]] = {}
 _PRS_LOCK = threading.Lock()

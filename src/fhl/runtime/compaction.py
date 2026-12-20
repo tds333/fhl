@@ -235,11 +235,11 @@ def prompt(items: list[dict[str, Any]], provider: Any, previous: str = "", split
 def overflow(exc: Any) -> bool:
     import re
     body = str(getattr(exc, "body", ""))
-    if re.search(r"rate limit|too many requests|throttl", body, re.I):
+    if re.search(r"rate limit|too many requests|throttl", body, re.IGNORECASE):
         return False
     return (getattr(exc, "status", None) == 413 or getattr(exc, "code", None) == "context_length_exceeded"
             or bool(re.search(r"context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|"
                               r"maximum context|prompt (?:is )?too long|input token count.*exceeds|"
                               r"maximum prompt length|exceeded model token limit|context window exceeds|"
                               r"reduce the length of the messages|exceeds the available context size|"
-                              r"exceeded the model's context size", body, re.I)))
+                              r"exceeded the model's context size", body, re.IGNORECASE)))

@@ -10,9 +10,10 @@ import html
 import json
 import re
 import time
+from collections.abc import Iterable, Iterator
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 from fhl import session
 from fhl.runtime.agent import image_mime
@@ -44,7 +45,7 @@ def _args(raw: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
     m = re.match(r'\{"(\w+)": "', raw)
     if m:
         body = raw[m.end():]
-        for cut in range(0, 8):                       # back off past a half-written escape at the cut
+        for cut in range(8):                       # back off past a half-written escape at the cut
             try:
                 return {m.group(1): json.loads('"' + body[:len(body) - cut] + '"'), "_partial": True}
             except ValueError:

@@ -35,17 +35,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Callable, Iterator
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
 
 try:                                   # imported as fhl.runtime.providers
-    from . import auth as _auth, imagefiles
+    from . import auth as _auth
+    from . import imagefiles
     from .calltrace import mark_cache_points
 except ImportError:                    # run as a script (container mode)
-    import auth as _auth  # noqa: E402
-    import imagefiles  # noqa: E402
-    from calltrace import mark_cache_points  # noqa: E402
+    import auth as _auth
+    import imagefiles
+    from calltrace import mark_cache_points
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
@@ -85,7 +87,7 @@ def iter_sse(lines: Any) -> Iterator[tuple[str | None, str]]:
         if line.startswith(":"):
             continue
         field, _, value = line.partition(":")
-        value = value[1:] if value.startswith(" ") else value
+        value = value.removeprefix(" ")
         if field == "event":
             event = value
         elif field == "data":
@@ -523,7 +525,7 @@ class _SocketTracker:
             setter(self.abort)
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         setter = getattr(self.agent, "_set_abort", None)
         if setter is not None:
             setter(None)
@@ -698,7 +700,7 @@ _INTERLEAVED_HOSTS = ("deepseek.com", "moonshot.ai", "moonshot.cn", "kimi.ai", "
                       "minimax.io", "minimax.cn", "minimaxi.com", "aliyuncs.com", "qwencloud.com")
 _INTERLEAVED_RE = re.compile(
     r"^(?:deepseek-(?:reasoner|r\d|v3\.2|v[4-9]|flash)|kimi-k[2-9]|glm-(?:4\.[5-9]|[5-9])|"
-    r"minimax-m[2-9]|qwen[3-9]|qwq)", re.I)
+    r"minimax-m[2-9]|qwen[3-9]|qwq)", re.IGNORECASE)
 _MISTRAL_MODELS = ("mistral", "codestral", "devstral", "ministral", "pixtral")
 
 def _chat_target(api_base: Any, model: Any) -> tuple[str, str, str]:

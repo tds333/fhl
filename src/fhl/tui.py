@@ -13,25 +13,38 @@ import re
 import textwrap
 import threading
 import time
-from typing import Any, Callable, Protocol
+from collections.abc import Callable
+from typing import Any, Protocol
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.buffer import Buffer
 from prompt_toolkit.clipboard import ClipboardData
 from prompt_toolkit.document import Document
 from prompt_toolkit.enums import EditingMode
-from prompt_toolkit.filters import Condition, vi_navigation_mode, vi_waiting_for_text_object_mode
+from prompt_toolkit.filters import (
+    Condition,
+    vi_navigation_mode,
+    vi_waiting_for_text_object_mode,
+)
 from prompt_toolkit.formatted_text import ANSI, to_formatted_text
 from prompt_toolkit.history import History
 from prompt_toolkit.input.ansi_escape_sequences import ANSI_SEQUENCES
 from prompt_toolkit.key_binding import KeyBindings
-from prompt_toolkit.key_binding.bindings.vi import TextObjectType, create_operator_decorator, vi_register_names
+from prompt_toolkit.key_binding.bindings.vi import (
+    TextObjectType,
+    create_operator_decorator,
+    vi_register_names,
+)
 from prompt_toolkit.key_binding.vi_state import InputMode
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.layout import ConditionalContainer, HSplit, Layout, Window
-from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl, UIContent, UIControl
+from prompt_toolkit.layout.controls import (
+    BufferControl,
+    FormattedTextControl,
+    UIContent,
+    UIControl,
+)
 from prompt_toolkit.layout.dimension import Dimension
-from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from prompt_toolkit.layout.processors import (
     AfterInput,
     ConditionalProcessor,
@@ -41,6 +54,7 @@ from prompt_toolkit.layout.processors import (
     TransformationInput,
 )
 from prompt_toolkit.layout.utils import explode_text_fragments
+from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from prompt_toolkit.selection import PasteMode, SelectionState, SelectionType
 from prompt_toolkit.utils import get_cwidth
 
@@ -85,7 +99,7 @@ def pad(text: str, width: int) -> str:
 
 def redraw_questions() -> None:
     """A question on screen draws the log above it again: what the model prints while a picker is open shows."""
-    for app in list(_questions):
+    for app in _questions:
         if app.is_running:
             app.invalidate()
 
@@ -170,7 +184,7 @@ class ScreenLog:
         self._parsed: dict[str, tuple[Fragments, int, str | None]] = {}
         self.query = ""                        # Ctrl-F: what is searched for, marked wherever it is shown
         self.found: Pos | None = None          # the match moved to last
-        self.marks: Callable[[], list[int]] = lambda: []   # the lines your messages start on (LogConsole)
+        self.marks: Callable[[], list[int]] = list   # the lines your messages start on (LogConsole)
         self._pressed = (0.0, (-1, -1))        # the last press, to tell a double click
 
     # a file for rich's Console
@@ -721,7 +735,7 @@ class InputArea:
 
     def __init__(self, host: Host, *, commands: dict[str, str], files: Any, history: History, style: Any,
                  needs_arg: set[str] = frozenset(), input: Any = None, output: Any = None,
-                 log: "ScreenLog | None" = None, vim: bool = False) -> None:
+                 log: ScreenLog | None = None, vim: bool = False) -> None:
         self.host, self.commands, self.files, self.needs_arg = host, commands, files, needs_arg
         self.buffer = InputBuffer(history=history, multiline=True, on_text_changed=lambda _: self._text_changed())
         self.find = Buffer(multiline=False, on_text_changed=lambda _: self._find_changed())   # Ctrl-F's query
@@ -822,6 +836,7 @@ class InputArea:
         import shlex
         import subprocess
         import tempfile
+
         from prompt_toolkit.application import run_in_terminal
 
         expand = getattr(self.host, "expand_pastes", lambda text: text)
@@ -850,7 +865,7 @@ class InputArea:
                 elif code == 0:
                     with open(path, encoding="utf-8", errors="replace") as f:
                         new = f.read()
-                    new = new[:-1] if new.endswith("\n") else new
+                    new = new.removesuffix("\n")
                     self.buffer.restore_document(Document(new, len(new)))
             finally:
                 os.unlink(path)
@@ -1257,7 +1272,7 @@ class InputArea:
                                   get_line_prefix=lambda line, wrap: [("class:accent.bold", "⌕ "),
                                                                       ("class:dim", "search: ")])
         finding = Condition(lambda: self.finding is not None)
-        rule = lambda: "class:rule.shell" if self.shell_mode() else "class:rule"     # noqa: E731
+        rule = lambda: "class:rule.shell" if self.shell_mode() else "class:rule"
         return HSplit([
             Window(FormattedTextControl(lambda: [("class:rule", " ┆")] if self.host.busy else []), height=1),
             ConditionalContainer(HSplit([Window(FormattedTextControl(self.host.activity), dont_extend_height=True,
@@ -1362,7 +1377,7 @@ class InputArea:
         pieces = [t for t in tail.split(" · ") if t]
         cost = [t for t in pieces if "$" in t]
         box = [t for t in pieces if "$" not in t]
-        size = lambda frags: sum(get_cwidth(t) for _, t in frags)            # noqa: E731
+        size = lambda frags: sum(get_cwidth(t) for _, t in frags)
         nominal = meter.bar_width(width, self.bar_kind) if level is not None else 0
 
         def build(n: int, with_cost: bool, with_hint: bool, with_box: bool) -> tuple[Fragments, Fragments, int, str]:

@@ -15,6 +15,7 @@ from typing import Any
 
 from fhl.runtime import pylaunch
 
+
 class Terminal:
     def __init__(self, cwd: Path, owner: str) -> None:
         if os.name != "posix":
