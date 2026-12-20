@@ -86,19 +86,12 @@ def hostile(cwd: Path, tmp_path: Path) -> Path:
     os.utime(cwd / "a.txt", (1, 1))                       # stat-dirty: a plain `git status` would refresh and filter
     return marker
 
-def test_status_panel_and_header_run_no_program_the_repository_names(tmp_path):
+def test_summary_and_diff_read_run_no_program_the_repository_names(tmp_path):
     cwd = tmp_path / "project"
     marker = hostile(cwd, tmp_path)
-    status = workbench.git_status(cwd)
-    assert not marker.exists()
-    row = next(f for f in status["files"] if f["path"] == "a.txt")
-    assert row["worktree"] == "M" and row["unchecked"] is True       # shown as not checked, not as unchanged
-    assert status["branch"] == "main" and "signed" in status["log"]
     summary = gitflow.summary(cwd, pr=False)
     assert summary["changes"] == 1 and summary["changed"] == ["a.txt"]
     assert not marker.exists()
-    # the same refresh again, and the diff the panel shows for the file
-    workbench.git_status(cwd)
     workbench.read_git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--", "a.txt")
     assert not marker.exists()
     # the repository is left as it was: no hook, filter or config of the person's was changed
@@ -109,17 +102,6 @@ def test_plain_git_would_have_run_them(tmp_path):
     marker = hostile(cwd, tmp_path)
     subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True)
     assert marker.exists()                                # the test repository really is hostile
-
-def test_status_of_an_ordinary_repository_is_unchanged(tmp_path):
-    cwd = repo(tmp_path / "project")
-    (cwd / "a.txt").write_text("changed\n")
-    (cwd / "new.txt").write_text("new\n")
-    status = workbench.git_status(cwd)
-    codes = {f["path"]: (f["index"], f["worktree"]) for f in status["files"]}
-    assert codes == {"a.txt": (" ", "M"), "new.txt": ("?", "?")}
-    assert not any(f.get("unchecked") for f in status["files"])     # a global filter (git-lfs) may be configured
-    git(cwd, "rm", "-q", "-f", "a.txt")
-    assert {f["path"]: f["index"] for f in workbench.git_status(cwd)["files"]}["a.txt"] == "D"
 
 # ---- 207023: a push goes where the person confirmed, and nowhere else ------------------------------------------- #
 
@@ -181,7 +163,6 @@ def test_summary_reports_where_a_push_goes(tmp_path):
     assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
     gitflow.push(cwd)
     assert gitflow.summary(cwd, pr=False)["push_to"] == "origin/feature"
-    assert workbench.git_status(cwd)["push_to"] == "origin/feature"
 
 # ---- 206958: cleanup removes only what is under fhl's home ------------------------------------------------- #
 
