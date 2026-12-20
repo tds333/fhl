@@ -1,8 +1,6 @@
 """Optional communication changes neither the default prompt nor the loop's stopping decision."""
 
-import ast
 import json
-from pathlib import Path
 
 import pytest
 
@@ -147,6 +145,3 @@ def test_prompt_reloads_do_not_duplicate_and_disabling_restores_original(tmp_pat
         assert a.prompt == expected_prompt(a.h)
     finally:
         srv.close()
-
-def test_progress_module_parses_on_python_39():
-    ast.parse(Path(progress.__file__).read_text(), feature_version=(3, 9))

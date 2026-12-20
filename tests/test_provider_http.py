@@ -1,12 +1,7 @@
-"""Provider HTTP headers on the wire, including the standalone runtime copied into containers."""
+"""Provider HTTP headers on the wire."""
 
-import os
-import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-
 import pytest
 
 from fake_providers import FakeChat, _Server
@@ -17,8 +12,7 @@ from fhl.runtime import agent as runtime, auth, providers
 
 @pytest.mark.parametrize("provider", ["openai-chat", "openai-responses"])
 @pytest.mark.parametrize("stream", [False, True], ids=["json", "sse"])
-@pytest.mark.parametrize("standalone", [False, True], ids=["package", "standalone"])
-def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, provider, stream, standalone):
+def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, provider, stream):
     if provider == "openai-chat":
         entry = {"content": "ok"}
         srv = FakeChat([entry if stream else ("json", entry)])
@@ -40,13 +34,7 @@ def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, pr
     monkeypatch.setattr(handler_class, "do_POST", check_user_agent)
     try:
         h = make_session(tmp_path, srv.url + "/v1", provider=provider, stream=stream)
-        if standalone:
-            result = subprocess.run([sys.executable, "-I", str(h / "src" / "agent.py")],
-                                    env={**os.environ, "FHL_SESSION": str(h)},
-                                    capture_output=True, text=True, timeout=20)
-            assert result.returncode == 0, result.stderr
-        else:
-            assert runtime.Agent(h).run() == 0
+        assert runtime.Agent(h).run() == 0
     finally:
         srv.close()
     assert meta(h)["finish_summary"] == "ok"
@@ -165,16 +153,6 @@ def test_model_list_and_sign_in_requests_pass_the_gateway_check(gateway):
     assert auth.post_form(f"{url}/oauth/token", {"grant_type": "refresh_token"}) == {"data": [{"id": "m1"}]}
     assert seen == [("GET", "/v1/models", f"fhl/{package_version("fhl")}"),
                     ("POST", "/oauth/token", f"fhl/{package_version("fhl")}")]
-
-def test_standalone_auth_requests_pass_the_gateway_check(gateway):
-    url, seen = gateway
-    code = ("import sys; sys.path.insert(0, sys.argv[1]); import auth; "
-            "auth.get_json(sys.argv[2] + '/v1/models'); auth.post_form(sys.argv[2] + '/oauth/token', {})")
-    result = subprocess.run([sys.executable, "-I", "-c", code, str(Path(auth.__file__).parent), url],
-                            capture_output=True, text=True, timeout=20)
-    assert result.returncode == 0, result.stderr
-    # Copied into a container the runtime has no package around it to ask for the version.
-    assert [agent for _, _, agent in seen] == ["fhl", "fhl"]
 
 def test_reasoning_check_sends_the_user_agent(tmp_path):
     srv = FakeResponses([[say("17:45")], [say("17:45")]])

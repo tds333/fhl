@@ -53,15 +53,8 @@ class SnapshotConflict(SnapshotError):
 
 def store_for(workdir: Path) -> Path:
     """The folder's snapshot repository, shared by every session that works in it."""
-    try:
-        from fhl.runtime.auth import data_home
-        root = data_home()
-    except ImportError:                              # pragma: no cover  (the runtime copied without its package)
-        base = os.environ.get("FHL_DATA_HOME")
-        if not base:
-            xdg = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-            base = str(Path(xdg) / "fhl")
-        root = Path(base)
+    from fhl.runtime.auth import data_home
+    root = data_home()
     key = hashlib.sha256(str(workdir.resolve()).encode("utf-8")).hexdigest()[:16]
     return root / "snapshots" / f"{workdir.resolve().name or 'root'}-{key}"
 

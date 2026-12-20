@@ -17,7 +17,6 @@ def test_ci_runs_the_suite_on_linux_and_macos_with_python_315():
     assert 'python-version: "3.15"' in source
     assert "uv sync --locked --group dev" in source
     assert "pytest -q" in source
-    assert "src/fhl/runtime" in source
 
 def test_release_runs_ci_and_publishes_on_version_tags():
     source = (WORKFLOWS / "release.yml").read_text()

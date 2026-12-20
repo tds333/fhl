@@ -1,9 +1,7 @@
 """Opt-in summaries use only scripted APIs, and preserve usable native history."""
 
-import ast
 import copy
 import json
-from pathlib import Path
 
 import pytest
 
@@ -302,11 +300,6 @@ def test_concurrent_transcript_edit_wins(tmp_path):
     assert not a.compact_context()
     assert a.items == changed and transcript(a.h) == changed
     assert not list(a.out_dir.glob("compaction-*.json"))
-
-def test_runtime_stays_python315_compatible():
-    for name in ("agent.py", "compaction.py"):
-        path = Path(__file__).parents[1] / "src" / "fhl" / "runtime" / name
-        ast.parse(path.read_text(), feature_version=(3, 15))
 
 @pytest.mark.parametrize("error", ["maximum context length exceeded", "prompt is too long",
                                   "input token count exceeds the maximum", "exceeds the available context size"])

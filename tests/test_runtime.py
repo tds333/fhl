@@ -1,6 +1,6 @@
 """Offline tests for the runtime: a fake Responses API scripts the model; bash, files and the loop are real.
 
-The loop, the editable context, the runner and the tools:
+The loop, the editable context and the tools:
 API key header, /v1 base URL, the templated transcript path and per-model pricing, and the model-facing harness
 (two tools, images through the transcript, tool errors returned, tool calls without a result repaired).
 """
@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from importlib.metadata import version as package_version
-from fakes import (FakeResponses, call, developer_texts, expected_prompt, load_runtime, make_session, meta, run_runner,
+from fakes import (FakeResponses, call, developer_texts, expected_prompt, load_runtime, make_session, meta,
                    say, send_sse, transcript)
 
 def serve(handler_cls):
@@ -212,7 +212,6 @@ def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_pa
             "c = json.loads(p.read_text())",
             "c.update(model='replacement-model', reasoning_effort='low', max_turns=1, api_base='http://127.0.0.1:1')",
             "p.write_text(json.dumps(c))",
-            "with (h / 'src' / 'agent.py').open('a') as f: f.write('\\ndef broken(:\\n')",
             "PY",
         ])
         return [call("bash", 3, command=command)]
@@ -226,11 +225,10 @@ def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_pa
     try:
         h = make_session(tmp_path, srv.url)
         approved_prompt = expected_prompt(h)
-        result = run_runner(h)
+        assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()
 
-    assert result.returncode == 0, result.stderr
     assert len(srv.requests) == 4
     prefix = srv.requests[1]["input"]
     sent = srv.requests[3]["input"]
@@ -252,7 +250,6 @@ def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_pa
     assert m["restarts"] == m["crashes"] == m["prompt_reloads"] == m["config_reloads"] == 0
     assert (tmp_path / "work" / "hello.txt").read_text() == "hello\n"
     assert (h / "log" / "outputs" / "t002_c1.txt").read_text().count("dispensable-stage-two-detail") >= 1
-    assert "def broken(:" in (h / "src" / "agent.py").read_text()
 
 def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
     srv = FakeResponses([
@@ -261,10 +258,9 @@ def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
     ])
     try:
         h = make_session(tmp_path, srv.url)
-        result = run_runner(h)
+        assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()
-    assert result.returncode == 0, result.stderr
     sent = srv.requests[1]["input"]
     assert sent[0] == srv.requests[0]["input"][0]
     assert any("could not be loaded" in t for t in developer_texts(sent))
@@ -311,18 +307,17 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
     try:
         h = make_session(tmp_path, url, max_turns=1 if resume else 4)
         if resume:
-            assert run_runner(h).returncode == 0
+            assert load_runtime(h).Agent(h).run() == 0
             assert meta(h)["transcript_edit_pending"] is True
             good = json.loads((h / ".state" / "transcript.last_good.json").read_text())["items"]
             assert good == requests[0]["input"]
             config = json.loads((h / "config.json").read_text())
             config["max_turns"] = 4
             (h / "config.json").write_text(json.dumps(config))
-        result = run_runner(h)
+        assert load_runtime(h).Agent(h).run() == 0
     finally:
         server.shutdown()
         server.server_close()
-    assert result.returncode == 0, result.stderr
     assert len(requests) == 3
     assert requests[2]["input"][0] == requests[0]["input"][0]
     assert not any(i.get("call_id") == "orphan" for i in transcript(h))
@@ -333,26 +328,13 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
     assert len([item for item in journal if item["kind"] == "transcript_revert"]) == 1
     assert "; retrying in " not in (h / "log" / "harness.log").read_text()
 
-# ---- runner and failure handling ------------------------------------------------------------------------------------- #
-@pytest.mark.parametrize("exit_code", [1, 75])
-def test_runner_propagates_failure_without_restart(tmp_path, exit_code):
-    h = make_session(tmp_path, "http://127.0.0.1:1")
-    (h / "src" / "agent.py").write_text(
-        "from pathlib import Path\n"
-        "with Path('invocations').open('a') as f: f.write('started\\n')\n"
-        f"raise SystemExit({exit_code})\n"
-    )
-    result = run_runner(h, timeout=10)
-    assert result.returncode == exit_code
-    assert (h / "invocations").read_text() == "started\n"
-
+# ---- failure handling ------------------------------------------------------------------------------------------------ #
 def test_unhandled_runtime_error_is_recorded_as_stopped(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     config = json.loads((h / "config.json").read_text())
     config["max_turns"] = {"invalid": "type"}
     (h / "config.json").write_text(json.dumps(config))
-    result = run_runner(h, timeout=10)
-    assert result.returncode == 1
+    assert load_runtime(h).main() == 1
     assert meta(h)["status"] == "error" and meta(h)["crashes"] == 1
     assert "TypeError" in (h / ".state" / "last_error.txt").read_text()
 

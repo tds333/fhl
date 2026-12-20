@@ -18,17 +18,9 @@ uv run --no-sync pytest -q
 While iterating locally, run `ruff check` and only the directly affected test file(s); leave the full cross-OS suite to
 GitHub CI rather than running single-threaded `uv run pytest -q` after every edit.
 
-When changing `src/fhl/runtime/`, verify stdlib-only Python 3.15 imports:
-
-```bash
-uv run --no-project --python 3.15 python -I -c \
-  "import sys; sys.path.insert(0, 'src/fhl/runtime'); import agent, providers, auth, shellenv, wsclient, calltrace"
-```
-
 ## Layout
 
-- `src/fhl/runtime/`: the agent loop and providers. Standard library only, and it must import on Python 3.15,
-  because it is copied into task containers. Do not add a dependency or syntax newer than Python 3.15.
+- `src/fhl/runtime/`: the agent loop and providers. Python 3.15+.
 - `src/fhl/`: the command line and the interactive interface (prompt_toolkit, rich), Python 3.15+.
 - `packaging/`: PyInstaller entry point and script for the standalone `fhl` binary.
 - `src/fhl/mcp.py`: the MCP client behind `fhl mcp`. Servers are reached from bash; they are never turned

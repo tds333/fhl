@@ -41,14 +41,9 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Self, cast
 
-try:                                   # imported as fhl.runtime.providers
-    from . import auth as _auth
-    from . import imagefiles
-    from .calltrace import mark_cache_points
-except ImportError:                    # run as a script (container mode)
-    import auth as _auth  # ty: ignore[import-not-found]
-    import imagefiles  # ty: ignore[import-not-found]
-    from calltrace import mark_cache_points  # ty: ignore[import-not-found]
+from . import auth as _auth
+from . import imagefiles
+from .calltrace import mark_cache_points
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
@@ -478,10 +473,7 @@ class Responses:
         return result
 
 def _wsclient() -> Any:
-    try:
-        from . import wsclient
-    except ImportError:                  # the runtime run as a script: its own directory holds the siblings
-        import wsclient  # ty: ignore[import-not-found]
+    from . import wsclient
     return wsclient
 
 def _abort_socket(sock: Any) -> None:
@@ -1829,7 +1821,7 @@ def api_key(env_name: str | None) -> str | None:
     if not value:
         try:
             value = _auth.Store().api_keys().get(env_name)
-        except Exception:  # noqa: BLE001  (a task container without a home directory has no saved keys)
+        except Exception:  # noqa: BLE001  (a process without a home directory has no saved keys)
             return None
     return value.strip() if value else None
 

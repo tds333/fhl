@@ -198,16 +198,10 @@ def prepare(items: list[dict[str, Any]], keep_tokens: int) -> dict[str, Any] | N
 def serialize(items: list[dict[str, Any]], provider: Any) -> str:
     # Conversion is only for the summary prompt. Never round-trip the retained native messages.
     if provider.name == "openai-chat":
-        try:
-            from .providers import chat_to_responses
-        except ImportError:
-            from providers import chat_to_responses  # ty: ignore[import-not-found]
+        from .providers import chat_to_responses
         items = chat_to_responses(items)
     elif provider.name == "anthropic":
-        try:
-            from .providers import to_responses
-        except ImportError:
-            from providers import to_responses  # ty: ignore[import-not-found]
+        from .providers import to_responses
         items = to_responses(items)
     lines = []
     for item in items:

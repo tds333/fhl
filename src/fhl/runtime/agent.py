@@ -9,14 +9,13 @@ time:
   task.md           the task statement (first user message)
   transcript.json   the input items sent to the model, rewritten after every turn; an edited file replaces the in-memory
                     transcript before the next call (reverted, with the error shown, if the API rejects it)
-  src/              this code when the runtime is copied into a container; edits are not reloaded
   log/              journal.jsonl (every call/tool/note), harness.log, outputs/ (full tool outputs), result.md
 
 The call trace (every request as sent, every outcome, every context edit: calltrace.py) is kept outside this tree, in
 calltrace.trace_dir(root), where the model does not look for the context it removed.
   .state/           meta.json (counters, hashes), transcript.last_good.json, last_error.txt
 
-Standard library only, Python 3.15+: the runtime is copied into task containers that have Python 3.15.
+Standard library only, Python 3.15+.
 """
 
 import base64
@@ -51,23 +50,14 @@ try:
 except ImportError:
     fcntl = None  # type: ignore[assignment]
 
-try:                                   # imported as fhl.runtime.agent
-    from . import auth as _auth
-    from . import calltrace as _trace
-    from . import compaction as _compaction
-    from . import imagefiles as _images
-    from . import progress as _progress
-    from . import providers as _providers
-    from . import shellenv as _shellenv
-except ImportError:                    # run as a script (container mode): its own directory holds the siblings
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import auth as _auth  # ty: ignore[import-not-found]
-    import calltrace as _trace  # ty: ignore[import-not-found]
-    import compaction as _compaction  # ty: ignore[import-not-found]
-    import imagefiles as _images  # ty: ignore[import-not-found]
-    import progress as _progress  # ty: ignore[import-not-found]
-    import providers as _providers  # ty: ignore[import-not-found]
-    import shellenv as _shellenv  # ty: ignore[import-not-found]
+from . import auth as _auth
+from . import calltrace as _trace
+from . import compaction as _compaction
+from . import imagefiles as _images
+from . import progress as _progress
+from . import providers as _providers
+from . import shellenv as _shellenv
+
 # Re-exported: the stream helpers live with the providers.
 StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamInterrupted
 iter_sse, read_stream = _providers.iter_sse, _providers.read_stream
@@ -682,10 +672,10 @@ class Agent:
     # Session metadata can retain an older version after an upgrade.
     user_agent = f"fhl/{VERSION}" if VERSION else "fhl"
 
-    def __init__(self, root: Path = H) -> None:
-        self.h = root
-        self.log_dir = root / "log"
-        self.state_dir = root / ".state"
+    def __init__(self, root: Path | None = None) -> None:
+        self.h = root if root is not None else H
+        self.log_dir = self.h / "log"
+        self.state_dir = self.h / ".state"
         self.out_dir = self.log_dir / "outputs"
         for d in (self.log_dir, self.state_dir, self.out_dir):
             d.mkdir(parents=True, exist_ok=True)
@@ -722,7 +712,7 @@ class Agent:
         self._ws_off = False                           # the service refused WebSocket mode: HTTP for the session
         self._inbox: list[tuple[str, list[dict[str, Any]]]] = []  # keep each message paired with its images
         self._inbox_lock = threading.Lock()
-        self.trace = _trace.Trace(_trace.trace_dir(root))   # what each call sent and got back; out of the model's view
+        self.trace = _trace.Trace(_trace.trace_dir(self.h))  # what each call sent and got back; out of the model's view
         self._req: int | None = None                    # the request being sent in this attempt (trace number)
         self._summary = ""                              # the reasoning summary part being streamed
         self._compacting = False

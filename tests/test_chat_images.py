@@ -1,9 +1,7 @@
 """Malformed image wrappers must not poison Chat Completions requests or resumed conversations (#70)."""
 
-import ast
 import copy
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -272,7 +270,3 @@ def test_a_schema_error_naming_image_url_is_not_an_image_rejection(tmp_path):
     assert len(srv.requests) == 1
     assert NATIVE in parts(transcript(h))
     assert not [e for e in journal(h) if e["kind"] == "image_strip"]
-
-def test_runtime_changes_stay_python315_compatible():
-    for name in ("providers.py", "agent.py"):
-        ast.parse(Path(providers.__file__).with_name(name).read_text(), feature_version=(3, 15))

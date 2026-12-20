@@ -21,10 +21,6 @@ lint: ## Run code checks
 type-check: ## Run code type checks
 	uv run ty check src
 
-.PHONY: runtime-check
-runtime-check: ## Verify stdlib-only runtime imports on Python 3.15
-	uv run --no-project --python 3.15 python -I -c "import sys; sys.path.insert(0, '$(SRC_DIR)/fhl/runtime'); import agent, providers, auth, shellenv, wsclient, calltrace"
-
 .PHONY: test
 test: ## Run the test suite in parallel with pytest-xdist
 	uv run --no-sync pytest -q

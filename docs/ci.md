@@ -7,7 +7,7 @@ by the release workflow.
 
 | Check | Coverage |
 | --- | --- |
-| Test | `uv sync --locked --group dev`, Python 3.15 runtime imports, and `pytest -q` on Ubuntu and macOS |
+| Test | `uv sync --locked --group dev` and `pytest -q` on Ubuntu and macOS |
 
 `pytest-xdist` runs tests in parallel by default (`-n auto`); pass `-n 0` when debugging one process.
 JUnit and slow-test reporting are not configured; the test command is the same one used locally.

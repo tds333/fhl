@@ -31,15 +31,12 @@ try:
 except ImportError:  # Windows: refreshes are not serialized across processes
     fcntl = None  # type: ignore[assignment]
 
-if __package__:
-    from importlib.metadata import PackageNotFoundError
-    from importlib.metadata import version as _package_version
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _package_version
 
-    try:
-        _version = _package_version("fhl")
-    except PackageNotFoundError:
-        _version = ""
-else:                                                # copied into a container without the package metadata
+try:
+    _version = _package_version("fhl")
+except PackageNotFoundError:
     _version = ""
 # Some gateways refuse urllib's own "Python-urllib/3.x" (Cloudflare answers 403, error 1010).
 USER_AGENT = f"fhl/{_version}" if _version else "fhl"

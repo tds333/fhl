@@ -1,11 +1,9 @@
-"""Test helpers: a scripted Responses API and a session directory laid out the way container mode uses it."""
+"""Test helpers: a scripted Responses API and a session directory."""
 
 import base64
-import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -17,17 +15,17 @@ from pathlib import Path
 SERVER_POLL_INTERVAL = 0.02
 
 PKG = Path(__file__).resolve().parents[1] / "src" / "fhl"
-RUNTIME = PKG / "runtime"
 PROMPT = PKG / "prompt.md"
+from fhl.runtime import agent as runtime_agent
+
+RETRY_DELAY_S = runtime_agent.RETRY_DELAY_S
 TEST_PRICING = {"input": 1e-5, "cached_input": 1e-6, "output": 5e-5}
 
 def load_runtime(session: Path):
     os.environ["FHL_SESSION"] = str(session)
-    spec = importlib.util.spec_from_file_location("fhl_runtime_under_test", RUNTIME / "agent.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["fhl_runtime_under_test"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    runtime_agent.H = session
+    runtime_agent.RETRY_DELAY_S = RETRY_DELAY_S
+    return runtime_agent
 
 def send_json(handler, status, payload, headers=None):
     data = json.dumps(payload).encode()
@@ -113,11 +111,11 @@ def say(text):
             "content": [{"type": "output_text", "text": text, "annotations": []}]}
 
 def make_session(tmp_path: Path, url: str, **config) -> Path:
-    """A session dir as container mode lays it out: src/ (the runtime), prompt.md, task.md, config.json."""
+    """A session dir: prompt.md, task.md, config.json."""
     h = tmp_path / "session"
     work = tmp_path / "work"
+    h.mkdir(parents=True)
     work.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(RUNTIME, h / "src", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copyfile(PROMPT, h / "prompt.md")
     (h / "task.md").write_text("Create hello.txt containing hello.\n")
     cfg = {"api_base": url, "model": "fake", "workdir": str(work), "bash_timeout_s": 20,
@@ -125,10 +123,6 @@ def make_session(tmp_path: Path, url: str, **config) -> Path:
     cfg.update(config)
     (h / "config.json").write_text(json.dumps(cfg))
     return h
-
-def run_runner(h: Path, timeout=120) -> subprocess.CompletedProcess:
-    return subprocess.run(["bash", str(h / "src" / "run.sh")], env={**os.environ, "FHL_SESSION": str(h)},
-                          capture_output=True, text=True, timeout=timeout)
 
 def expected_prompt(h: Path, image_part: str = "an input_image part") -> str:
     return PROMPT.read_text().replace("{transcript_path}", str(h / "transcript.json")).replace("{image_part}", image_part)
