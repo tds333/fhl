@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/fhl
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          python-version: "3.15"
+      - name: Tag matches the package version
+        run: |
+          version=$(uv run --locked --no-dev python -c "from importlib.metadata import version; print(version('fhl'))")
+          test "v$version" = "$GITHUB_REF_NAME" || {
+            echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1;
+          }
+      - run: uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1

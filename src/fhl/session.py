@@ -1,0 +1,567 @@
+"""Sessions on disk and the context the first message carries (environment, AGENTS.md).
+
+A session is a runtime directory under $FHL_DATA_HOME/sessions/<id>/ with the runtime's usual layout (prompt.md,
+config.json, transcript.json, log/, .state/) plus session.json (cwd, created, mode).
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import platform
+import re
+import subprocess
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # type: ignore[assignment]
+
+from fhl import config as fhl_config, safepath
+from fhl.runtime import auth, imagefiles
+
+PROMPT = Path(__file__).resolve().parent / "prompt.md"
+TRASHED_AT = ".trashed-at"
+# Appended to the system prompt in interactive sessions only; headless runs use prompt.md unchanged.
+INTERACTIVE_NOTE = ("\nThis is an interactive session with a person. A reply without a tool call ends your turn and is "
+                    "shown to them; their next message continues the session.\n")
+PROJECT_FILE = "AGENTS.md"
+
+
+def sessions_dir() -> Path:
+    return auth.data_home() / "sessions"
+
+
+def create(cwd: Path | None, *, interactive: bool, overrides: dict[str, Any] | None = None,
+           project: bool = True, worktree: dict[str, Any] | None = None) -> Path:
+    sid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    d = sessions_dir() / sid
+    d.mkdir(parents=True)
+    if cwd is None:
+        project = False
+        # Outside the session: trashing its conversation must not remove files a branch still works on.
+        cwd = (auth.data_home() / "workspaces" / sid).resolve()
+        cwd.mkdir(parents=True)
+    prompt = PROMPT.read_text(encoding="utf-8")
+    (d / "prompt.md").write_text(prompt + (INTERACTIVE_NOTE if interactive else ""), encoding="utf-8")
+    config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides)
+    # Decided once, when the session starts: a folder the person has not said they trust keeps its AGENTS.md and
+    # project skills out of the context, wherever the session was started from.
+    # a worktree of a project (its own branch and folder) is trusted as the project's main folder is
+    trusted_in = Path(worktree["project"]) if worktree else cwd
+    config.setdefault("project_instructions", trust(trusted_in) is True if project else False)
+    if not project:
+        config.update(workdir=str(cwd), project_instructions=False)
+    (d / "config.json").write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
+    info = {"id": sid, "cwd": str(cwd), "project": str(cwd) if project else None,
+            "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "interactive": interactive}
+    if worktree and project:
+        info.update(project=str(worktree["project"]), worktree={k: str(worktree.get(k) or "")
+                                                                 for k in ("branch", "base")})
+    (d / "session.json").write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
+    return d
+
+
+def project_path(info: dict[str, Any]) -> str | None:
+    """The selected folder, not the working directory; older sessions were always started in a project."""
+    return info.get("project", info.get("cwd"))
+
+
+def info(d: Path) -> dict[str, Any]:
+    try:
+        data = json.loads((d / "session.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    try:
+        meta = json.loads((d / ".state" / "meta.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    data["turns"] = meta.get("turn", 0)
+    data["updated"] = (d / ".state" / "meta.json").stat().st_mtime if meta else (d / "session.json").stat().st_mtime
+    # when the person last sent a message: what lists are ordered by, so a session does not move while it works
+    try:
+        records = json.loads((d / "messages.json").read_text(encoding="utf-8"))
+        data["asked"] = float(records[-1]["time"]) if records else 0.0
+        data["has_messages"] = bool(records)
+    except (FileNotFoundError, ValueError, KeyError, TypeError, IndexError):
+        data["asked"], data["has_messages"] = 0.0, False
+    data["asked"] = data["asked"] or data["updated"]
+    data["title"] = data.get("title") or first_user_text(d)
+    data["path"] = d
+    data["meta"] = meta
+    return data
+
+
+def _transcript_items(d: Path) -> list[dict[str, Any]]:
+    """Read transcript.json whether wrapped in {"items": [...]} or edited as a bare list."""
+    try:
+        data = json.loads((d / "transcript.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError, OSError):
+        return []
+    items = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return []
+    return [it for it in items if isinstance(it, dict)]
+
+
+def first_user_text(d: Path) -> str:
+    """The person's first words in the session, without the context block that precedes them."""
+    for it in _transcript_items(d):
+        if it.get("role") == "user":
+            content = it.get("content") or []
+            # Chat Completions keeps a message without images as a bare string, the other APIs as a list of parts
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list):
+                text = "".join(c["text"] for c in content if isinstance(c, dict) and isinstance(c.get("text"), str))
+            else:
+                text = ""
+            text = text.rsplit("</context>", 1)[-1].strip()
+            return clip_title(text.splitlines()[0]) if text else ""
+    return ""
+
+
+def clip_title(line: str, limit: int = 80) -> str:
+    """A first line too long to be a title, ended at a word with an ellipsis: cut mid-word, it reads as a fault."""
+    if len(line) <= limit:
+        return line
+    cut = line[:limit - 1]
+    space = cut.rfind(" ")
+    if space > limit // 2:                            # text without spaces (Chinese, a path) is cut where it is
+        cut = cut[:space]
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def all_sessions() -> list[dict[str, Any]]:
+    """Every session the person has sent a message in, or that has run a model call; the one they wrote to last
+    first."""
+    root = sessions_dir()
+    if not root.is_dir():
+        return []
+    found = [info(d) for d in root.iterdir() if d.is_dir() and (d / "session.json").exists()]
+    return sorted((s for s in found if s.get("turns") or s.get("has_messages")), key=lambda s: s["asked"],
+                  reverse=True)
+
+
+def find(prefix: str) -> Path | None:
+    root = sessions_dir()
+    matches = [d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)] if root.is_dir() else []
+    return matches[0] if len(matches) == 1 else None
+
+
+def fork(d: Path, items: list[dict[str, Any]] | None = None, messages: list[dict[str, Any]] | None = None,
+         rewind_users: int | None = None) -> Path:
+    """A new session in *d*'s folder holding its conversation: the transcript (or *items*, the part of it kept),
+    the journal it is shown from (with a rewind of every message from number *rewind_users* on), the message
+    records (or *messages*), the images and the file snapshots; titled "… (branch)". *d* is left as it is, and so
+    are the files in the folder: both sessions work on them. (/fork in the terminal, `--resume ID --fork`.)"""
+    import shutil
+
+    from fhl.runtime.agent import Agent
+    if items is None:
+        items = _transcript_items(d)
+    src = info(d)
+    new = create(Path(src.get("cwd") or Path.cwd()), interactive=bool(src.get("interactive", True)),
+                 project=project_path(src) is not None)
+    for name in ("config.json", "prompt.md", "snapshots.json"):
+        if (d / name).exists():
+            shutil.copy2(d / name, new / name)
+    for name in ("images", imagefiles.DIRECTORY, "snapshots.git"):
+        if (d / name).is_dir():
+            shutil.copytree(d / name, new / name)
+    (new / "log").mkdir(exist_ok=True)
+    if (d / "log" / "journal.jsonl").exists():
+        shutil.copy2(d / "log" / "journal.jsonl", new / "log" / "journal.jsonl")
+    meta = {}
+    try:
+        meta = json.loads((d / ".state" / "meta.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        pass
+    if rewind_users is not None:                    # what came after, taken back as a rewind takes it back
+        with open(new / "log" / "journal.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": round(time.time(), 3), "turn": meta.get("turn", 0), "kind": "rewind",
+                                "users": rewind_users}) + "\n")
+    if messages is None:
+        try:
+            messages = json.loads((d / "messages.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            messages = []
+    fhl_config._atomic_write_json(new / "messages.json", messages)
+    (new / ".state").mkdir(exist_ok=True)
+    meta = {**meta, "status": "idle", "finish_summary": None}
+    fhl_config._atomic_write_json(new / ".state" / "meta.json", meta)
+    copy = Agent(new)                               # writes the transcript with its hash and last good copy
+    copy.log_to_stderr = False
+    copy.start()
+    copy.items = list(items)
+    copy.save_transcript()
+    copy.save_meta()
+    title = src.get("title") or "Untitled"
+    set_title(new, title if title.endswith("(branch)") else f"{title} (branch)")
+    return new
+
+
+@contextlib.contextmanager
+def locked(d: Path) -> Iterator[None]:
+    """Keep a session idle until its directory has moved or been removed."""
+    if fcntl is None:
+        yield
+        return
+    # A session that never ran has no lock yet. Create it only inside the managed session folder.
+    lock = safepath.check_within(sessions_dir(), d / ".state" / "session.lock")
+    lock.parent.mkdir(exist_ok=True)
+    with os.fdopen(os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "r+") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("the model is working in that session in another fhl; stop it there "
+                               "first") from None
+        yield
+
+
+def trash(d: Path) -> Path:
+    """Take a session out of every list by moving it to trash/ under fhl's home:
+    not deleted, so a mistake can be undone by moving it back. Refused while a turn runs in it elsewhere."""
+    with locked(d):
+        return _move_to_trash(d)
+
+
+def _move_to_trash(d: Path) -> Path:
+    import shutil
+    target = auth.data_home() / "trash" / d.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        target = target.with_name(f"{d.name}-{int(time.time())}")
+    # Write the timestamp before the session becomes visible to gc.
+    (d / TRASHED_AT).touch()
+    shutil.move(str(d), str(target))
+    return target
+
+
+def set_title(d: Path, title: str) -> None:
+    path = d / "session.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["title"] = title
+    fhl_config._atomic_write_json(path, data)
+
+
+TITLE_PROMPT = ("You name conversations. Given the start of one, reply with a title for it and nothing else: at most "
+                "six words, in the language the person writes in, without quotes, Markdown or a full stop. Do not "
+                "call a tool.")
+
+
+def auto_titles() -> bool:
+    return fhl_config.load_settings().get("session_titles", "auto") != "off"
+
+
+def auto_title(d: Path) -> str | None:
+    """Name a session after its first exchange, with one small call to its own model, and keep the name. Nothing is
+    done when the person named it already, or when the call fails: the first line of their message stays the name.
+    The model of the session never sees this call, and its tokens are not in the session's cost."""
+    import tempfile
+
+    from fhl import export
+    from fhl.runtime.agent import Agent
+    if json.loads((d / "session.json").read_text(encoding="utf-8")).get("title"):
+        return None
+    entries = list(export.timeline(d))
+    asked = next((e["text"] for e in entries if e["kind"] == "user" and not e.get("queued")), "").strip()
+    said = next((e["text"] for e in entries if e["kind"] == "assistant"), "").strip()
+    if not asked:
+        return None
+    cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="fhl-title-") as td:
+        h = Path(td) / "title"
+        h.mkdir()
+        cfg.update({"workdir": td, "reasoning_effort": "low", "max_turns": 1, "status_line": False,
+                    "progress_updates": False})
+        (h / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        (h / "prompt.md").write_text(TITLE_PROMPT, encoding="utf-8")
+        agent = Agent(h)
+        agent.log_to_stderr = False
+        try:
+            agent.start()
+            text = f"The person wrote:\n{asked[:2000]}" + (f"\n\nThe reply began:\n{said[:1000]}" if said else "")
+            agent.items = [agent.provider.user([{"type": "input_text", "text": text}])]
+            _, calls, reply = agent.provider.digest(agent.call_model(), False)
+        except Exception:  # noqa: BLE001  -- a name is a nicety: any failure leaves the session as it was
+            return None
+    title = clean_title(reply)
+    if not title or calls or json.loads((d / "session.json").read_text(encoding="utf-8")).get("title"):
+        return None                                   # named by the person meanwhile: theirs stays
+    set_title(d, title)
+    return title
+
+
+def clean_title(reply: str) -> str:
+    line = next((x for x in (reply or "").strip().splitlines() if x.strip()), "")
+    for _ in range(2):                                # **Title: "x"**: the wrapping, the label, the wrapping again
+        line = line.strip().lstrip("#").strip().strip("*_`\"'“”‘’「」『』").strip()
+        line = re.sub(r"^(title|标题)\s*[:：]\s*", "", line, flags=re.I)
+    return line.rstrip(".。!！").strip()[:80]
+
+
+def export_markdown(d: Path, max_output_lines: int = 60) -> str:
+    """The whole session as Markdown, from its journal: every message, command, output, patch and context edit,
+    including what the model later removed from its own context."""
+    s = info(d)
+    meta = s.get("meta") or {}
+    cfg: dict[str, Any] = {}
+    try:
+        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        pass
+    out = [f"# {s.get('title') or d.name}", "",
+           f"fhl session `{d.name}` · {s.get('cwd')} · {cfg.get('provider', 'openai-responses')} "
+           f"{cfg.get('model')} · started {s.get('created')}", ""]
+    fence = "````"
+    open_console = False
+    from fhl import export
+    known = export._known_calls(d)
+    try:
+        lines = (d / "log" / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        lines = []
+    for raw in lines:
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        kind = ev.get("kind")
+        if open_console and kind in ("user", "assistant", "tool_call", "transcript_edit", "interrupt"):
+            out += [fence, ""]
+            open_console = False
+        if kind == "user" and not ev.get("context_only"):
+            text = export.user_text(str(ev.get("text", "")))
+            out += ["## You" + (" (queued while the model worked)" if ev.get("queued") else ""), "", text, ""]
+        elif kind == "user":
+            out += ["## You (shared)", "", f"{fence}text", str(ev.get("text", "")), fence, ""]
+        elif kind == "assistant" and ev.get("text"):
+            out += ["## Model", "", str(ev["text"]), ""]
+        elif kind == "tool_call":
+            args = export._args(str(ev.get("args") or ""), known)
+            if ev.get("tool") == "bash":
+                out += [f"{fence}console", f"$ {args.get('command', '')}"]
+                open_console = True
+            elif ev.get("tool") == "apply_patch":
+                out += [f"{fence}diff", str(args.get("patch", "")).strip(), fence, ""]
+            elif ev.get("tool") == "finish":
+                out += [f"**Finished:** {args.get('summary', '')}", ""]
+            else:
+                out += [f"`{ev.get('tool')}` {json.dumps(args)}", ""]
+        elif kind == "tool_result" and ev.get("tool") == "bash":
+            if not open_console:
+                out += [f"{fence}console"]
+            text = ""
+            try:
+                text = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace").split("\n", 1)[-1]
+            except (OSError, ValueError):
+                pass
+            body = text.rstrip("\n").splitlines()
+            if len(body) > max_output_lines:
+                body = body[: max_output_lines // 2] + [f"… {len(body) - max_output_lines} lines …"] + body[-max_output_lines // 2:]
+            status = "killed (timeout)" if ev.get("killed") else f"exit {ev.get('exit_code')}"
+            out += [*body, f"[{status}, {ev.get('duration_s')}s]", fence, ""]
+            open_console = False
+        elif kind == "transcript_edit" and ev.get("viewed"):
+            from fhl.ui import viewed_note
+            out += [f"> ◉ The model viewed {viewed_note(ev['viewed'])}", ""]
+        elif kind == "transcript_edit":
+            who = "You edited" if ev.get("when") == "between turns" else "The model edited"
+            from fhl.ui import edit_note
+            note = edit_note({**ev, "before": ev.get("items_before"), "after": ev.get("items_after")})
+            out += [f"> ↺ {who} the context: {note}", ""]
+        elif kind == "interrupt":
+            out += ["> ⏹ interrupted", ""]
+    if open_console:
+        out += [fence, ""]
+    m = meta
+    if m:
+        cached = 100 * m.get("cached_tokens", 0) / m["input_tokens"] if m.get("input_tokens") else 0
+        out += ["---", "", f"{m.get('model_calls', 0)} model calls · {m.get('tool_calls', 0)} tool calls · input "
+                f"{m.get('input_tokens', 0):,} tokens ({cached:.0f}% cached) · output {m.get('output_tokens', 0):,} · "
+                + (f"${m.get('cost_usd', 0):.2f} at API prices" if m.get("cost_known", True) else "cost unknown"), ""]
+    return "\n".join(out)
+
+
+def for_cwd(cwd: Path, interactive_only: bool = True) -> list[dict[str, Any]]:
+    """Sessions started in *cwd* (the interactive ones, unless told otherwise), most recently used first."""
+    root = sessions_dir()
+    if not root.is_dir():
+        return []
+    found = [info(d) for d in root.iterdir() if d.is_dir()]
+    return sorted((s for s in found if s.get("cwd") == str(cwd) and (s.get("turns") or s.get("has_messages"))
+                   and (s.get("interactive") or not interactive_only)), key=lambda s: s["asked"], reverse=True)
+
+
+# ---- context for the first message ------------------------------------------------------------------------------- #
+# Git run by fhl itself in a folder nobody has looked at yet: a repository's own .git/config can name a command
+# (core.fsmonitor) that `git ls-files` or `git status` would run, so opening a folder would run code from it.
+GIT = ("git", "-c", "core.fsmonitor=false")
+
+
+def git_root(cwd: Path) -> Path | None:
+    try:
+        out = subprocess.run([*GIT, "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True, text=True,
+                             timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+
+
+def project_key(cwd: Path) -> str:
+    """What a trust decision is recorded for: the repository a folder is in, or the folder itself."""
+    return str(git_root(cwd.resolve()) or cwd.resolve())
+
+
+def trust(cwd: Path) -> bool | None:
+    """True or False once the person has said whether they trust this folder (`projects` in config.json), else None."""
+    projects = fhl_config.load_settings().get("projects")
+    level = projects.get(project_key(cwd)) if isinstance(projects, dict) else None
+    # a value edited by hand into something else is asked about again, rather than stopping every session
+    return {"trusted": True, "untrusted": False}.get(level) if isinstance(level, str) else None
+
+
+def set_trust(cwd: Path, trusted: bool) -> None:
+    with fhl_config._settings_lock():
+        data = fhl_config.read_settings()
+        projects = dict(data["projects"]) if isinstance(data.get("projects"), dict) else {}
+        projects[project_key(cwd)] = "trusted" if trusted else "untrusted"
+        data["projects"] = projects
+        fhl_config.write_settings(data)
+
+
+def project_files(cwd: Path) -> list[Path]:
+    """AGENTS.md from the repository root down to cwd, plus one directory above cwd, outermost first."""
+    cwd = cwd.resolve()
+    root = git_root(cwd) or cwd
+    dirs = [cwd] + [p for p in cwd.parents if root == p or root in p.parents]
+    if cwd.parent not in dirs:
+        dirs.append(cwd.parent)
+    found = []
+    for d in reversed(dirs):
+        f = d / PROJECT_FILE
+        if f.is_file():
+            found.append(f)
+    return found
+
+
+def environment(cwd: Path) -> str:
+    system = platform.system()
+    os_name = f"macOS {platform.mac_ver()[0]}" if system == "Darwin" else f"{system} {platform.release()}"
+    shell = Path(os.environ.get("SHELL") or "sh").name
+    lines = [f"cwd: {cwd}", f"os: {os_name} ({platform.machine()})", f"shell: {shell} (commands run in bash -lc)",
+             f"date: {time.strftime('%Y-%m-%d')}"]
+    root = git_root(cwd)
+    if root:
+        lines.append(f"git repository: {root}")
+    return "\n".join(lines)
+
+
+def user_file() -> Path | None:
+    """The person's own instructions for every session: AGENTS.md in $FHL_CONFIG_HOME."""
+    f = auth.config_home() / "AGENTS.md"
+    return f if f.is_file() else None
+
+
+def front_matter(text: str) -> dict[str, str]:
+    """The `key: value` lines between the two `---` lines that open a SKILL.md; a value may be quoted, or run over
+    indented lines after `>` or `|`. Nothing else of YAML is read: a skill needs its name and description only."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    out: dict[str, str] = {}
+    key = None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if key and line[:1] in (" ", "\t"):
+            out[key] = (out[key] + " " + line.strip()).strip()
+            continue
+        name, sep, value = line.partition(":")
+        if not sep or not name.strip() or name.lstrip().startswith("#"):
+            continue
+        key, value = name.strip(), value.strip()
+        out[key] = "" if value in (">", "|", ">-", "|-") else value.strip("\"'")
+    return out
+
+
+def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
+    """Where skills are looked for: the person's own, then (in a folder they trust) the repository's and cwd's."""
+    dirs = [auth.config_home() / "skills"]
+    if project:
+        cwd = cwd.resolve()
+        for base in dict.fromkeys([git_root(cwd) or cwd, cwd]):
+            dirs += [base / ".agents" / "skills", base / ".fhl" / "skills"]
+    return dirs
+
+
+def skills(cwd: Path, project: bool = True) -> list[dict[str, str]]:
+    """Skills as the Agent Skills format has them: a directory with a SKILL.md that opens with a name and a
+    description. One entry per name; a later directory (the project's) replaces an earlier one (the person's)."""
+    found: dict[str, dict[str, str]] = {}
+    for root in skill_dirs(cwd, project):
+        for f in sorted(root.glob("*/SKILL.md")) if root.is_dir() else []:
+            try:
+                meta = front_matter(f.read_text(encoding="utf-8", errors="replace")[:8000])
+            except OSError:
+                continue
+            name = meta.get("name") or f.parent.name
+            found[name] = {"name": name, "description": " ".join((meta.get("description") or "").split())[:500],
+                           "path": str(f), "model_invocation": _model_invocation(meta.get("disable-model-invocation"))}
+    return list(found.values())
+
+
+def _model_invocation(value: str | None) -> bool:
+    """Whether a skill may be offered to the model. `disable-model-invocation: true` (or yes) in a SKILL.md's
+    frontmatter keeps it out of the model's context while leaving it available to the person as a slash command."""
+    return (value or "").strip().lower() not in ("true", "yes", "1")
+
+
+def context_block(cwd: Path, max_chars: int = 40000, project: bool = True,
+                  mcp_names: list[str] | None = None) -> str:
+    """Environment and instructions, sent once at the start of a session as part of the first message: the person's
+    own AGENTS.md, the project's, where the skills are, and which MCP servers there are. *project* is False in a
+    folder the person does not trust, whose AGENTS.md and skills are then left out.
+    Nothing is added for what is not there, so a session without these files starts as it always did."""
+    parts = [f"<environment>\n{environment(cwd)}\n</environment>"]
+    mine = user_file()
+    for f, tag in ([(mine, "user_instructions")] if mine else []) + [
+            (f, "project_instructions") for f in (project_files(cwd) if project else [])]:
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if len(text) > max_chars:
+            text = text[:max_chars] + f"\n…[truncated; full file: {f}]"
+        parts.append(f'<{tag} path="{f}">\n{text.strip()}\n</{tag}>')
+    listed = [s for s in skills(cwd, project) if s["model_invocation"]]
+    if listed:
+        rows = "\n".join(f"- {s['name']}: {s['description']} ({s['path']})" for s in listed)
+        parts.append("<skills>\nInstructions the person keeps for particular kinds of task, one file each. Read a "
+                     f"file when your task matches its description.\n{rows}\n</skills>")
+    from fhl import mcp
+    names = list(mcp.servers(fhl_config.load_settings())) if mcp_names is None else mcp_names
+    if names:
+        parts.append(mcp.note(names, own_command() + " mcp"))
+    return "<context>\n" + "\n".join(parts) + "\n</context>\n\n"
+
+
+def own_command() -> str:
+    """How a command the model runs reaches this fhl: `fhl` when that name on PATH is this installation,
+    else this interpreter (a source checkout, or a PATH without the installation's directory). The standalone
+    bundled CLI is the program itself, not a Python that takes `-m`."""
+    import shlex
+    import shutil
+    import sys
+    found = shutil.which("fhl")
+    if found and Path(found).resolve().parent == Path(sys.executable).parent:
+        return "fhl"
+    if getattr(sys, "frozen", False):
+        return shlex.quote(sys.executable)
+    return f"{shlex.quote(sys.executable)} -m fhl"

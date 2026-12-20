@@ -1,0 +1,961 @@
+"""User settings and global defaults: config.json, service presets, and model metadata cache."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import time
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # type: ignore[assignment]
+
+from fhl import modelmetadata
+from fhl.runtime import auth, providers
+from fhl.runtime.agent import DEFAULT_CONFIG, base_model
+
+# Default model and service presets.
+DEFAULT_MODEL = "gpt-6.1-sol"
+DEFAULT_FREE_MODEL = "deepseek-v4.1-flash"
+DEFAULT_SERVICE = "opencode-go"
+FALLBACK_SERVICE = "opencode-zen"
+
+DEFAULT_MODELS = {
+    providers.RESPONSES: DEFAULT_MODEL,
+    providers.ANTHROPIC: "claude-opus-5-5",
+    providers.CHAT: DEFAULT_FREE_MODEL,
+}
+
+DEFAULT_CATALOG_URL = "https://models.dev/api.json"
+
+USER_SETTINGS = (
+    "model",
+    "reasoning_effort",
+    "api_base",
+    "auth",
+    "api_key_env",
+    "bash_timeout_s",
+    "request_extra",
+    "shell_environment_policy",
+    "retry_budget_s",
+    "request_max_retries",
+    "stream_max_retries",
+    "unbounded_connection_retries",
+    "stream_idle_timeout_ms",
+    "compaction",
+    "progress_updates",
+    "next_question",
+    "send_reasoning",
+    "image_max_bytes",
+    "context_window",
+    "max_output_tokens",
+    "model_options",
+    "service_tier",
+    "cache_keepalive_s",
+    "cache_keepalive_max",
+)
+
+RETRY_BUDGET_S = None
+
+PROVIDER_SETTINGS = (
+    "model",
+    "api_base",
+    "auth",
+    "api_key_env",
+    "request_extra",
+    "context_window",
+    "max_output_tokens",
+    "image_max_bytes",
+    "model_options",
+    "service_tier",
+)
+
+# Built-in service presets for `fhl login <service>` (label, provider, api_key_env, api_base, default_model).
+SERVICES: dict[str, dict[str, Any]] = {
+    "openai": {
+        "label": "OpenAI",
+        "provider": providers.RESPONSES,
+        "api_key_env": "OPENAI_API_KEY",
+    },
+    "anthropic": {
+        "label": "Anthropic",
+        "provider": providers.ANTHROPIC,
+        "api_key_env": "ANTHROPIC_API_KEY",
+    },
+    "openrouter": {
+        "label": "OpenRouter",
+        "provider": providers.CHAT,
+        "api_key_env": "OPENROUTER_API_KEY",
+        "api_base": "https://openrouter.ai/api/v1",
+        "model": "anthropic/claude-opus-5.5",
+    },
+    "aimlapi": {
+        "label": "AI/ML API",
+        "provider": providers.CHAT,
+        "api_key_env": "AIMLAPI_API_KEY",
+        "api_base": "https://api.aimlapi.com/v1",
+        "model": "anthropic/claude-opus-5.5",
+    },
+    "opencode-go": {
+        "label": "OpenCode Go",
+        "provider": providers.CHAT,
+        "api_key_env": "OPENCODE_API_KEY",
+        "api_base": "https://opencode.ai/inference/go/openai/v1",
+        "model": DEFAULT_FREE_MODEL,
+    },
+    "opencode-zen": {
+        "label": "OpenCode Zen",
+        "provider": providers.CHAT,
+        "api_key_env": "OPENCODE_ZEN_API_KEY",
+        "api_base": "https://opencode.ai/zen/v1",
+        "model": DEFAULT_FREE_MODEL,
+    },
+    "gemini": {
+        "label": "Google Gemini",
+        "provider": providers.CHAT,
+        "api_key_env": "GEMINI_API_KEY",
+        "api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-4-neon",
+    },
+    "deepseek": {
+        "label": "DeepSeek",
+        "provider": providers.CHAT,
+        "api_key_env": "DEEPSEEK_API_KEY",
+        "api_base": "https://api.deepseek.com/v1",
+        "model": "deepseek-v4-pro",
+    },
+    "kimi": {
+        "label": "Moonshot Kimi",
+        "provider": providers.CHAT,
+        "api_key_env": "MOONSHOT_API_KEY",
+        "api_base": "https://api.moonshot.ai/v1",
+        "model": "kimi-k3.1-pro",
+    },
+    "kimi-cn": {
+        "label": "Moonshot Kimi (CN)",
+        "provider": providers.CHAT,
+        "api_key_env": "MOONSHOT_API_KEY",
+        "api_base": "https://api.moonshot.cn/v1",
+        "model": "kimi-k3.1-pro",
+    },
+    "qwen": {
+        "label": "Alibaba Qwen",
+        "provider": providers.CHAT,
+        "api_key_env": "DASHSCOPE_API_KEY",
+        "api_base": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen3.8-max",
+    },
+    "qwen-cn": {
+        "label": "Alibaba Qwen (CN)",
+        "provider": providers.CHAT,
+        "api_key_env": "DASHSCOPE_API_KEY",
+        "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen3.8-max",
+    },
+    "zai": {
+        "label": "Z.ai GLM",
+        "provider": providers.CHAT,
+        "api_key_env": "ZAI_API_KEY",
+        "api_base": "https://api.z.ai/api/paas/v4",
+        "model": "glm-5.3",
+    },
+    "zhipu": {
+        "label": "Zhipu GLM (CN)",
+        "provider": providers.CHAT,
+        "api_key_env": "ZHIPU_API_KEY",
+        "api_base": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-5.3",
+    },
+    "minimax": {
+        "label": "MiniMax",
+        "provider": providers.CHAT,
+        "api_key_env": "MINIMAX_API_KEY",
+        "api_base": "https://api.minimax.io/v1",
+        "model": "MiniMax-M3",
+    },
+    "minimax-cn": {
+        "label": "MiniMax (CN)",
+        "provider": providers.CHAT,
+        "api_key_env": "MINIMAX_API_KEY",
+        "api_base": "https://api.minimax.cn/v1",
+        "model": "MiniMax-M3",
+    },
+    "xai": {
+        "label": "xAI",
+        "provider": providers.CHAT,
+        "api_key_env": "XAI_API_KEY",
+        "api_base": "https://api.x.ai/v1",
+        "model": "grok-4.7",
+    },
+    "groq": {
+        "label": "Groq",
+        "provider": providers.CHAT,
+        "api_key_env": "GROQ_API_KEY",
+        "api_base": "https://api.groq.com/openai/v1",
+        "model": "openai/gpt-oss-120b",
+    },
+    "mistral": {
+        "label": "Mistral",
+        "provider": providers.CHAT,
+        "api_key_env": "MISTRAL_API_KEY",
+        "api_base": "https://api.mistral.ai/v1",
+        "model": "mistral-large-4",
+    },
+    # A Bedrock API key is sent as the Anthropic SDK's key or a bearer token; both routes have no GET /models, and
+    # which models an account may call depends on the account and its region, so the model is only a starting point.
+    "bedrock": {
+        "label": "Amazon Bedrock",
+        "provider": providers.ANTHROPIC,
+        "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
+        "api_base": "https://bedrock-runtime.{region}.amazonaws.com/anthropic",
+        "region": "us-east-1",
+        "model": "global.anthropic.claude-opus-5-5",
+    },
+    "bedrock-openai": {
+        "label": "Bedrock (OpenAI API)",
+        "provider": providers.CHAT,
+        "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
+        "api_base": "https://bedrock-runtime.{region}.amazonaws.com/openai/v1",
+        "region": "us-east-1",
+        "model": "openai.gpt-oss-120b-1:0",
+    },
+    # Azure names a model by the deployment the person made of it, so the model is asked for ("deployment") and the
+    # preset's is only the name offered first. Each key variable is the one its vendor's own SDK reads.
+    "azure": {
+        "label": "Azure OpenAI",
+        "provider": providers.RESPONSES,
+        "api_key_env": "AZURE_OPENAI_API_KEY",
+        "api_base": "https://{resource}.openai.azure.com/openai/v1",
+        "model": DEFAULT_MODEL,
+        "deployment": True,
+    },
+    "azure-claude": {
+        "label": "Azure Foundry Claude",
+        "provider": providers.ANTHROPIC,
+        "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
+        "api_base": "https://{resource}.services.ai.azure.com/anthropic",
+        "model": "claude-opus-5-5",
+        "deployment": True,
+    },
+}
+
+# A service whose key can be copied from another service's key: {service: the service it may copy from}.
+SHARED_KEYS = {"opencode-zen": "opencode-go"}
+
+# What a preset's address leaves open ("{region}"), filled in at sign-in: the pattern a value must match, so that no
+# value can move the address to another host, and how one is described.
+PLACES = {
+    "region": (
+        re.compile(r"[a-z]{2}(?:-[a-z]+)+-\d{1,2}"),
+        "a region name like us-east-1",
+    ),
+    "resource": (
+        re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?"),
+        "a resource name like my-resource",
+    ),
+}
+
+# Context windows reported by GET /v1/models on the ChatGPT plan, 2026-10-11; the cache in models.json is preferred.
+CONTEXT_WINDOWS = {
+    "gpt-6.2-astra": 1050000,
+    "gpt-6.2-sol": 1050000,
+    "gpt-6.1-terra": 1050000,
+    "gpt-6.1-sol": 500000,
+    "gpt-6-astra": 272000,
+    "gpt-6-sol": 272000,
+    "gpt-6-luna": 272000,
+    "gpt-5.6-sol": 272000,
+    "gpt-5.6-terra": 272000,
+    "gpt-5.6-luna": 272000,
+    # Anthropic documented model context windows, 2026-11
+    "claude-fable-5-2": 1000000,
+    "claude-fable-5-1": 1000000,
+    "claude-fable-5": 1000000,
+    "claude-opus-5-5": 1000000,
+    "claude-opus-5": 1000000,
+    "claude-opus-4-8": 1000000,
+    "claude-opus-4-7": 1000000,
+    "claude-opus-4-6": 1000000,
+    "claude-sonnet-4-6": 1000000,
+    "claude-sonnet-5-5": 1000000,
+    "claude-sonnet-5": 1000000,
+    "claude-haiku-5-5": 1000000,
+    "claude-haiku-4-5": 200000,
+    "claude-sonnet-4-5": 200000,
+    "claude-opus-4-5": 200000,
+    # Mainstream third-party models when GET /models omits a context window.
+    "gemini-4-neon": 1048576,
+    "gemini-4-hydrogen": 1048576,
+    "gemini-4-carbon": 1048576,
+    "gemini-4-argon": 1048576,
+    "gemini-3.8-flash": 1048576,
+    "gemini-3.1-pro-preview": 1048576,
+    "gemini-2.5-pro": 1048576,
+    "gemini-2.5-flash": 1048576,
+    "deepseek-v4-pro": 1048576,
+    "deepseek-v4.1-flash": 1048576,
+    "deepseek-v4-flash": 1048576,
+    "deepseek-chat": 128000,
+    "deepseek-reasoner": 128000,
+    "kimi-k3.1-pro": 1048576,
+    "kimi-k3": 1048576,
+    "kimi-k2.7-code": 262144,
+    "kimi-k2.6": 262144,
+    "qwen4-max": 1000000,
+    "qwen3.8-max": 1000000,
+    "qwen3.8-flash": 1000000,
+    "glm-5.3": 1048576,
+    "glm-5.3-flash": 1048576,
+    "glm-5": 200000,
+    "glm-4.7": 200000,
+    "MiniMax-M3": 1000000,
+    "MiniMax-M3.1-Flash": 1048576,
+    "minimax-m3": 1000000,
+    "minimax-m3.1-flash": 1048576,
+    "mistral-large-4": 1048576,
+    "mistral-large-4-0": 1048576,
+    "devstral-2512": 262144,
+    "gpt-oss-120b": 131072,
+    "grok-4.7": 500000,
+    "grok-4.6": 500000,
+    "grok-4.5": 500000,
+    "grok-4": 256000,
+}
+
+MODELS_TTL_S = 24 * 3600
+
+
+def shared_key(service: str) -> tuple[str, str, str] | None:
+    """(other label, other variable, key) when *service* may reuse another service's key; None when there is none."""
+    other = SHARED_KEYS.get(service)
+    spec = SERVICES.get(other or "")
+    if not spec:
+        return None
+    env = str(spec.get("api_key_env") or "")
+    key = str(auth.Store().api_keys().get(env) or os.environ.get(env) or "")
+    return (str(spec["label"]), env, key) if key else None
+
+
+class SettingsError(ValueError):
+    """config.json is there but cannot be used; the message says where and why."""
+
+
+def settings_path() -> Path:
+    return auth.config_home() / "config.json"
+
+
+def read_settings() -> dict[str, Any]:
+    """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
+    that nothing goes on as if the settings were the defaults (and nothing writes over what is in the file)."""
+    path = settings_path()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SettingsError(f"{path} cannot be read ({exc}).") from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SettingsError(
+            f"{path} is not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}). Fix it, or "
+            "move the file away to start from the defaults."
+        ) from None
+    if not isinstance(data, dict):
+        raise SettingsError(
+            f"{path} must hold a JSON object ({{...}}), not {type(data).__name__}. Fix it, or move "
+            "the file away to start from the defaults."
+        )
+    from fhl.runtime.compaction import validate
+
+    try:
+        validate(data.get("compaction"))
+    except ValueError as exc:
+        raise SettingsError(f"{path}: {exc}") from None
+    return data
+
+
+def load_settings() -> dict[str, Any]:
+    """The settings, or {} when the file cannot be used: the command line refuses to start with such a file
+    (cli.main), so this only happens when it breaks while a session is open."""
+    try:
+        return read_settings()
+    except SettingsError:
+        return {}
+
+
+def gateway() -> dict[str, Any] | None:
+    """The "gateway" setting: one service that serves GPT through the Responses API and Claude through the Messages
+    API with one key (such as LiteLLM), e.g. {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "..."}.
+    With it, the model's name picks the API, for new sessions and for /model."""
+    gw = load_settings().get("gateway")
+    return gw if isinstance(gw, dict) and gw.get("api_base") else None
+
+
+def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
+    """Provider settings for *model* through the gateway: Claude models (a name containing "claude-") take the
+    Messages API at the base without /v1 (the SDK adds it), or at gw["anthropic_api_base"]; Gemini models (a name
+    containing "gemini-") Chat Completions at the base, since some gateways serve them only there; the rest the
+    Responses API. gw["accounts"] (prefix -> account) goes along: the runtime pins those models to that account."""
+    base = str(gw["api_base"]).rstrip("/")
+    route = {
+        "api_key_env": gw.get("api_key_env"),
+        "auth": "api_key",
+        "accounts": gw.get("accounts"),
+    }
+    if "claude-" in model:
+        return {
+            "provider": providers.ANTHROPIC,
+            **route,
+            "api_base": gw.get("anthropic_api_base") or (base.removesuffix("/v1")),
+        }
+    if "gemini-" in model:
+        return {"provider": providers.CHAT, "api_base": base, **route}
+    return {"provider": providers.RESPONSES, "api_base": base, **route}
+
+
+@contextlib.contextmanager
+def _settings_lock() -> Iterator[None]:
+    """Serialize config.json and models.json read-modify-write across concurrent fhl processes."""
+    home = auth.config_home()
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / "config.lock", "a+") as f:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if fcntl:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _atomic_write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+    tmp.write_text(
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    os.replace(tmp, path)
+
+
+def write_settings(data: dict[str, Any]) -> None:
+    """Through a temporary file, so that an interrupted write leaves the old settings."""
+    _atomic_write_json(settings_path(), data)
+
+
+CONNECTION_SETTINGS = ("provider", "gateway", "reasoning_effort", *PROVIDER_SETTINGS)
+
+
+def sync_connection(data: dict[str, Any]) -> None:
+    """Keep the active profile in step with older CLI and Advanced settings writers."""
+    cid = data.get("active_connection")
+    profiles = data.get("connections", {})
+    if cid and isinstance(profiles, dict) and isinstance(profiles.get(cid), dict):
+        profiles[cid]["config"] = {k: data[k] for k in CONNECTION_SETTINGS if k in data}
+
+
+def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]:
+    """The reasoning efforts to offer for *model* (default: the config's) at the config's service: those the service
+    publishes, [] when it cannot be set, and every level but "none" when nothing is known (a gateway, say)."""
+    name = str(model if model is not None else config.get("model") or "")
+    cached = modelmetadata.clean_efforts(models_cache().get("efforts"))
+    found = modelmetadata.efforts(
+        [cached, modelmetadata.bundled_efforts()], config.get("api_base"), name
+    )
+    return list(modelmetadata.DEFAULT_EFFORTS) if found is None else found
+
+
+def fit_effort(effort: Any, efforts: list[str]) -> Any:
+    """The offered level nearest to *effort*, a higher one on a tie; thinking is never turned off in its place."""
+    if not efforts or effort in efforts:
+        return effort
+    levels = modelmetadata.LEVELS
+    at = (
+        levels.index(effort)
+        if effort in levels
+        else levels.index(DEFAULT_CONFIG["reasoning_effort"])
+    )
+    choices = [e for e in efforts if e != "none"] or efforts
+    return min(choices, key=lambda e: (abs(levels.index(e) - at), -levels.index(e)))
+
+
+def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
+    """Only explicitly configured per-model options override connection defaults. An effort the model does not take
+    becomes the nearest one it does."""
+    options = config.get("model_options") or {}
+    if not options:
+        window = (config.get("model_defaults") or {}).get("context_window")
+        changed: dict[str, Any] = {"context_window": window or context_window(model)}
+    else:
+        defaults = config.get("model_defaults") or {}
+        changed = {
+            k: defaults.get(k)
+            for k in (
+                "context_window",
+                "max_output_tokens",
+                "image_max_bytes",
+                "request_extra",
+                "service_tier",
+            )
+        }
+        changed["reasoning_effort"] = defaults.get(
+            "reasoning_effort", DEFAULT_CONFIG["reasoning_effort"]
+        )
+        changed.update(
+            {k: v for k, v in (options.get(model) or {}).items() if v is not None}
+        )
+        if not changed.get("context_window"):
+            changed["context_window"] = context_window(model)
+    effort = changed.get("reasoning_effort", config.get("reasoning_effort"))
+    fitted = fit_effort(effort, model_efforts({**config, **changed}, model))
+    if fitted != effort:
+        changed["reasoning_effort"] = fitted
+    return changed
+
+
+def save_setting(key: str, value: Any) -> None:
+    """Set one key. Raises SettingsError rather than replace a file it could not read."""
+    with _settings_lock():
+        data = read_settings()
+        data[key] = value
+        sync_connection(data)
+        write_settings(data)
+
+
+def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
+    """A model selected in an older connection must not overwrite a different new-session default."""
+    with _settings_lock():
+        data = read_settings()
+        if (
+            data.get("active_connection")
+            and config.get("connection_id") != data["active_connection"]
+        ):
+            return
+        if config.get("gateway") != data.get("gateway"):
+            return
+        if not config.get("gateway"):
+            from fhl.connections import identity
+
+            if identity(config) != identity(data):
+                return
+        data[key] = value
+        sync_connection(data)
+        write_settings(data)
+
+
+def service_places(service: str) -> dict[str, str]:
+    """What *service*'s address leaves open, each with the value offered first: a region from the setting the
+    vendor's own tools read, else the preset's; nothing for a resource, whose name only the person knows."""
+    preset = SERVICES.get(service) or {}
+    places = {}
+    for place in re.findall(r"\{(\w+)\}", str(preset.get("api_base") or "")):
+        names = {"region": ("AWS_REGION", "AWS_DEFAULT_REGION")}.get(place, ())
+        value = next(
+            (
+                os.environ[name].strip()
+                for name in names
+                if PLACES[place][0].fullmatch(os.environ.get(name, "").strip())
+            ),
+            "",
+        )
+        places[place] = value or str(preset.get(place) or "")
+    return places
+
+
+def place_problem(place: str, value: str) -> str | None:
+    """What is wrong with *value* for an address's *place*, in words for the person; None when nothing is."""
+    pattern, what = PLACES[place]
+    if not value:
+        return f"Enter {what}."
+    return None if pattern.fullmatch(value) else f"{value!r} is not {what}."
+
+
+def service_settings(
+    service: str, places: dict[str, str] | None = None, model: str | None = None
+) -> dict[str, Any]:
+    """What a key service sets besides its provider: its address (with *places* filled in), the variable its key is
+    saved under and its model (*model*, an Azure deployment's name, else the preset's). Nothing for the two whose
+    provider is the service. ValueError when a place is missing or malformed."""
+    preset = SERVICES.get(service) or {}
+    if not preset.get("api_base"):
+        return {}
+    base = str(preset["api_base"])
+    for place, offered in service_places(service).items():
+        value = str((places or {}).get(place) or offered).strip()
+        problem = place_problem(place, value)
+        if problem:
+            raise ValueError(problem)
+        base = base.replace("{" + place + "}", value)
+    return {
+        "api_base": base,
+        **{k: preset[k] for k in ("api_key_env", "model", "auth") if k in preset},
+        **({"model": model} if model else {}),
+    }
+
+
+def default_service() -> str:
+    """The service new sessions use when none is configured: OpenCode Go when its key is available, else Zen."""
+    go = SERVICES[DEFAULT_SERVICE]
+    if providers.api_key(str(go.get("api_key_env") or "")):
+        return DEFAULT_SERVICE
+    return FALLBACK_SERVICE
+
+
+def default_route() -> dict[str, Any]:
+    service = default_service()
+    return {
+        "provider": SERVICES[service]["provider"],
+        **service_settings(service),
+    }
+
+
+def default_provider() -> str:
+    return str(default_route()["provider"])
+
+
+def service_of(provider: str, api_base: str) -> str | None:
+    """The preset an address belongs to, in whichever region it names; None for an address of the person's own."""
+    base = str(api_base or "").rstrip("/")
+    for name, spec in SERVICES.items():
+        own = str(
+            spec.get("api_base") or providers.get(spec["provider"]).api_base
+        ).rstrip("/")
+        pattern = re.escape(own)
+        for place, (allowed, _) in PLACES.items():
+            pattern = pattern.replace(re.escape("{" + place + "}"), allowed.pattern)
+        if spec["provider"] == provider and re.fullmatch(pattern, base):
+            return name
+    return None
+
+
+def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list[str]:
+    """Make *name* the provider of new sessions (with optional preset keys like api_base / api_key_env / model).
+    Prior connections are retained as profiles; removed active keys are returned for the CLI notice."""
+    from fhl import connections
+
+    with _settings_lock():
+        data = read_settings()
+        updated, dropped = connections.switch_provider(data, name, extra or {})
+        write_settings(updated)
+        return dropped
+
+
+def credentials_problem(cfg: dict[str, Any]) -> str | None:
+    """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
+    has, and for any service but the two public ones: a gateway or a local server may need no key at all."""
+    name = str(cfg.get("provider") or default_provider())
+    prov = providers.get(name)
+    mode = str(cfg.get("auth") or "auto")
+    base = str(cfg.get("api_base") or prov.api_base).rstrip("/")
+    env = str(providers.key_env(cfg, prov) or "")
+    service = service_of(name, base)
+    spec = SERVICES.get(service or "") or {}
+    if mode != "none" and spec.get("api_key_env"):
+        env = env or str(spec["api_key_env"])
+        if not providers.api_key(env):
+            return (
+                f"No {spec['label']} API key. Save one with `fhl login {service}`, or set {env}.\n"
+                "Other ways: `fhl login` (ChatGPT plan), `fhl login openai`, `fhl login anthropic`."
+            )
+    if mode == "none" or name == providers.CHAT:
+        return None
+    if base != prov.api_base.rstrip("/"):
+        return None
+    if (
+        name == providers.RESPONSES
+        and mode in ("auto", "chatgpt")
+        and auth.Store().has_login()
+    ):
+        return None  # (only OpenAI's own address gets the sign-in: agent.plan_signs)
+    if mode in ("auto", "api_key") and providers.api_key(env):
+        return None
+    if name == providers.ANTHROPIC:
+        return (
+            f"No Anthropic API key. Save one with `fhl login anthropic`, or set {env}.\n"
+            "(Claude subscriptions cannot be used; Claude models need an API key.)"
+        )
+    if mode == "chatgpt":
+        return "Not signed in with ChatGPT. Run `fhl login`."
+    return (
+        "Not signed in. One of these sets fhl up:\n"
+        "  fhl login             sign in with ChatGPT (uses your Plus or Pro plan)\n"
+        f"  fhl login openai      save an OpenAI API key (or set {env})\n"
+        "  fhl login anthropic   save an Anthropic API key and use Claude models"
+    )
+
+
+def models_cache() -> dict[str, Any]:
+    try:
+        data = json.loads(
+            (auth.cache_home() / "models.json").read_text(encoding="utf-8")
+        )
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError, ValueError:
+        return {}
+
+
+def refresh_models(
+    token: str, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
+) -> list[dict[str, Any]]:
+    """Fetch the model list with its metadata (context windows) and cache it in $FHL_CACHE_HOME/models.json."""
+    if provider == providers.ANTHROPIC:
+        with providers.anthropic_client(
+            token, api_base, max_retries=0, timeout=timeout
+        ) as client:
+            # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
+            models = [
+                {
+                    "slug": m.id,
+                    "display_name": m.display_name,
+                    "context_window": m.max_input_tokens,
+                    "visibility": "list",
+                }
+                for m in client.models.list(limit=1000).data
+            ]
+    else:
+        data = auth.get_json(f"{api_base.rstrip('/')}/models", token, timeout=timeout)
+        models = data.get("models") or [
+            {
+                "slug": m.get("id"),
+                "display_name": m.get("name") or m.get("display_name"),
+                "context_window": (
+                    m.get("context_window")
+                    or m.get("context_length")
+                    or m.get("max_model_len")
+                    or m.get("input_token_limit")
+                    or (m.get("top_provider") or {}).get("context_length")
+                ),
+            }
+            for m in data.get("data") or []
+            if isinstance(m, dict)
+        ]
+    with _settings_lock():
+        previous = models_cache()
+        known = (
+            previous.get("models") or {}
+        )  # one cache for every provider: keep the others' entries
+        for m in models:
+            if not m.get("slug"):
+                continue
+            prev = (
+                known.get(m["slug"]) if isinstance(known.get(m["slug"]), dict) else {}
+            )
+            merged = {
+                **prev,
+                **{
+                    k: m.get(k)
+                    for k in (
+                        "display_name",
+                        "context_window",
+                        "visibility",
+                        "input_modalities",
+                    )
+                    if m.get(k) is not None
+                },
+            }
+            known[m["slug"]] = merged
+        cache = {"fetched": time.time(), "models": known}
+        if previous.get(
+            "efforts"
+        ):  # synced from the catalog, which a service's list does not carry
+            cache["efforts"] = previous["efforts"]
+        _atomic_write_json(auth.cache_home() / "models.json", cache)
+    return models
+
+
+def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
+    """Sync model context windows and per-token pricing from an external JSON catalog (default: models.dev/api.json)
+    into models.json, including output limits and capabilities. Returns the number of updated model entries;
+    returns 0 if catalog sync is disabled."""
+    settings = load_settings()
+    target = (
+        url
+        if url is not None
+        else settings.get("model_catalog_url", DEFAULT_CATALOG_URL)
+    )
+    if not target:
+        return 0
+    raw = auth.get_json(str(target), timeout=timeout)
+    if not isinstance(raw, dict):
+        return 0
+    updates: dict[str, dict[str, Any]] = modelmetadata.build(raw)
+    efforts = modelmetadata.build_efforts(raw)
+    for prov in raw.values():
+        models = prov.get("models") if isinstance(prov, dict) else None
+        if not isinstance(models, dict):
+            continue
+        for slug, info in models.items():
+            if not isinstance(info, dict):
+                continue
+            entry: dict[str, Any] = {}
+            if info.get("name"):
+                entry["display_name"] = str(info["name"])
+            cost = info.get("cost") if isinstance(info.get("cost"), dict) else None
+            if (
+                cost
+                and isinstance(cost.get("input"), (int, float))
+                and isinstance(cost.get("output"), (int, float))
+            ):
+                inp = float(cost["input"]) / 1e6
+                out = float(cost["output"]) / 1e6
+                cr = (
+                    float(
+                        cost.get("cache_read")
+                        if isinstance(cost.get("cache_read"), (int, float))
+                        else 0.0
+                    )
+                    / 1e6
+                )
+                cw_raw = cost.get("cache_write")
+                cw = float(cw_raw) / 1e6 if isinstance(cw_raw, (int, float)) else inp
+                entry["pricing"] = {
+                    "input": inp,
+                    "cached_input": cr,
+                    "cache_write": cw,
+                    "output": out,
+                }
+            if entry:
+                for key in dict.fromkeys((str(slug), str(slug).rsplit("/", 1)[-1])):
+                    updates.setdefault(key, {}).update(entry)
+    if not updates:
+        return 0
+    with _settings_lock():
+        cache = models_cache()
+        known = cache.get("models") if isinstance(cache.get("models"), dict) else {}
+        for slug, entry in updates.items():
+            prev = known.get(slug) if isinstance(known.get(slug), dict) else {}
+            known[slug] = {**prev, **entry}
+        _atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "fetched": time.time(),
+                "catalog_synced": time.time(),
+                "models": known,
+                "efforts": efforts or cache.get("efforts") or {},
+            },
+        )
+    return len(updates)
+
+
+def models_stale() -> bool:
+    return time.time() - float(models_cache().get("fetched") or 0) > MODELS_TTL_S
+
+
+def context_window(model: str, *, cache: dict[str, Any] | None = None) -> int | None:
+    known = (models_cache().get("models") or {}) if cache is None else cache
+    cached = modelmetadata.clean(known.get(model))
+    bm = base_model(model)
+    return (
+        cached.get("context_window")
+        or CONTEXT_WINDOWS.get(model)
+        or CONTEXT_WINDOWS.get(bm)
+        or CONTEXT_WINDOWS.get(bm.lower())
+        or modelmetadata.lookup(model).get("context_window")
+        or modelmetadata.lookup(bm).get("context_window")
+    )
+
+
+def model_metadata(
+    model: str, *, cache: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    known = (models_cache().get("models") or {}) if cache is None else cache
+    metadata = modelmetadata.lookup(model) or modelmetadata.lookup(base_model(model))
+    metadata.update(modelmetadata.clean(known.get(model)))
+    window = context_window(model, cache=known)
+    if window:
+        metadata["context_window"] = window
+    return modelmetadata.clean(metadata)
+
+
+def new_config(
+    cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The config.json a session started in *cwd* now would get: the settings, the gateway's route, the overrides."""
+    settings = load_settings()
+    ov = overrides or {}
+    gw = settings.get("gateway")
+    gw = gw if isinstance(gw, dict) and gw.get("api_base") else None
+    if ov.get("provider"):
+        gw = None
+    route = None
+    if gw:
+        model = str(ov.get("model") or settings.get("model") or DEFAULT_MODEL)
+        route = {"model": model, **gateway_route(model, gw)}
+    explicit_provider = (
+        (route or {}).get("provider") or ov.get("provider") or settings.get("provider")
+    )
+    default_extra: dict[str, Any] = {}
+    if not explicit_provider:
+        service = default_service()
+        default_extra = {
+            "provider": SERVICES[service]["provider"],
+            **service_settings(service),
+        }
+    name = explicit_provider or default_extra["provider"]
+    prov = providers.get(name)
+    config: dict[str, Any] = {
+        "provider": name,
+        "model": DEFAULT_MODELS.get(name),
+        "reasoning_effort": DEFAULT_CONFIG["reasoning_effort"],
+        "workdir": str(cwd),
+        "auth": "auto",
+        "api_key_env": None,
+        "retry_budget_s": RETRY_BUDGET_S,
+    }
+    if prov.api_base:
+        config["api_base"] = prov.api_base
+    config.update(default_extra)
+    same = (
+        bool(route)
+        or not explicit_provider
+        or (settings.get("provider") or providers.RESPONSES) == name
+    )
+    config.update(
+        {
+            k: v
+            for k, v in settings.items()
+            if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)
+        }
+    )
+    config.update(route or {})
+    if interactive:
+        config.update(
+            max_turns=None, reasoning_summary="auto"
+        )  # no turn cap: the person can interrupt any time
+        # Someone is watching: tell them what is happening unless they said no. Headless runs keep the runtime's off.
+        config.setdefault("progress_updates", True)
+    config["gateway"] = gw
+    config["connection_id"] = settings.get("active_connection") or "current"
+    config["model_defaults"] = {
+        k: ov.get(k, config.get(k))
+        for k in (
+            "reasoning_effort",
+            "context_window",
+            "max_output_tokens",
+            "image_max_bytes",
+            "request_extra",
+            "service_tier",
+        )
+    }
+    model = str(ov.get("model") or config.get("model") or "")
+    config.update(model_changes(config, model))
+    config.update(ov)
+    config.setdefault(
+        "context_window",
+        context_window(str(config["model"])) if config.get("model") else None,
+    )
+    config["reasoning_effort"] = fit_effort(
+        config.get("reasoning_effort"), model_efforts(config)
+    )
+    # Last, once the address is settled: the provider's own key only goes to the provider's own address.
+    config["api_key_env"] = providers.key_env(
+        config, providers.get(config.get("provider") or default_provider())
+    )
+    return config

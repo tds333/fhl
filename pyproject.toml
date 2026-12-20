@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling", "uv-dynamic-versioning"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fhl"
+dynamic = ["version"]
+description = "FreeHand-Lite: a TUI-only clone of FreeHand, an agent harness that leaves the decisions to the model."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Wolfgang Langner", email = "tds333@mailbox.org" }]
+keywords = ["agent", "coding-agent", "llm", "cli", "chatgpt", "openai", "anthropic", "claude", "ai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Software Development",
+]
+requires-python = ">=3.15"
+dependencies = [
+    "prompt_toolkit>=3.0.43",
+    "rich>=13.7",
+    "anthropic>=1.13,<2",
+    "pillow>=13.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/tds333/fhl"
+Issues = "https://github.com/tds333/fhl/issues"
+Source = "https://github.com/tds333/fhl"
+
+[project.scripts]
+fhl = "fhl.cli:main"
+
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+    "ruff",
+    "ty",
+]
+
+[tool.hatch.version]
+source = "uv-dynamic-versioning"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fhl"]
+# Ship the bundled "model-metadata.json" and "model-icons.json" package data.
+include = [
+    "src/fhl/data/model-metadata.json",
+    "src/fhl/data/model-icons.json",
+    "src/fhl/data/model-icons.LICENSE",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "-n auto"
+markers = ["browser: requires a real Chrome/Chromium process"]
+
+[tool.ruff]
+line-length = 88

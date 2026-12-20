@@ -1,0 +1,436 @@
+"""Named, human-managed model connections. Flat settings remain the active connection for CLI compatibility."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.error
+import uuid
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from fhl import config as fhl_config
+from fhl.runtime import auth, providers
+from fhl.workbench import WorkbenchError, endpoint, require, validate_advanced
+
+KEYS = {name: (f"{spec['label']} API key", spec["provider"], spec["api_key_env"])
+        for name, spec in fhl_config.SERVICES.items() if spec.get("api_key_env")}
+
+
+def config_of(settings: dict) -> dict:
+    return {k: deepcopy(settings[k]) for k in fhl_config.CONNECTION_SETTINGS if k in settings}
+
+
+def label(config: dict) -> str:
+    if config.get("gateway"):
+        return "Gateway"
+    name, base, env = identity(config)[:3]
+    found = fhl_config.service_of(name, base)
+    if found and env == identity(fhl_config.SERVICES[found])[2]:
+        return fhl_config.SERVICES[found]["label"]
+    return "Current connection"
+
+
+def identity(config: dict) -> tuple:
+    if not config.get("provider") and not config.get("api_base"):
+        config = {**fhl_config.default_route(), **config}
+    name = config.get("provider") or fhl_config.default_provider()
+    prov = providers.get(name)
+    base = str(config.get("api_base") or prov.api_base).rstrip("/")
+    mode = config.get("auth") or "auto"
+    if mode == "auto" and (name != providers.RESPONSES or base != prov.api_base.rstrip("/")):
+        mode = "api_key"
+    return (name, base, providers.key_env(config, prov) or "", mode,
+            config.get("gateway"))
+
+
+def materialize(settings: dict) -> dict:
+    """Migration happens only on an explicit write; merely opening Settings changes no files."""
+    data = deepcopy(settings)
+    profiles = data.setdefault("connections", {})
+    require(isinstance(profiles, dict) and len(profiles) <= 100, "Invalid connection profiles.")
+    require(all(isinstance(cid, str) and isinstance(p, dict) and isinstance(p.get("name"), str)
+                and isinstance(p.get("config"), dict) for cid, p in profiles.items()),
+            "Each saved connection needs an ID, a name and a configuration object.")
+    cid = data.get("active_connection")
+    if not cid or cid not in profiles:
+        require(len(profiles) < 100, "Choose an active connection in config.json before adding another.")
+        cid = "current" if "current" not in profiles else uuid.uuid4().hex[:12]
+        profiles[cid] = {"name": label(config_of(data)), "config": config_of(data)}
+        data["active_connection"] = cid
+    fhl_config.sync_connection(data)
+    return data
+
+
+def activate(data: dict, cid: str) -> None:
+    require(cid in data["connections"], "Connection not found.", 404)
+    # Only the outgoing active connection's profile is brought in step with the flat settings; the incoming one
+    # already was (materialize), and copying the flat settings over it would drop a model mutate just wrote.
+    if cid != data.get("active_connection"):
+        fhl_config.sync_connection(data)
+    for key in fhl_config.CONNECTION_SETTINGS:
+        data.pop(key, None)
+    data.update(deepcopy(data["connections"][cid]["config"]))
+    if not data.get("provider") and not data.get("api_base"):
+        data.update(fhl_config.default_route())
+    data["active_connection"] = cid
+
+
+def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[str]]:
+    data = materialize(settings)
+    config = {"provider": name, **{k: v for k, v in extra.items() if v is not None}}
+    changed = identity(config) != identity(config_of(data))
+    dropped = [k for k in fhl_config.PROVIDER_SETTINGS if k in data and k not in extra] if changed else []
+    found = next((cid for cid, p in data["connections"].items()
+                  if identity(p["config"]) == identity(config)), None)
+    if found:
+        activate(data, found)
+    else:
+        cid = uuid.uuid4().hex[:12]
+        data["connections"][cid] = {"name": label(config), "config": config}
+        activate(data, cid)
+    return data, dropped
+
+
+def credential(config: dict) -> dict:
+    prov = providers.get(config.get("provider") or providers.RESPONSES)
+    mode = config.get("auth") or "auto"
+    env = (config.get("gateway") or {}).get("api_key_env") or providers.key_env(config, prov) or ""
+    source = ""
+    if mode == "none":
+        source = "none"
+    else:
+        from fhl.runtime.agent import plan_signs
+        if plan_signs(config):
+            source = "sign-in" if auth.Store().has_login() else ""
+        elif os.environ.get(env):
+            source = "environment"
+        elif auth.Store().api_keys().get(env):
+            source = "saved"
+    return {"source": source, "variable": env, "ready": bool(source),
+            "saved": bool(auth.Store().api_keys().get(env))}
+
+
+def service_preset(name: str, spec: dict) -> dict:
+    """A built-in service as the connection picker offers it. An address that leaves places open ("{region}") comes
+    with them, their patterns and the template, filled in with what is known so far; the picker asks for the rest
+    and fills the template itself (validate() refuses an address left open)."""
+    config = {k: v for k, v in spec.items() if k not in ("label", "region", "deployment")}
+    try:
+        config.update(fhl_config.service_settings(name))
+    except ValueError:                                  # an Azure resource: only the person knows its name
+        pass
+    places = {place: {"value": value, "pattern": fhl_config.PLACES[place][0].pattern, "what": fhl_config.PLACES[place][1]}
+              for place, value in fhl_config.service_places(name).items()}
+    result = {"id": name, "name": spec["label"], "config": {**config, "auth": spec.get("auth", "api_key")},
+              **({"places": places, "address": spec["api_base"]} if places else {}),
+              **({"deployment": True} if spec.get("deployment") else {})}
+    related = fhl_config.SHARED_KEYS.get(name)
+    if related:
+        other = fhl_config.SERVICES.get(related) or {}
+        env = str(other.get("api_key_env") or "")
+        present = bool(env and (auth.Store().api_keys().get(env) or os.environ.get(env)))
+        result["key_copy"] = {"service": related, "name": other.get("label") or related,
+                              "variable": env, "present": present}
+    return result
+
+
+def overview() -> dict:
+    data = materialize(fhl_config.read_settings())
+    presets = [service_preset(name, spec) for name, spec in fhl_config.SERVICES.items()]
+    items = [{"id": cid, "name": p["name"], "config": p["config"], "credential": credential(p["config"]),
+              "default_model": fhl_config.DEFAULT_MODELS.get(p["config"].get("provider") or providers.RESPONSES),
+              "models": p.get("models") if isinstance(p.get("models"), list) else None}
+             for cid, p in data["connections"].items()]
+    presets[:0] = [
+        {"id": "custom", "name": "Custom compatible service", "config": {"provider": providers.CHAT,
+         "auth": "api_key"}},
+        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"provider": providers.RESPONSES,
+         "auth": "chatgpt"}},
+        {"id": "ollama", "name": "Ollama (local)", "config": {"provider": providers.CHAT,
+         "api_base": "http://localhost:11434/v1", "auth": "none"}},
+        {"id": "lmstudio", "name": "LM Studio (local)", "config": {"provider": providers.CHAT,
+         "api_base": "http://localhost:1234/v1", "auth": "none"}},
+    ]
+    return {"active": data["active_connection"], "items": items, "presets": presets}
+
+
+def validate(config: Any) -> dict:
+    require(isinstance(config, dict) and set(config) <= set(fhl_config.CONNECTION_SETTINGS),
+            "Unknown connection setting.")
+    require(len(json.dumps(config)) <= 100_000, "Connection is too large.")
+    validate_advanced(config)
+    config = {k: deepcopy(v) for k, v in config.items() if v is not None}
+    if not config.get("provider"):
+        config = {**fhl_config.default_route(), **config}
+    require(config.get("auth") != "none" or config["provider"] != providers.ANTHROPIC,
+            "Anthropic Messages currently requires an API key; use an API-key connection.")
+    if config.get("auth") == "chatgpt":
+        require(config["provider"] == providers.RESPONSES and not config.get("gateway")
+                and (config.get("api_base") or "https://api.openai.com/v1").rstrip("/")
+                == "https://api.openai.com/v1", "ChatGPT sign-in requires the official OpenAI Responses endpoint.")
+    if config.get("api_base"):
+        require("{" not in str(config["api_base"]), "Fill in the region or resource in the service's address.")
+        config["api_base"] = endpoint(config["api_base"])
+    return config
+
+
+def clean_models(models: Any) -> list[str]:
+    """The model list a connection saves: nonempty IDs without control characters, de-duplicated in order,
+    within the same bounds as the rest of a connection. The error names the limit and the offending count."""
+    require(isinstance(models, list), "models is a list of model IDs.")
+    clean = []
+    seen: set[str] = set()
+    for name in models:
+        require(isinstance(name, str), "models is a list of model IDs.")
+        name = name.strip()
+        if not name:
+            continue
+        require(len(name) <= 1000, f"Each model ID is 1-1000 characters (got {len(name)}).")
+        require(not any(ord(c) < 32 or ord(c) == 127 for c in name),
+                "Each model ID must be a single line without control characters.")
+        if name not in seen:
+            seen.add(name)
+            clean.append(name)
+    require(len(clean) <= 1000, f"models is a list of up to 1000 model IDs (got {len(clean)}).")
+    require(len(json.dumps(clean)) <= 100_000,
+            f"models is a list whose JSON is up to 100000 characters (got {len(json.dumps(clean))}).")
+    return clean
+
+
+def saved_models(cfg: dict) -> list[str] | None:
+    """The model list saved for the connection a config names, when the profile still describes the same
+    service: an old session whose profile's endpoint was edited keeps discovering, as does a config without
+    a connection or with a gateway that changed."""
+    profiles = fhl_config.load_settings().get("connections")
+    profile = profiles.get(cfg.get("connection_id")) if isinstance(profiles, dict) else None
+    models = profile.get("models") if isinstance(profile, dict) else None
+    if not isinstance(models, list) or not models or not all(isinstance(m, str) and m for m in models):
+        return None
+    config = profile.get("config") if isinstance(profile, dict) else None
+    if not isinstance(config, dict):
+        return None
+    if cfg.get("gateway") != config.get("gateway"):
+        return None
+    if not cfg.get("gateway") and identity(cfg) != identity(config):
+        return None
+    return list(models)
+
+
+def mutate(request: dict) -> dict:
+    operation = request.get("operation", "save")
+    require(operation in ("save", "activate", "delete", "models"), "Unknown connection operation.")
+    for flag in ("default", "remove_key", "confirm"):
+        require(flag not in request or type(request[flag]) is bool, f"{flag} must be true or false.")
+    cid = request.get("id")
+    require(cid is None or isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid),
+            "Invalid connection ID.")
+    config = validate(request.get("config")) if operation == "save" else None
+    if operation == "save":
+        name = request.get("name")
+        require(isinstance(name, str) and 0 < len(name.strip()) <= 80, "Name the connection (1–80 characters).")
+        key = request.get("key")
+        require(key is None or isinstance(key, str) and 0 < len(key.strip()) <= 20000, "Invalid API key.")
+        require(not (key and request.get("remove_key")), "Choose either replacing or removing the key.")
+        copy_from = request.get("copy_key_from")
+        require(copy_from is None or isinstance(copy_from, str), "copy_key_from must be a service name.")
+        require(copy_from is None or not (key or request.get("remove_key")),
+                "Choose either copying or replacing the key.")
+    models = clean_models(request.get("models")) if operation == "models" else None
+    if operation == "models":
+        require(cid is not None, "Choose a connection.")
+    check_required = False
+    with fhl_config._settings_lock():
+        data = materialize(fhl_config.read_settings())
+        profiles = data["connections"]
+        if cid:
+            require(cid in profiles, "Connection not found.", 404)
+        if operation == "save":
+            if cid == data["active_connection"] or request.get("default") is True:
+                require(config.get("model") or fhl_config.DEFAULT_MODELS.get(config["provider"]),
+                        "Choose a default model before using this connection for new conversations.")
+            require(cid or len(profiles) < 100, "At most 100 connections may be saved.")
+            cid = cid or uuid.uuid4().hex[:12]
+            # Custom connections get isolated credentials unless the person explicitly shares a variable.
+            if not config.get("api_key_env") and not config.get("gateway") and cid != "current":
+                config["api_key_env"] = f"FHL_CONNECTION_{cid.upper()}_API_KEY"
+            previous = profiles.get(cid)
+            if copy_from is not None:
+                target = next((n for n, other in fhl_config.SHARED_KEYS.items()
+                               if other == copy_from
+                               and fhl_config.SERVICES[n].get("api_key_env") == config.get("api_key_env")), None)
+                require(target is not None, "That key cannot be copied to this connection.")
+                source = fhl_config.SERVICES[copy_from]
+                source_env = str(source.get("api_key_env") or "")
+                copied = auth.Store().api_keys().get(source_env) or os.environ.get(source_env) or ""
+                require(bool(copied), f"No {source.get('label') or copy_from} key is saved to copy.")
+                key = copied
+            check_required = (previous is None or identity(previous["config"]) != identity(config)
+                              or bool(key) or request.get("remove_key", False))
+            if key or request.get("remove_key"):
+                env = (config.get("gateway") or {}).get("api_key_env")
+                env = env or providers.key_env(config, providers.get(config["provider"]))
+                # never under the provider's own name for another address: that would replace the provider's key
+                require(env, "Name the environment variable that holds the key for this address.")
+                auth.Store().set_api_key(env, key.strip() if key else None)
+            if cid == data["active_connection"]:
+                for setting in fhl_config.CONNECTION_SETTINGS:
+                    data.pop(setting, None)
+                data.update(deepcopy(config))
+            profile = {"name": name.strip(), "config": config}
+            # a rename or model save keeps a saved list; any other hand-edited value is dropped here
+            if previous and isinstance(previous.get("models"), list) and previous["models"]:
+                profile["models"] = list(previous["models"])
+            profiles[cid] = profile
+            if request.get("default") is True:
+                activate(data, cid)
+        elif operation == "activate":
+            require(cid is not None, "Choose a connection.")
+            config = profiles[cid]["config"]
+            if request.get("model") is not None:
+                # A pick from the grouped picker for a connection without a default model: only the model is
+                # set on the stored profile, never a config snapshot from the client (edits made elsewhere survive).
+                require(isinstance(request["model"], str) and 0 < len(request["model"].strip()) <= 200,
+                        "Choose a model (1–200 characters).")
+                config = deepcopy(config)
+                config["model"] = request["model"].strip()
+                profiles[cid]["config"] = config
+            require(config.get("model") or fhl_config.DEFAULT_MODELS.get(config.get("provider") or providers.RESPONSES),
+                    "Choose a default model before using this connection for new conversations.")
+            activate(data, cid)
+        elif operation == "models":
+            # Saving none removes the key: with a list and without one are the only two states.
+            if models:
+                profiles[cid]["models"] = models
+            else:
+                profiles[cid].pop("models", None)
+        else:
+            require(cid is not None and cid != data["active_connection"],
+                    "Choose another default connection before deleting this one.", 409)
+            require(request.get("confirm") is True, "Confirm connection removal.")
+            del profiles[cid]
+        # Removing a connection never removes a shared key or changes existing sessions.
+        try:
+            fhl_config.write_settings(data)
+        except OSError:
+            require(False, "Could not save the connection. A submitted credential change may already be saved; "
+                    "check disk permissions and try again.", 500)
+    return {"id": cid, "ok": True, "check_required": check_required}
+
+
+def picker_config(cid: str | None, cwd: Path) -> dict:
+    """The config a new session would get were *cid* active: the models route answers what a saved connection's
+    picker shows without activating it. The active connection's gateway and overrides must not leak into it."""
+    data = materialize(fhl_config.read_settings())
+    require(isinstance(cid, str) and cid in data["connections"], "Connection not found.", 404)
+    config = data["connections"][cid]["config"]
+    cfg = fhl_config.new_config(
+        cwd,
+        interactive=True,
+        overrides={"provider": config.get("provider") or fhl_config.default_provider()},
+    )
+    # Do not let the active connection's gateway or model overrides leak into the selected connection.
+    for key in (*fhl_config.CONNECTION_SETTINGS, "accounts", "model_defaults", "connection_id"):
+        cfg.pop(key, None)
+    prov = providers.get(config.get("provider") or fhl_config.default_provider())
+    cfg.update(provider=prov.name, api_base=prov.api_base, api_key_env=None, auth="auto", gateway=None)
+    cfg.update(config)
+    cfg["api_key_env"] = providers.key_env(cfg, prov)       # the provider's own key only at the provider's own address
+    # A profile without an explicit model runs the provider's default (new_config sets it); current answers it.
+    cfg.setdefault("model", fhl_config.DEFAULT_MODELS.get(prov.name))
+    gw = config.get("gateway")
+    if gw:
+        cfg.update(fhl_config.gateway_route(str(config.get("model") or fhl_config.DEFAULT_MODEL), gw))
+    cfg["connection_id"] = cid
+    return cfg
+
+
+def models(request: dict, cwd: Path) -> dict:
+    from fhl import ui
+    cfg = picker_config(request.get("id"), cwd)
+    try:
+        names = ui.list_models(cfg)
+        cache = fhl_config.models_cache().get("models") or {}
+        return {"models": names, "current": cfg.get("model"),
+                "metadata": {name: fhl_config.model_metadata(name, cache=cache) for name in names}}
+    except Exception as exc:
+        code, message = discovery_error(exc)
+        raise WorkbenchError(message, 502, code="discovery_" + code) from None
+
+
+class DiscoveryGuidance(LookupError):
+    """fhl's own model-discovery advice, rather than an untrusted service error."""
+
+
+def discovery_error(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, DiscoveryGuidance):
+        return "credentials", str(exc)
+    # Only known categories and numeric status codes leave the server: third-party text can contain credentials.
+    status = exc.code if isinstance(exc, urllib.error.HTTPError) else getattr(exc, "status_code", None)
+    if type(status) is int:
+        if status == 401:
+            return "unauthorized", "Authentication failed (HTTP 401). Check the API key or sign in again."
+        if status == 403:
+            return "forbidden", "Access denied (HTTP 403). Check this credential's permissions."
+        if status in (404, 405):
+            return "unsupported", (f"Model list endpoint not found or unsupported (HTTP {status}). "
+                                   "Check the address; a model ID can still be entered manually.")
+        if status in (408, 504):
+            return "timeout", "Connection check timed out. Try again later."
+        return "http", f"The service could not list models (HTTP {status}). Try again later."
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, TimeoutError) or type(reason).__name__ == "APITimeoutError":
+        return "timeout", "Connection check timed out. Try again later."
+    if isinstance(exc, (auth.NeedLogin, LookupError)):
+        return "credentials", "Credentials are unavailable. Check the key variable or sign in again."
+    if isinstance(exc, auth.AuthError):
+        return "signin", "Could not refresh the sign-in. Check the network or sign in again."
+    if isinstance(exc, (urllib.error.URLError, ConnectionError, OSError)) or type(exc).__name__ == "APIConnectionError":
+        return "network", "Could not reach the service. Check the address, network and TLS certificates."
+    return "unknown", ("Could not load models. This service may not support model discovery; "
+                       "a model ID can still be entered manually.")
+
+
+def current_service(s: dict[str, Any]) -> str | None:
+    """Which row of credentials() new sessions use: None for a gateway or an endpoint of the person's own."""
+    if s.get("gateway"):
+        return None
+    from fhl.runtime.agent import plan_signs
+    if not s.get("provider") and not s.get("api_base"):
+        return fhl_config.default_service()
+    name = str(s.get("provider") or fhl_config.default_provider())
+    try:
+        own = providers.get(name).api_base.rstrip("/")
+    except Exception:                       # a provider this version does not know: not one of the rows
+        return None
+    base = str(s.get("api_base") or own).rstrip("/")
+    if name == providers.RESPONSES and base == own:
+        return "chatgpt" if plan_signs(s) else "openai"
+    return fhl_config.service_of(name, base)
+
+
+def preset(service: str) -> dict[str, Any]:
+    """The settings that pick *service* out of the others on its provider."""
+    if service == "chatgpt":
+        return {"auth": "auto"}
+    if service == "openai":
+        return {"auth": "api_key"}
+    return fhl_config.service_settings(service)
+
+
+def credentials() -> list[dict[str, Any]]:
+    """Every credential fhl could use; never the credentials themselves."""
+    store = auth.Store()
+    acct = store.active() or {}
+    signed_in = bool(acct.get("refresh_token"))
+    rows = [{"id": "chatgpt", "label": "ChatGPT", "present": signed_in, "source": "sign-in" if signed_in else "",
+             "detail": str(acct.get("email") or acct.get("plan") or "") if signed_in else "", "primary": True}]
+    rows[0]["name"] = "ChatGPT"
+    saved = store.api_keys()
+    for name, (label, prov, env) in KEYS.items():
+        source = "environment" if os.environ.get(env) else "saved" if saved.get(env) else ""
+        rows.append({"id": name, "label": label, "name": fhl_config.SERVICES[name]["label"], "present": bool(source),
+                     "source": source, "detail": env, "provider": prov,
+                     "primary": name in ("openai", "anthropic")})
+    return rows
