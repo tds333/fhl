@@ -105,9 +105,13 @@ def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | Non
             if not reconnect:
                 raise ValueError
             data = {"names": [], "removed": historic, "socket": ""}
-        if not isinstance(data, dict) or not isinstance(data["names"], list) or not isinstance(data["socket"], str):
+        if not isinstance(data, dict):
             raise ValueError  # noqa: TRY004  (invalid config)
-        names = data["names"] + data.get("removed", []) + historic
+        names_list, removed = data.get("names"), data.get("removed", [])
+        if (not isinstance(names_list, list) or not isinstance(removed, list)
+                or not isinstance(data["socket"], str)):
+            raise ValueError  # noqa: TRY004  (invalid config)
+        names = names_list + removed + historic
         if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", n) for n in names):
             raise ValueError
         data["removed"] = sorted(set(names) - set(data["names"]))
@@ -163,6 +167,7 @@ class Slot:
         with self.guard:
             proc, self.proc = self.proc, None
             if proc:
+                assert proc.stdin is not None and proc.stdout is not None
                 # Killing the whole group also closes any browser/MCP descendants started by the server.
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -188,11 +193,13 @@ class Slot:
                                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                  stderr=subprocess.DEVNULL, start_new_session=True)
                     proc, replies = self.proc, self.replies
+                    assert proc.stdin is not None and proc.stdout is not None
                     proc.stdin.write((json.dumps({"name": self.name, "spec": self.spec}) + "\n").encode())
+                    stdout = proc.stdout
 
                     def read() -> None:
                         try:
-                            while line := proc.stdout.readline(MAX_BYTES + 1):
+                            while line := stdout.readline(MAX_BYTES + 1):
                                 replies.put(line)
                         except (OSError, ValueError):
                             pass
@@ -202,6 +209,7 @@ class Slot:
 
                     threading.Thread(target=read, daemon=True).start()
                 proc = self.proc
+                assert proc is not None and proc.stdin is not None
                 proc.stdin.write((json.dumps(msg) + "\n").encode())
                 proc.stdin.flush()
             raw = self.replies.get(timeout=max(.1, min(float(msg.get("timeout", 120)), 120)))
@@ -259,6 +267,7 @@ class Broker:
             raise
 
     def serve(self) -> None:
+        assert self.sock is not None
         while not self.closed.is_set():
             try:
                 conn, _ = self.sock.accept()
@@ -299,6 +308,7 @@ class Broker:
 
     def close(self) -> None:
         self.closed.set()
+        assert self.sock is not None and self.root is not None
         self.sock.close()
         for slot in self.slots.values():
             slot.stop()

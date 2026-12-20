@@ -41,7 +41,7 @@ import traceback
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -61,13 +61,13 @@ try:                                   # imported as fhl.runtime.agent
     from . import shellenv as _shellenv
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import auth as _auth
-    import calltrace as _trace
-    import compaction as _compaction
-    import imagefiles as _images
-    import progress as _progress
-    import providers as _providers
-    import shellenv as _shellenv
+    import auth as _auth  # ty: ignore[import-not-found]
+    import calltrace as _trace  # ty: ignore[import-not-found]
+    import compaction as _compaction  # ty: ignore[import-not-found]
+    import imagefiles as _images  # ty: ignore[import-not-found]
+    import progress as _progress  # ty: ignore[import-not-found]
+    import providers as _providers  # ty: ignore[import-not-found]
+    import shellenv as _shellenv  # ty: ignore[import-not-found]
 # Re-exported: the stream helpers live with the providers.
 StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamInterrupted
 iter_sse, read_stream = _providers.iter_sse, _providers.read_stream
@@ -1550,6 +1550,8 @@ class Agent:
         cmd = str(args.get("command") or "")
         raw_timeout = args.get("timeout_s") if args.get("timeout_s") is not None else (
             self.cfg.get("bash_timeout_s") or 120)
+        if raw_timeout is None:
+            raw_timeout = 120
         try:
             timeout = int(float(raw_timeout))
         except (TypeError, ValueError):
@@ -1628,7 +1630,8 @@ class Agent:
     def _wait_command(self, p: subprocess.Popen, timeout: int) -> int:
         deadline = time.monotonic() + timeout
         interval = self.cfg.get("cache_keepalive_s")
-        if not self._last_wire or type(interval) not in (int, float) or not 0 < interval < 300:
+        if (not self._last_wire or not isinstance(interval, (int, float)) or isinstance(interval, bool)
+                or not 0 < interval < 300):
             return p.wait(timeout=timeout)
         rates = self._rates(self.meta["last_context_tokens"])
         read = float(rates.get("cached_input") or 0)
@@ -1696,7 +1699,7 @@ class Agent:
         self.account({"usage": usage}, keepalive=True)
 
     @contextlib.contextmanager
-    def _session_lock(self) -> Iterator[None]:
+    def _session_lock(self) -> Generator[None]:
         """Advisory lock per session directory so two fhl processes cannot corrupt one session."""
         if fcntl is None:
             yield

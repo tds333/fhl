@@ -214,10 +214,13 @@ def mutate(request: dict) -> dict:
             "Invalid connection ID.")
     config = validate(request.get("config")) if operation == "save" else None
     if operation == "save":
+        assert config is not None
         name = request.get("name")
         require(isinstance(name, str) and 0 < len(name.strip()) <= 80, "Name the connection (1–80 characters).")
+        assert isinstance(name, str)
         key = request.get("key")
         require(key is None or isinstance(key, str) and 0 < len(key.strip()) <= 20000, "Invalid API key.")
+        key = key if isinstance(key, str) else None
         require(not (key and request.get("remove_key")), "Choose either replacing or removing the key.")
         copy_from = request.get("copy_key_from")
         require(copy_from is None or isinstance(copy_from, str), "copy_key_from must be a service name.")
@@ -233,6 +236,7 @@ def mutate(request: dict) -> dict:
         if cid:
             require(cid in profiles, "Connection not found.", 404)
         if operation == "save":
+            assert config is not None
             if cid == data["active_connection"] or request.get("default") is True:
                 require(config.get("model") or fhl_config.DEFAULT_MODELS.get(config["provider"]),
                         "Choose a default model before using this connection for new conversations.")
@@ -259,6 +263,7 @@ def mutate(request: dict) -> dict:
                 env = env or providers.key_env(config, providers.get(config["provider"]))
                 # never under the provider's own name for another address: that would replace the provider's key
                 require(env, "Name the environment variable that holds the key for this address.")
+                assert isinstance(env, str)
                 auth.Store().set_api_key(env, key.strip() if key else None)
             if cid == data["active_connection"]:
                 for setting in fhl_config.CONNECTION_SETTINGS:
@@ -273,6 +278,7 @@ def mutate(request: dict) -> dict:
                 activate(data, cid)
         elif operation == "activate":
             require(cid is not None, "Choose a connection.")
+            assert cid is not None
             config = profiles[cid]["config"]
             if request.get("model") is not None:
                 # A pick from the grouped picker for a connection without a default model: only the model is

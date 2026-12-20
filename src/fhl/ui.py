@@ -1003,6 +1003,7 @@ class Renderer:
                     self.c.print(g.block, no_wrap=True, crop=False)
                     g.printed = True
             g.calls.append({"command": str(args.get("command", "")), "args": args, "result": None})
+            assert g.block is not None
             g.block.changed()
             return
         if self.live:
@@ -1018,6 +1019,7 @@ class Renderer:
         self.tool_file, self.heard = None, True
         if name == "bash" and self.live and self.group:
             g = self.group
+            assert g.block is not None
             running = [c for c in g.calls if c["result"] is None]
             if running:
                 running[0]["result"] = result
@@ -1253,7 +1255,7 @@ class Interactive:
         if console is None and sys.stdout.isatty() and sys.stdin.isatty():
             self.log = tui.ScreenLog(on_change=lambda: self.refresh())
             probe = Console()
-            console = Console(file=self.log, force_terminal=True, color_system=probe.color_system,  # type: ignore[arg-type]
+            console = Console(file=self.log, force_terminal=True, color_system=probe.color_system,  # ty: ignore[invalid-argument-type]
                               width=probe.width, highlight=False)
             self.logc = tui.LogConsole(console, self.log)   # keeps every print, to draw the log again
         self.c = console or Console(highlight=False)
@@ -2750,6 +2752,7 @@ class Interactive:
                              default=str(preset.get("model") or ""))
             if not (model or "").strip():
                 return
+            assert isinstance(model, str)
             model = model.strip()
         where = short_path(auth.Store().path)
         key = None

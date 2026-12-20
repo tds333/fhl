@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+from collections.abc import Iterable
 
 import rich._wrap
 from rich.style import Style
@@ -27,7 +28,7 @@ _CLOSE = "，。、；：！？）」』】》〉〕］｝”’…—·％"
 _WORD = re.compile(f"\\s*(?:[{_OPEN}]*[{_CJK}][{_CLOSE}]*|[{_OPEN}{_CLOSE}]+"
                    f"|[^\\s{_CJK}{_OPEN}{_CLOSE}]+[{_CLOSE}]*)\\s*")
 
-def _words(text: str):
+def _words(text: str) -> Iterable[tuple[int, int, str]]:
     position = 0
     match = _WORD.match(text, position)
     while match is not None and match.end() > position:
@@ -35,7 +36,7 @@ def _words(text: str):
         position = match.end()
         match = _WORD.match(text, position)
 
-rich._wrap.words = _words
+rich._wrap.words = _words  # ty: ignore[invalid-assignment]
 
 def _with_spectrum(roles: dict[str, str], stops: str) -> dict[str, str]:
     """A palette with the logo's ribbon in it as s1..s8, from its left tip to its right one (meter.spectrum)."""

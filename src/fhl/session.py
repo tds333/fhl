@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -200,7 +200,7 @@ def fork(d: Path, items: list[dict[str, Any]] | None = None, messages: list[dict
     return new
 
 @contextlib.contextmanager
-def locked(d: Path) -> Iterator[None]:
+def locked(d: Path) -> Generator[None]:
     """Keep a session idle until its directory has moved or been removed."""
     if fcntl is None:
         yield
@@ -474,10 +474,10 @@ def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
             dirs += [base / ".agents" / "skills", base / ".fhl" / "skills"]
     return dirs
 
-def skills(cwd: Path, project: bool = True) -> list[dict[str, str]]:
+def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
     """Skills as the Agent Skills format has them: a directory with a SKILL.md that opens with a name and a
     description. One entry per name; a later directory (the project's) replaces an earlier one (the person's)."""
-    found: dict[str, dict[str, str]] = {}
+    found: dict[str, dict[str, Any]] = {}
     for root in skill_dirs(cwd, project):
         for f in sorted(root.glob("*/SKILL.md")) if root.is_dir() else []:
             try:

@@ -135,7 +135,10 @@ def in_related_worktree(cwd: Path, path: Path) -> bool:
         if not listing.endswith("\0\0"):
             return False
         for block in listing.split("\0\0"):
-            fields = dict(field.split(" ", 1) if " " in field else (field, "") for field in block.split("\0"))
+            fields = {}
+            for field in block.split("\0"):
+                key, _, value = field.partition(" ")
+                fields[key] = value
             raw = fields.get("worktree")
             if not raw or "bare" in fields or "prunable" in fields:
                 continue
@@ -160,7 +163,7 @@ def status_rows(root: Path, names: list[str]) -> list[dict]:
     `unchecked`: it may not really have changed."""
     fields = read_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty",
                       names=names).split("\0")
-    rows = []
+    rows: list[dict[str, Any]] = []
     while fields:
         row = fields.pop(0)
         if not row:
@@ -376,6 +379,7 @@ class Workbench:
             return c, cwd, session.project_path(session.info(c.dir))
         raw = data.get("folder")
         require(isinstance(raw, str) and raw, "Choose a project first.", 409)
+        assert isinstance(raw, str)
         folder = Path(raw).expanduser().resolve()
         listed = {str(Path(p["path"]).resolve()) for p in self.hub.projects(self.hub.cwd, limit=10**6)}
         require(str(folder) in listed and folder.is_dir(), "That folder is not a project of the sidebar.", 404)
@@ -573,6 +577,7 @@ class Workbench:
         if action == "restore":
             name = data.get("id")
             require(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name), "Invalid trash entry.")
+            assert isinstance(name, str)
             source = inside(auth.data_home() / "trash", name)
             require(source.is_dir() and (source / "session.json").is_file(), "Not a session.")
             target = session.sessions_dir() / name
@@ -596,6 +601,7 @@ class Workbench:
         if action == "purge":
             name = data.get("id")
             require(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name), "Invalid trash entry.")
+            assert isinstance(name, str)
             require(data.get("confirm") == name, "Type the session ID to permanently delete it.")
             path = inside(auth.data_home() / "trash", name)
             require((path / "session.json").is_file(), "Not a session.")
@@ -607,12 +613,15 @@ class Workbench:
             name, key = data.get("name"), data.get("key")
             require(isinstance(name, str) and re.fullmatch(r"[A-Z_][A-Z0-9_]{0,100}", name),
                     "Use an uppercase environment-variable name, such as CUSTOM_API_KEY.")
+            assert isinstance(name, str)
             require(key is None or isinstance(key, str) and 0 < len(key.strip()) <= 20000, "Invalid API key.")
+            key = key if isinstance(key, str) else None
             auth.Store().set_api_key(name, key.strip() if key else None)
             return {"ok": True}
         if action == "advanced":
             values = data.get("values")
             require(isinstance(values, dict) and not (set(values) - ADVANCED), "Unknown advanced setting.")
+            assert isinstance(values, dict)
             require(len(json.dumps(values)) <= 100_000, "Settings are too large.")
             validate_advanced(values)
             with fhl_config._settings_lock():
@@ -641,6 +650,7 @@ class Workbench:
                 text = data.get("text")
                 require(isinstance(text, str) and 0 < len(text.encode()) <= 1_000_000,
                   "Skill text is empty or too large.")
+                assert isinstance(text, str)
                 require(not target.exists() or data.get("replace") is True,
                   "This skill exists. Confirm replacement.", 409)
                 path.mkdir(parents=True, exist_ok=True)
@@ -658,6 +668,7 @@ class Workbench:
         if action == "scripts":
             _, _, project = self.place(data)
             require(project, "Project scripts belong to a project; this conversation has none.", 409)
+            assert project is not None
             return {"items": save_scripts(project, data.get("items"))}
         c, cwd = self.context(data)
         if action == "terminal":
@@ -676,6 +687,7 @@ class Workbench:
                 return term.read()
             term = self.terminals.get(data.get("id"))
             require(term and term.owner == c.dir.name, "No such terminal in this session.", 404)
+            assert term is not None
             if operation == "input":
                 require(isinstance(data.get("text"), str), "Terminal input must be text.")
                 term.write(data["text"])
@@ -705,6 +717,7 @@ class Workbench:
             source = inside(cwd, data.get("path") or ".")
             raw = data.get("destination")
             require(isinstance(raw, str) and raw.startswith(("/", "~")), "Choose an absolute destination path.")
+            assert isinstance(raw, str)
             target = Path(raw).expanduser().resolve()
             require(not target.exists(),
               "The destination already exists. Choose a new name; nothing was overwritten.", 409)
@@ -777,6 +790,7 @@ class Workbench:
             elif operation == "commit":
                 message = data.get("message")
                 require(isinstance(message, str) and message.strip(), "Write a commit message.")
+                assert isinstance(message, str)
                 out = git(root, "commit", "-m", message[:10000], timeout=120)
             elif operation in ("remote-add", "remote-remove"):
                 name = data.get("name", "")
@@ -820,6 +834,7 @@ class Workbench:
             elif operation == "worktree-remove":
                 raw = data.get("path")
                 require(isinstance(raw, str), "Select a worktree.")
+                assert isinstance(raw, str)
                 target = Path(raw).resolve()
                 worktrees = git_status(root)["worktrees"]
                 require(any(Path(w["worktree"]).resolve() == target for w in worktrees), "Unknown worktree.")

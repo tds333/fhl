@@ -1,5 +1,6 @@
 """What the person types: slash-command and @file completion, image paths in a message, and `!command`."""
 
+import builtins
 import os
 import re
 import shutil
@@ -77,7 +78,7 @@ class FileIndex:
         self.dirs: list[str] = []
         self.loaded = 0.0
 
-    def list(self) -> list[str]:
+    def list(self) -> builtins.list[str]:
         if time.time() - self.loaded > 15:
             self.files, self.loaded = self._scan(), time.time()
             # the folders the files are in, as "src/" ("look at @src/" is asked as often as about one file)
@@ -85,7 +86,7 @@ class FileIndex:
                                 for i in range(1, f.count("/") + 1)})
         return self.files
 
-    def _scan(self) -> list[str]:
+    def _scan(self) -> builtins.list[str]:
         try:
             # NUL delimiters preserve names that Git otherwise quotes, including tabs, quotes and backslashes.
             out = subprocess.run([*GIT, "ls-files", "-z", "-co", "--exclude-standard"],
@@ -103,7 +104,7 @@ class FileIndex:
                 break
         return found[:MAX_FILES]
 
-    def matches(self, query: str, limit: int = 30) -> list[str]:
+    def matches(self, query: str, limit: int = 30) -> builtins.list[str]:
         q = query.lower()
 
         def rank(path: str) -> int | None:
@@ -257,7 +258,7 @@ def run_shell(command: str, cwd: Path, max_chars: int = 40000,
     try:
         assert proc.stdout is not None
         while True:
-            chunk = proc.stdout.read1(65536)
+            chunk = proc.stdout.read1(65536)  # ty: ignore[missing-attribute]
             if not chunk:
                 break
             chunks.append(chunk)

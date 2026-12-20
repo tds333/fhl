@@ -14,7 +14,7 @@ import textwrap
 import threading
 import time
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.buffer import Buffer
@@ -26,7 +26,7 @@ from prompt_toolkit.filters import (
     vi_navigation_mode,
     vi_waiting_for_text_object_mode,
 )
-from prompt_toolkit.formatted_text import ANSI, to_formatted_text
+from prompt_toolkit.formatted_text import ANSI, StyleAndTextTuples, to_formatted_text
 from prompt_toolkit.history import History
 from prompt_toolkit.input.ansi_escape_sequences import ANSI_SEQUENCES
 from prompt_toolkit.key_binding import KeyBindings
@@ -61,6 +61,9 @@ from prompt_toolkit.utils import get_cwidth
 from fhl import meter
 
 Fragments = list[tuple[str, str]]
+
+def _pt(frags: Fragments) -> StyleAndTextTuples:
+    return cast(StyleAndTextTuples, frags)
 SHORTCUTS = [("/", "commands"), ("@", "mention a file"), ("!", "shell command"),
              ("enter", "send"), ("alt+enter", "new line"), ("↑ ↓", "history"), ("ctrl+r", "search history"),
              ("ctrl+g", "edit in $EDITOR"), ("alt+p", "switch model"),
@@ -113,7 +116,9 @@ def run_question(app: Application[Any], **kwargs: Any) -> Any:
 
 class Host(Protocol):
     busy: bool
-    palette: dict[str, str]
+
+    @property
+    def palette(self) -> dict[str, str]: ...
 
     def activity(self) -> Fragments: ...
     def footer_parts(self) -> tuple[str, float | None, str]: ...
@@ -418,7 +423,7 @@ class ScreenLog:
                 out[-1] += join + text.lstrip() if out[-1] else text.lstrip()
             else:
                 out.append(text)
-                lead = LEAD.match(text).group()  # type: ignore[union-attr]
+                lead = LEAD.match(text).group()  # ty: ignore[missing-union-attribute]
             join = wrapped
         return textwrap.dedent("\n".join(out)) if len(out) > 1 else "\n".join(out)
 
@@ -538,7 +543,7 @@ class LogControl(UIControl):
             self.log.width = width
             self.log.on_width(width)
         lines = self.log.view(height)
-        return UIContent(get_line=lambda i: lines[i], line_count=len(lines))
+        return UIContent(get_line=lambda i: _pt(lines[i]), line_count=len(lines))
 
     def mouse_handler(self, mouse_event: MouseEvent) -> Any:
         kind, at = mouse_event.event_type, mouse_event.position
@@ -578,12 +583,12 @@ class ShellMark(Processor):
     """In shell mode the `!` (or `!!`) the input starts with is the prompt: coloured, and set off from the command
     by a space where the `› ` was. Drawn after a mark of its own as well, it read "! !ls"."""
 
-    def apply_transformation(self, ti: TransformationInput) -> Transformation:
-        text = ti.document.text
-        if ti.lineno != 0 or not text.startswith("!"):
-            return Transformation(ti.fragments)
+    def apply_transformation(self, transformation_input: TransformationInput) -> Transformation:
+        text = transformation_input.document.text
+        if transformation_input.lineno != 0 or not text.startswith("!"):
+            return Transformation(transformation_input.fragments)
         n = 2 if text.startswith("!!") else 1
-        frags = explode_text_fragments(ti.fragments)
+        frags = explode_text_fragments(transformation_input.fragments)
         return Transformation([("class:prompt.shell", "!" * n + " ")] + list(frags[n:]),
                               source_to_display=lambda i: i if i < n else i + 1,
                               display_to_source=lambda i: min(i, n) if i <= n else i - 1)
@@ -700,6 +705,7 @@ class InputBuffer(Buffer):
             copied.append(self.text[start:end])
             last = end
         remaining.append(self.text[last:])
+        assert document.selection is not None
         kind = document.selection.type
         text = "\n".join(copied)
         if kind == SelectionType.LINES:
@@ -734,7 +740,8 @@ class InputArea:
     """One Application, run once per message: `read()` returns the text when Enter sends it."""
 
     def __init__(self, host: Host, *, commands: dict[str, str], files: Any, history: History, style: Any,
-                 needs_arg: set[str] = frozenset(), input: Any = None, output: Any = None,
+                 needs_arg: set[str] | frozenset[str] = frozenset(), input: Any = None,
+                 output: Any = None,
                  log: ScreenLog | None = None, vim: bool = False) -> None:
         self.host, self.commands, self.files, self.needs_arg = host, commands, files, needs_arg
         self.buffer = InputBuffer(history=history, multiline=True, on_text_changed=lambda _: self._text_changed())
@@ -982,7 +989,7 @@ class InputArea:
             keys = ('"', Keys.Any, action) if registered else (action,)
             tokens = typing & Condition(lambda: bool(PLACEHOLDER.search(self.buffer.text)))
 
-            @operator(*keys, filter=tokens)
+            @operator(*keys, filter=tokens)  # ty: ignore[invalid-argument-type]
             def apply(event: Any, text_object: Any, register: str | None = None) -> None:
                 # Vi builds its own selection instead of calling Buffer.cut_selection.
                 start, end = text_object.operator_range(self.buffer.document)
@@ -1008,7 +1015,9 @@ class InputArea:
                 def begin(event: Any) -> None:
                     # The following motion has a different key sequence; keep the chosen register here.
                     name = event.key_sequence[1].data
-                    event.app.vi_state.operator_func = lambda ev, obj: apply(ev, obj, name)
+                    event.app.vi_state.operator_func = (
+                        lambda ev, obj: apply(ev, obj, name)  # ty: ignore[too-many-positional-arguments]
+                    )
                     event.app.vi_state.operator_arg = event.arg
 
         for action in ("d", "c", "y"):
@@ -1201,7 +1210,7 @@ class InputArea:
         @kb.add("end", filter=scrolled)
         @kb.add("c-end", filter=scrolled)
         def _(event: Any) -> None:
-            self.log.bottom()                           # type: ignore[union-attr]
+            self.log.bottom()                           # ty: ignore[missing-union-attribute]
 
         @kb.add("escape", "up")
         @kb.add("c-up")
@@ -1265,9 +1274,10 @@ class InputArea:
             return [("class:placeholder", "Ask anything · / commands · @ files")]
 
         control = BufferControl(buffer=self.buffer, input_processors=[ConditionalProcessor(
-            AfterInput(placeholder), filter=Condition(lambda: not self.buffer.text)), ShellMark()])
+            AfterInput(lambda: _pt(placeholder())), filter=Condition(lambda: not self.buffer.text)), ShellMark()])
         self.input_window = Window(control, height=Dimension(min=1, max=12), wrap_lines=True,
-                                   get_line_prefix=prefix, dont_extend_height=True)
+                                   get_line_prefix=lambda line, wrap: _pt(prefix(line, wrap)),
+                                   dont_extend_height=True)
         self.find_window = Window(BufferControl(buffer=self.find), height=1,
                                   get_line_prefix=lambda line, wrap: [("class:accent.bold", "⌕ "),
                                                                       ("class:dim", "search: ")])
@@ -1275,19 +1285,21 @@ class InputArea:
         rule = lambda: "class:rule.shell" if self.shell_mode() else "class:rule"
         return HSplit([
             Window(FormattedTextControl(lambda: [("class:rule", " ┆")] if self.host.busy else []), height=1),
-            ConditionalContainer(HSplit([Window(FormattedTextControl(self.host.activity), dont_extend_height=True,
+            ConditionalContainer(HSplit([Window(FormattedTextControl(lambda: _pt(self.host.activity())),
+                                                dont_extend_height=True,
                                                 wrap_lines=False),
                                          Window(height=1)]), filter=busy & ~staging),
-            ConditionalContainer(Window(FormattedTextControl(self._stage), height=meter.STAGE_ROWS), filter=staging),
+            ConditionalContainer(Window(FormattedTextControl(lambda: _pt(self._stage())), height=meter.STAGE_ROWS),
+                                 filter=staging),
             Window(char="─", height=1, style=rule),
             ConditionalContainer(self.input_window, filter=~finding),
             ConditionalContainer(self.find_window, filter=finding),
             Window(char="─", height=1, style=rule),
-            ConditionalContainer(Window(FormattedTextControl(self._menu), dont_extend_height=True),
+            ConditionalContainer(Window(FormattedTextControl(lambda: _pt(self._menu())), dont_extend_height=True),
                                  filter=Condition(self.menu_visible)),
-            ConditionalContainer(Window(FormattedTextControl(self._help), dont_extend_height=True),
+            ConditionalContainer(Window(FormattedTextControl(lambda: _pt(self._help())), dont_extend_height=True),
                                  filter=Condition(lambda: self.help and not self.menu_visible())),
-            ConditionalContainer(Window(FormattedTextControl(self._footer), height=1),
+            ConditionalContainer(Window(FormattedTextControl(lambda: _pt(self._footer())), height=1),
                                  filter=Condition(lambda: not self.menu_visible() and not self.help)),
         ])
 
@@ -1532,7 +1544,7 @@ def select(title: str, rows: list[tuple[str, str]], *, style: Any, subtitle: str
     *typed* ("Use “{}”", detail): what was typed is offered as a row of its own when no label is exactly it, and
     returned as a str when picked. *actions* {key: name}: a key that ends the question with (name, index of the
     row it was on, or None); *keys* says them in the hint."""
-    state = {"at": max(0, min(initial, len(rows) - 1)), "filter": ""}
+    state: dict[str, Any] = {"at": max(0, min(initial, len(rows) - 1)), "filter": ""}
     extra = len(rows)                                        # the index of the typed row
 
     def offered() -> bool:
@@ -1606,7 +1618,8 @@ def select(title: str, rows: list[tuple[str, str]], *, style: Any, subtitle: str
                 if idx:
                     state["at"] = idx[0]
 
-    app = _modal([Window(FormattedTextControl(body), dont_extend_height=True)], kb, style=style, input=input,
+    app = _modal([Window(FormattedTextControl(lambda: _pt(body())), dont_extend_height=True)], kb, style=style,
+                 input=input,
                  output=output, log=log)
     try:
         return run_question(app)
@@ -1660,8 +1673,9 @@ def ask(title: str, *, style: Any, subtitle: str = "", default: str = "", input:
 
     field = Window(BufferControl(buffer=buffer, input_processors=[PasswordProcessor(char="•")] if hidden else []),
                    height=1, get_line_prefix=lambda line, wrap_count: [("class:accent.bold", " › ")])
-    app = _modal([Window(FormattedTextControl(head), dont_extend_height=True), field,
-                  Window(FormattedTextControl(foot), dont_extend_height=True)], kb, style=style, input=input,
+    app = _modal([Window(FormattedTextControl(lambda: _pt(head())), dont_extend_height=True), field,
+                  Window(FormattedTextControl(lambda: _pt(foot())), dont_extend_height=True)], kb, style=style,
+                 input=input,
                  output=output, log=log, focus=field)
     try:
         return run_question(app)
@@ -1710,7 +1724,8 @@ def wait(label: str, work: Callable[[], Any], *, style: Any, input: Any = None, 
     def _(event: Any) -> None:
         whole[0] = not whole[0]
 
-    app = _modal([Window(FormattedTextControl(body), dont_extend_height=True, wrap_lines=False)], kb, style=style,
+    app = _modal([Window(FormattedTextControl(lambda: _pt(body())), dont_extend_height=True, wrap_lines=False)],
+                 kb, style=style,
                  input=input, output=output, log=log, refresh=0.12)
 
     def finish() -> None:
@@ -1724,7 +1739,7 @@ def wait(label: str, work: Callable[[], Any], *, style: Any, input: Any = None, 
             box["error"] = exc
         finally:
             try:
-                app.loop.call_soon_threadsafe(finish)        # type: ignore[union-attr]
+                app.loop.call_soon_threadsafe(finish)        # ty: ignore[missing-union-attribute]
             except (AttributeError, RuntimeError):           # the question has already closed
                 pass
 

@@ -3,7 +3,7 @@
 import contextlib
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,7 @@ KEYS = {"folded", "next", "theme", "sidebar", "drawer", "codeWrap", "wide", "nos
 LIMIT = 48_000_000
 
 @contextlib.contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
+def connect() -> Generator[sqlite3.Connection]:
     root = auth.data_home()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = root / "workbench.sqlite3"
@@ -31,7 +31,7 @@ def read() -> dict[str, str]:
     with connect() as db:
         return dict(db.execute("SELECT key, value FROM ui"))
 
-def patch(changes: dict[str, Any], client: str = "", seq: int = 0) -> dict[str, bool]:
+def patch(changes: Any, client: str = "", seq: int = 0) -> dict[str, bool]:
     if not isinstance(changes, dict) or len(changes) > 100:
         raise ValueError("Invalid UI state patch.")
     if not isinstance(client, str) or len(client) > 80 or type(seq) is not int or seq < 0:

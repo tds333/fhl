@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -216,7 +216,8 @@ class Store:
         """Save a key under *name*, or remove it with None. Returns whether anything changed."""
         with self._locked():
             data = self.load()
-            keys = data.get("api_keys") if isinstance(data.get("api_keys"), dict) else {}
+            raw_keys = data.get("api_keys")
+            keys = raw_keys if isinstance(raw_keys, dict) else {}
             if value is None and name not in keys:
                 return False
             if value is None:
@@ -228,7 +229,7 @@ class Store:
             return True
 
     @contextlib.contextmanager
-    def _locked(self) -> Iterator[None]:
+    def _locked(self) -> Generator[None]:
         """Serialize refreshes across processes: refresh tokens rotate, and a race invalidates one of them."""
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(self.root / "auth.lock", "a") as f:
@@ -301,7 +302,7 @@ class _Callback:
         cb = self
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *a: Any) -> None:
+            def log_message(self, format: str, *args: Any) -> None:
                 pass
 
             def _page(self, status: int, text: str) -> None:
@@ -456,7 +457,7 @@ def logout(store: Store) -> bool:
     store.save(data)
     return revoked
 
-def list_models(token: str, api_base: str = RESOURCE, timeout: float = 5) -> list[dict[str, Any]]:
+def list_models(token: str | None, api_base: str = RESOURCE, timeout: float = 5) -> list[dict[str, Any]]:
     """Models this credential may use, in the server's order. Plan sign-in returns {"models": [...]} with slug,
     display_name and visibility (show only "list"); an API key returns the standard {"data": [{"id": ...}]}, with
     embedding and decision models omitted because a chat session cannot use them."""

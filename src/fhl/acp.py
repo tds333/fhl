@@ -157,6 +157,7 @@ class Conversation:
             raise
 
         def wait() -> None:
+            assert self.ctl.worker is not None
             self.ctl.worker.join()
             while True:
                 self.cancel_done.wait()

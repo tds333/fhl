@@ -6,9 +6,9 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 try:
     import fcntl
@@ -412,7 +412,7 @@ def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
     return {"provider": providers.RESPONSES, "api_base": base, **route}
 
 @contextlib.contextmanager
-def _settings_lock() -> Iterator[None]:
+def _settings_lock() -> Generator[None]:
     """Serialize config.json and models.json read-modify-write across concurrent fhl processes."""
     home = auth.config_home()
     home.mkdir(parents=True, exist_ok=True)
@@ -672,12 +672,12 @@ def models_cache() -> dict[str, Any]:
         return {}
 
 def refresh_models(
-    token: str, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
+    token: str | None, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
 ) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it in $FHL_CACHE_HOME/models.json."""
     if provider == providers.ANTHROPIC:
         with providers.anthropic_client(
-            token, api_base, max_retries=0, timeout=timeout
+            cast(str, token), api_base, max_retries=0, timeout=timeout
         ) as client:
             # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
             models = [
@@ -708,15 +708,13 @@ def refresh_models(
         ]
     with _settings_lock():
         previous = models_cache()
-        known = (
-            previous.get("models") or {}
-        )  # one cache for every provider: keep the others' entries
+        stored = previous.get("models")
+        known = stored if isinstance(stored, dict) else {}  # one cache for every provider: keep the others' entries
         for m in models:
             if not m.get("slug"):
                 continue
-            prev = (
-                known.get(m["slug"]) if isinstance(known.get(m["slug"]), dict) else {}
-            )
+            existing = known.get(m["slug"])
+            prev = existing if isinstance(existing, dict) else {}
             merged = {
                 **prev,
                 **{
@@ -797,9 +795,11 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
         return 0
     with _settings_lock():
         cache = models_cache()
-        known = cache.get("models") if isinstance(cache.get("models"), dict) else {}
+        cached = cache.get("models")
+        known = cached if isinstance(cached, dict) else {}
         for slug, entry in updates.items():
-            prev = known.get(slug) if isinstance(known.get(slug), dict) else {}
+            existing = known.get(slug)
+            prev = existing if isinstance(existing, dict) else {}
             known[slug] = {**prev, **entry}
         _atomic_write_json(
             auth.cache_home() / "models.json",

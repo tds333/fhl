@@ -39,16 +39,16 @@ import uuid
 from collections.abc import Callable, Iterator
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, Self, cast
 
 try:                                   # imported as fhl.runtime.providers
     from . import auth as _auth
     from . import imagefiles
     from .calltrace import mark_cache_points
 except ImportError:                    # run as a script (container mode)
-    import auth as _auth
-    import imagefiles
-    from calltrace import mark_cache_points
+    import auth as _auth  # ty: ignore[import-not-found]
+    import imagefiles  # ty: ignore[import-not-found]
+    from calltrace import mark_cache_points  # ty: ignore[import-not-found]
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
@@ -255,7 +255,8 @@ class Responses:
 
     def open_calls(self, items: list[dict[str, Any]]) -> list[str]:
         answered = {i.get("call_id") for i in items if i.get("type") == "function_call_output"}
-        return [i.get("call_id") for i in items if i.get("type") == "function_call" and i.get("call_id") not in answered]
+        return cast(list[str], [i.get("call_id") for i in items
+                                 if i.get("type") == "function_call" and i.get("call_id") not in answered])
 
     def strip_images(self, items: list[dict[str, Any]]) -> int:
         removed = 0
@@ -458,7 +459,8 @@ class Responses:
                             raise StreamFailure(d.get("code") or (d.get("error") or {}).get("code"), json.dumps(d))
                     if not streaming and (ended or kind.startswith("response.steer.")):
                         with lock:
-                            calls = any(it.get("type") == "function_call" for it in last.get("output") or [])
+                            calls = any(it.get("type") == "function_call"
+                                        for it in (last or {}).get("output") or [])
                             if calls or not (state["pending"] or state["accepted"]):
                                 state["current"], state["open"] = None, False   # what is left waits in the inbox
                                 break
@@ -479,7 +481,7 @@ def _wsclient() -> Any:
     try:
         from . import wsclient
     except ImportError:                  # the runtime run as a script: its own directory holds the siblings
-        import wsclient  # type: ignore[no-redef]
+        import wsclient  # ty: ignore[import-not-found]
     return wsclient
 
 def _abort_socket(sock: Any) -> None:
@@ -582,7 +584,7 @@ class _StallWatch:
             self._tracker.abort()
             return
 
-    def start(self) -> _StallWatch:
+    def start(self) -> Self:
         self.data()
         threading.Thread(target=self._run, name="stream-stall-watch", daemon=True).start()
         return self
@@ -626,7 +628,8 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
         def https_open(self, req: urllib.request.Request) -> Any:
             # Only the context: Python 3.12 dropped HTTPSHandler._check_hostname and HTTPSConnection's
             # check_hostname argument (the context carries it), and passing either fails every HTTPS call there.
-            return self.do_open(_HTTPSConn, req, context=self._context)
+            context = self._context  # ty: ignore[missing-attribute]
+            return self.do_open(_HTTPSConn, req, context=context)
 
     return _auth.api_opener(_HTTPHandler(), _HTTPSHandler())
 
@@ -886,8 +889,14 @@ class Chat:
         if not keep_reasoning:
             for k in ("reasoning_content", "reasoning", "reasoning_details"):
                 msg.pop(k, None)
-        calls = [{"call_id": c.get("id"), "name": (c.get("function") or {}).get("name"),
-                  "arguments": (c.get("function") or {}).get("arguments") or "{}"} for c in msg.get("tool_calls") or []]
+        calls = []
+        for c in msg.get("tool_calls") or []:
+            if not isinstance(c, dict):
+                continue
+            function = c.get("function")
+            function = function if isinstance(function, dict) else {}
+            calls.append({"call_id": c.get("id"), "name": function.get("name"),
+                          "arguments": function.get("arguments") or "{}"})
         return [msg], calls, _text(msg.get("content"))
 
     def open_calls(self, items: list[dict[str, Any]]) -> list[str]:
@@ -1207,7 +1216,7 @@ class Anthropic:
         content = []
         for p in parts:
             if p.get("type") == "input_image" and _data_url(str(p.get("image_url", ""))):
-                media, data = _data_url(str(p["image_url"]))  # type: ignore[misc]
+                media, data = _data_url(str(p["image_url"]))  # ty: ignore[not-iterable]
                 content.append({"type": "image", "source": {"type": "base64", "media_type": media, "data": data}})
             else:
                 content.append({"type": "text", "text": p.get("text", "")})

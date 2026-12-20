@@ -229,7 +229,8 @@ def cmd_logout(args: argparse.Namespace) -> int:
         print(f"Removed the saved {target[0]} API key." if store.set_api_key(target[2], None)
               else f"No {target[0]} API key is saved.")
         return 0
-    if not store.active() or not store.active().get("refresh_token"):
+    active = store.active()
+    if not active or not active.get("refresh_token"):
         print("Not signed in.")
         return 0
     if auth.logout(store):
@@ -772,7 +773,8 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
     from fhl import mcp
     settings = fhl_config.read_settings()
-    raw = settings.get("mcp_servers") if isinstance(settings.get("mcp_servers"), dict) else {}
+    servers = settings.get("mcp_servers")
+    raw: dict[str, Any] = servers if isinstance(servers, dict) else {}
     known = mcp.servers(settings)
     action = args.action or "list"
     if action in ("list", "tools", "call") and os.environ.get("FHL_SESSION"):
@@ -892,7 +894,7 @@ def _fmt_bytes(n: int) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
             return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
-        n /= 1024  # type: ignore[assignment]
+        n /= 1024  # ty: ignore[invalid-assignment]
     return f"{n} B"
 
 def _proxy_display(value: str) -> str:

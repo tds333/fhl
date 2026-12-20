@@ -49,7 +49,8 @@ def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] |
     if kind == "text":
         return was if was and was["kind"] == "writing" else {"kind": "writing", **label}
     if kind == "tool_start":
-        args = event.get("args") if isinstance(event.get("args"), dict) else {}
+        raw_args = event.get("args")
+        args = raw_args if isinstance(raw_args, dict) else {}
         description = args.get("description")
         description = " ".join(description.split())[:120] if isinstance(description, str) else ""
         line = description or next((ln.strip() for ln in str(args.get("command") or "").splitlines() if ln.strip()), "")
@@ -1224,7 +1225,7 @@ class Controller:
                 return
         self.suggestions.cancel()
         changes: dict[str, Any] = {key: value}
-        if key == "model":
+        if key == "model" and isinstance(value, str):
             gw = self.agent.cfg.get("gateway")
             route = fhl_config.gateway_route(value, gw) if gw else None
             if route and route["provider"] != self.agent.provider.name:

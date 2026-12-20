@@ -149,7 +149,7 @@ def quick_action(s: dict[str, Any]) -> dict[str, Any]:
         return {"label": "Create PR", "action": "pr"}
     return hint("Up to date", "Nothing to commit or push.")
 
-def commit_all(root: Path, message: str) -> str:
+def commit_all(root: Path, message: Any) -> str:
     require(isinstance(message, str) and message.strip(), "Write a commit message.")
     git(root, "add", "--all")
     return git(root, "commit", "-m", message[:10000], timeout=120)
@@ -179,6 +179,7 @@ def push_plan(root: Path, upstream: Any = None) -> tuple[str, str, str, bool]:
         target = push_target(root, branch)
         require(target, "Git's configuration does not name one branch this push would update. Push from a terminal.",
                 409)
+        assert target is not None
         return branch, remote_name(target[0], remotes), target[1][len("refs/heads/"):], False
     return branch, remote_name("origin" if "origin" in remotes else remotes[0], remotes), branch, True
 

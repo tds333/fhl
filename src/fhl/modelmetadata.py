@@ -30,8 +30,10 @@ def clean(value: Any) -> dict[str, Any]:
     return result
 
 def capabilities(info: dict[str, Any]) -> dict[str, Any]:
-    limits = info.get("limit") if isinstance(info.get("limit"), dict) else {}
-    modalities = info.get("modalities") if isinstance(info.get("modalities"), dict) else {}
+    raw_limit = info.get("limit")
+    limits = raw_limit if isinstance(raw_limit, dict) else {}
+    raw_modalities = info.get("modalities")
+    modalities = raw_modalities if isinstance(raw_modalities, dict) else {}
     return clean({"context_window": limits.get("context"), "max_output_tokens": limits.get("output"),
                   "input_modalities": modalities.get("input"), "reasoning": info.get("reasoning")})
 

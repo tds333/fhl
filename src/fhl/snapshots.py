@@ -384,6 +384,7 @@ class Snapshots:
         with tempfile.TemporaryDirectory(prefix="fhl-merge-") as tmp:
             names = []
             for name, data in zip(("current", "turn-end", "turn-start"), texts):
+                assert data is not None
                 (Path(tmp) / name).write_bytes(data)
                 names.append(str(Path(tmp) / name))
             try:
@@ -408,8 +409,8 @@ class Snapshots:
         spec = ["--", path] if path else ["--", *(f":(literal){p}" for p in paths)] if paths else []
         with self._locked():
             to = to or self._commit("now")
-            status = dict(reversed(pair) for pair in self._pairs(
-                self._git("diff", "--name-status", "--no-renames", "-z", commit, to, *spec)))
+            status = {path: state for state, path in self._pairs(
+                self._git("diff", "--name-status", "--no-renames", "-z", commit, to, *spec))}
             files = []
             for row in self._git("diff", "--numstat", "--no-renames", "-z", commit, to, *spec).split("\0"):
                 added, _, rest = row.partition("\t")

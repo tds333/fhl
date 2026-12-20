@@ -201,13 +201,13 @@ def serialize(items: list[dict[str, Any]], provider: Any) -> str:
         try:
             from .providers import chat_to_responses
         except ImportError:
-            from providers import chat_to_responses
+            from providers import chat_to_responses  # ty: ignore[import-not-found]
         items = chat_to_responses(items)
     elif provider.name == "anthropic":
         try:
             from .providers import to_responses
         except ImportError:
-            from providers import to_responses
+            from providers import to_responses  # ty: ignore[import-not-found]
         items = to_responses(items)
     lines = []
     for item in items:
