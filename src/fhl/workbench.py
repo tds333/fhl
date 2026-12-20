@@ -88,11 +88,6 @@ def endpoint(value: Any) -> str:
         raise WorkbenchError("Invalid endpoint URL.") from None
     return value.rstrip("/")
 
-ADVANCED = {"provider", "model", "api_base", "api_key_env", "auth", "reasoning_effort", "gateway",
-            "request_extra", "bash_timeout_s", "retry_budget_s", "shell_environment_policy", "request_max_retries",
-            "stream_max_retries", "unbounded_connection_retries", "stream_idle_timeout_ms", "compaction",
-            "context_window", "max_output_tokens", "image_max_bytes", "model_options", "service_tier"}
-
 def validate_advanced(values: dict) -> None:
     for key, value in values.items():
         if value is None:

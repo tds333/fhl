@@ -51,11 +51,9 @@ source = "uv-dynamic-versioning"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fhl"]
-# Ship the bundled "model-metadata.json" and "model-icons.json" package data.
+# Ship the bundled "model-metadata.json" package data.
 include = [
     "src/fhl/data/model-metadata.json",
-    "src/fhl/data/model-icons.json",
-    "src/fhl/data/model-icons.LICENSE",
 ]
 
 [tool.pytest.ini_options]

@@ -1,6 +1,6 @@
 # Third-party notices
 
-## 1. models.dev catalog data
+## models.dev catalog data
 
 `src/fhl/data/model-metadata.json` is derived from the models.dev catalog
 (https://models.dev/api.json, https://github.com/anomalyco/models.dev),
@@ -25,8 +25,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-## 2. Brand icons
-
-`src/fhl/data/model-icons.json` is derived from LobeHub icons and models.dev data;
-see `src/fhl/data/model-icons.LICENSE` for the full notice and MIT license text.

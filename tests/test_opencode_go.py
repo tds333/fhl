@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from fhl import cli, connections, modelicons, session
+from fhl import cli, connections, session
 from fhl.runtime import auth, providers
 from fhl import config as fhl_config
 
@@ -68,7 +68,6 @@ def test_opencode_go_is_listed_as_a_branded_service_preset():
         "provider": providers.CHAT, "api_key_env": "OPENCODE_API_KEY", "api_base": BASE,
         "model": "deepseek-v4.1-flash", "auth": "api_key",
     }
-    assert modelicons.icon_for("opencode-go") == "opencode"
     assert connections.label(preset["config"]) == "OpenCode Go"
     saved = connections.mutate({"name": "OpenCode Go", "key": KEY, "default": True, "config": preset["config"]})
     assert saved["ok"] and auth.Store().api_keys()["OPENCODE_API_KEY"] == KEY

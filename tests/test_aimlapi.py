@@ -8,7 +8,7 @@ import pytest
 
 from fake_providers import FakeChat
 from fakes import load_runtime, make_session, meta
-from fhl import cli, connections, modelicons, session
+from fhl import cli, connections, session
 from fhl.runtime import auth, providers
 from fhl import config as fhl_config
 
@@ -62,7 +62,6 @@ def test_aimlapi_is_listed_next_to_openrouter_in_presets():
         "provider": providers.CHAT, "api_key_env": "AIMLAPI_API_KEY",
         "api_base": "https://api.aimlapi.com/v1", "model": "anthropic/claude-opus-5.5", "auth": "api_key",
     }
-    assert modelicons.icon_for("aimlapi") == "aimlapi"
     assert connections.label(aiml["config"]) == "AI/ML API"
     saved = connections.mutate({"name": "AI/ML API", "key": KEY, "default": True, "config": aiml["config"]})
     assert saved["ok"] and auth.Store().api_keys()["AIMLAPI_API_KEY"] == KEY

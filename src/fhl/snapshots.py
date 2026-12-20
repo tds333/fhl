@@ -226,7 +226,6 @@ class Snapshots:
         if big:
             with open(self.git_dir / "info" / "exclude", "a", encoding="utf-8") as f:
                 f.write("".join("/" + _literal(p) + "\n" for p in big))
-        self.left_out = getattr(self, "left_out", 0) + len(big)
         return nested
 
     def checkpoint_async(self, label: str, then: Any, lock: Any = None) -> threading.Event:
@@ -480,11 +479,6 @@ class Snapshots:
         wanted = set(paths)
         with self._locked():
             return self._restore(commit, [c for c in self.changes_since(commit) if c[1] in wanted])
-
-    def restore(self, commit: str) -> list[tuple[str, str]]:
-        """Put back every file that changed since *commit*. Returns those changes."""
-        with self._locked():
-            return self._restore(commit)
 
     def _check_restore(self, changes: list[tuple[str, str]]) -> None:
         """Gitlinks save commit IDs, not the repositories that a directory replacement would erase."""

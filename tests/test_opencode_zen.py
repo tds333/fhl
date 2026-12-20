@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from fhl import cli, connections, modelicons, session
+from fhl import cli, connections, session
 from fhl.runtime import auth, providers
 from fhl import config as fhl_config
 
@@ -103,7 +103,6 @@ def test_opencode_zen_is_listed_as_a_branded_service_preset():
     presets = {p["id"]: p for p in connections.overview()["presets"]}
     assert presets["opencode-zen"]["key_copy"]["present"] is True
     assert GO_KEY not in json.dumps(presets)
-    assert modelicons.icon_for("opencode-zen") == "opencode"
     saved = connections.mutate({"name": "OpenCode Zen", "key": KEY, "default": True, "config": preset["config"]})
     assert saved["ok"] and auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == KEY
     settings = fhl_config.load_settings()

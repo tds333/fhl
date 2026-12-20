@@ -8,7 +8,6 @@ under `⎿`, edits as coloured diffs, and the model's context edits. Interactive
 
 import contextlib
 import difflib
-import hashlib
 import json
 import math
 import os
@@ -226,32 +225,6 @@ def key_text(env: str) -> str:
     environment" ("" for none)."""
     return f"{env} in the environment" if env and os.environ.get(env) else f"{env} saved" if \
         env and providers.api_key(env) else ""
-
-PLAN_SERVICES = ("ChatGPT plan",)      # subscriptions: paid by the month, not by the token
-
-def service_text(cfg: dict[str, Any], kind: str = "") -> str:
-    """The service a session's requests go to, in a few words for the sidebar: whose plan or key is being used.
-    *kind* is the credential its last call was signed with, when it has made one."""
-    provider = str(cfg.get("provider") or "openai-responses")
-    base = str(cfg.get("api_base") or "").rstrip("/")
-    try:
-        own = str(getattr(providers.get(provider), "api_base", "") or "").rstrip("/")
-    except Exception:  # noqa: BLE001  a provider this version does not know
-        own = ""
-    if base and own and base != own:
-        # a server of the person's own is one service whichever API it is spoken to in: a gateway that serves GPT
-        # and Claude is not three
-        return urlparse_host(base)
-    if provider == "anthropic":
-        return "Anthropic API"
-    if provider == "openai-chat":
-        for spec in fhl_config.SERVICES.values():
-            if spec["provider"] == provider and str(spec.get("api_base") or "").rstrip("/") == base:
-                return f"{spec['label']} API"
-        return urlparse_host(base) if base else "No service set"
-    if kind == "chatgpt" or (not kind and plan_signs(cfg)):
-        return "ChatGPT plan"
-    return "OpenAI API"
 
 NAME_A_KEY = "--api-key-env names one"     # ends what plan_text says of another address that is sent no key
 
@@ -3104,11 +3077,6 @@ def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
     return (str(cfg.get("provider") or "openai-responses"), str(cfg.get("api_base") or ""),
             str(cfg.get("api_key_env") or ""), str(cfg.get("auth") or "auto"))
 
-def models_scope(cfg: dict[str, Any]) -> str:
-    """An opaque picker identity: connection edits invalidate lists without exposing connection details."""
-    identity = (cfg.get("connection_id") or "current", models_key(cfg))
-    return hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest()
-
 def list_models(cfg: dict[str, Any]) -> list[str]:
     """The models a session with this config can switch to, fetched now (and kept for models_now). Raises
     LookupError (with what to do) without a key."""
@@ -3134,11 +3102,6 @@ def models_now(cfg: dict[str, Any]) -> list[str]:
         return list_models(cfg)
     warm_models(cfg)
     return list(hit[1])
-
-def offered_models(cfg: dict[str, Any]) -> list[str]:
-    """The models a picker offers: the connection's saved list when it has one, else discovery now."""
-    saved = connections.saved_models(cfg)
-    return list(saved) if saved is not None else models_now(cfg)
 
 def warm_models(cfg: dict[str, Any]) -> None:
     """Fetch the list in the background unless it is fresh or on its way, so a picker opens without waiting."""

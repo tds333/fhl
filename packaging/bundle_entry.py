@@ -27,10 +27,7 @@ def system_ca_file():
     return next((path for path in candidates if os.path.isfile(path)), None)
 
 
-if sys.argv[1:2] == ["__terminal__"]:
-    from fhl.terminal_child import main
-    main()
-elif sys.argv[1:2] == ["__acp_mcp__"]:              # a session MCP worker of `fhl acp` (acp_mcp.Slot)
+if sys.argv[1:2] == ["__acp_mcp__"]:              # a session MCP worker of `fhl acp` (acp_mcp.Slot)
     from fhl.acp_mcp import main
     main()
 else:
