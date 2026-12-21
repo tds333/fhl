@@ -328,7 +328,7 @@ def footer_parts(agent: Agent) -> tuple[str, str]:
     after = []
     if cost_text(agent, long=False) and m.get("cost_usd", 0) >= 0.01:
         after.append(cost_text(agent, long=False))
-    head = " · ".join([str(cfg.get("model")), str(cfg.get("reasoning_effort")), provider_text(cfg)])
+    head = " · ".join([str(cfg.get("model")), str(cfg.get("reasoning_effort"))])
     return head, " · ".join(after)
 
 
