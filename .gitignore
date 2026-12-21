@@ -18,3 +18,6 @@ dist/
 
 docs/superpowers
 docs/plans
+
+# mkdocs/zensical documentation
+/site

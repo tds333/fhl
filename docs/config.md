@@ -284,7 +284,7 @@ turn) is a different setting and is left unchanged.
 
 Each session directory has a `config.json` with the settings it runs with, copied from the above when it is
 created. Its keys, with one line each, are under `_doc` in `DEFAULT_CONFIG`
-([`runtime/agent.py`](../src/fhl/runtime/agent.py)): among them `max_turns`, `max_cost_usd`,
+([`runtime/agent.py`](https://github.com/tds333/fhl/blob/main/src/fhl/runtime/agent.py)): among them `max_turns`, `max_cost_usd`,
 `pricing_per_token`, `context_window`, `tool_output_max_chars` and `writable_roots`. Edit it between runs to change
 one session only.
 

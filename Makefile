@@ -12,6 +12,14 @@ build: ## Build wheel and source distribution
 bundle: ## Build the single-file standalone CLI executable (dist/fhl)
 	sh packaging/bundle-cli.sh
 
+.PHONY: docs
+docs: ## Build documentation
+	uv run --group docs zensical build
+
+.PHONY: docs-serve
+docs-serve: ## Serve documentation locally
+	uv run --group docs zensical serve
+
 ##@ Quality
 .PHONY: test-cov
 test-cov: ## Run tests with coverage

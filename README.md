@@ -1,5 +1,7 @@
 # fhl FreeHand-Lite
 
+[![Documentation](https://img.shields.io/badge/docs-github--pages-blue)](https://tds333.github.io/fhl/)
+
 A command line agent harness that leaves the decisions to the model.
 
 FreeHand-Lite is a TUI-only spin-off from [FreeHand](https://github.com/microsoft/FreeHand).
@@ -24,10 +26,10 @@ uv tool install --upgrade fhl
 
 ## Documentation
 
-- [Usage](https://github.com/tds333/fhl/blob/main/docs/usage.md)
-- [Configuration](https://github.com/tds333/fhl/blob/main/docs/config.md)
-- [ACP](https://github.com/tds333/fhl/blob/main/docs/acp.md)
-- [Security](https://github.com/tds333/fhl/blob/main/docs/security.md)
+- [Usage](https://tds333.github.io/fhl/usage/)
+- [Configuration](https://tds333.github.io/fhl/config/)
+- [ACP](https://tds333.github.io/fhl/acp/)
+- [Security](https://tds333.github.io/fhl/security/)
 
 ## Development
 

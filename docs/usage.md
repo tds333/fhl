@@ -134,7 +134,7 @@ A turn longer than 30 seconds rings the terminal bell when it ends; set `"notify
 The first message of a session carries the environment (cwd, OS, shell, date, git root), your own
 `~/.config/fhl/AGENTS.md` if you keep one, every `AGENTS.md` from the repository root down to the current
 directory plus one directory above the current directory, and one line per skill. The system prompt is
-[`src/fhl/prompt.md`](../src/fhl/prompt.md): seven lines.
+[`src/fhl/prompt.md`](https://github.com/tds333/fhl/blob/main/src/fhl/prompt.md): seven lines.
 
 ## Skills
 
@@ -270,7 +270,7 @@ per command.
 ## Prices
 
 The cost shown to you and to the model comes from a built-in table of list prices
-(`PRICING` in [`runtime/agent.py`](../src/fhl/runtime/agent.py), with the date each block was read). Providers
+(`PRICING` in [`runtime/agent.py`](https://github.com/tds333/fhl/blob/main/src/fhl/runtime/agent.py), with the date each block was read). Providers
 change prices; when the table is out of date, set `pricing_per_token` in a session's `config.json`. A model the table
 does not know shows no cost rather than a wrong one. With a ChatGPT sign-in the figure is what the tokens would cost
 at API prices, not what you are charged.

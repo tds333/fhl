@@ -1,6 +1,6 @@
 # CI
 
-The entry point is [CI](../.github/workflows/ci.yml). It runs on pull requests, pushes to `main`, and when called
+The entry point is [CI](https://github.com/tds333/fhl/blob/main/.github/workflows/ci.yml). It runs on pull requests, pushes to `main`, and when called
 by the release workflow.
 
 ## What runs
