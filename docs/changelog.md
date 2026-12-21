@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-21
 
 ### Added
 
@@ -12,6 +12,9 @@
 - `fhl acp` is disabled from the command line for now; the implementation is
   kept behind `ACP_ENABLED` in `src/fhl/cli.py`.
 - The macOS CI job is advisory and no longer blocks the workflow.
+- The footer no longer repeats the provider; `/status` names it instead.
+- `AGENTS.md` and skill lookup searches every directory from the current folder up to `$HOME` when inside it,
+  and stops at the repository root outside it.
 
 ### Fixed
 

@@ -1,7 +1,8 @@
 # CI
 
 The entry point is [CI](https://github.com/tds333/fhl/blob/main/.github/workflows/ci.yml). It runs on pull requests, pushes to `main`, and when called
-by the release workflow.
+by the release workflow. The separate docs workflow (`.github/workflows/docs.yml`) builds the site with Zensical
+and deploys it to GitHub Pages on pushes to `main` and `docs`.
 
 ## What runs
 
@@ -22,6 +23,7 @@ the tag matches the package version, builds with `uv build`, and publishes throu
 
 ```sh
 uv sync --locked --group dev
-uv run pyflakes src tests
-uv run pytest -q
+uvx ruff check src tests
+uvx ty check src tests
+uv run --no-sync pytest -q
 ```

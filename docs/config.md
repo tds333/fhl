@@ -27,14 +27,19 @@ replaced by defaults and never written over.
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `provider` | `openai-responses`, `anthropic`, `openai-chat` | `openai-responses` | the API of new sessions; `--provider` overrides it for one |
+| `provider` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API of new sessions; `--provider` overrides it for one |
 | `model` | a model name | `deepseek-v4.1-flash` for the default OpenCode services, `gpt-6.1-sol` for OpenAI Responses, or `claude-opus-5-5` with `anthropic` | written by `/model`; `--model` overrides it |
-| `reasoning_effort` | `low`, `medium`, `high`, `xhigh`, `max` | `high` | written by `/effort`; `--effort` overrides it |
+| `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` | `high` | `none` turns thinking off where the model allows it; written by `/effort`; `--effort` overrides it |
 | `service_tier` | a tier name or `null` | none | `openai-responses` only: explicit processing tier; unset omits it |
 | `api_base` | a URL | the provider's own | final API URL (no redirects); OpenAI URLs include `/v1` |
 | `api_key_env` | a variable name | the provider's own, at its own address | which key signs requests (see below) |
 | `auth` | `auto`, `chatgpt`, `api_key`, `none` | `auto` | `auto` uses the ChatGPT sign-in when there is one, else the key |
 | `request_extra` | an object | none | `openai-chat` only: extra fields for every request |
+| `send_reasoning` | `auto`, `true`, `false` | `auto` | `openai-chat` only: send earlier reasoning back where the model expects it; `auto` follows the service and model |
+| `max_output_tokens` | tokens or `null` | none | cap on output tokens per model call; not sent with a ChatGPT sign-in |
+| `context_window` | tokens or `null` | model metadata | the model's context window shown in the footer and used for compaction |
+| `image_max_bytes` | bytes, 1024–4000000 | `4000000` | largest image message; pasted or dropped images over it are resized |
+| `model_options` | object | none | per-model overrides keyed by exact model ID: `context_window`, `max_output_tokens`, `image_max_bytes`, `reasoning_effort`, `request_extra`, `service_tier` |
 | `mid_turn_steering` | `auto`, `true`, `false` | `auto` | send a message typed while the model works into its running response (Responses WebSocket mode); `auto`: the GPT-6 family at `api.openai.com`, in interactive sessions (see [usage](usage.md#steering-a-running-response)) |
 | `bash_timeout_s` | seconds | `120` | how long a command runs when the model does not say |
 | `cache_keepalive_s` | seconds | `240` | Anthropic cache refresh interval during commands; `0` or `null` disables it |

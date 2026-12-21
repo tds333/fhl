@@ -5,7 +5,7 @@
 ```bash
 fhl login            # Continue with ChatGPT: requests count toward your ChatGPT plan (Plus or Pro)
 fhl login anthropic  # or save an API key instead (also: login openai); it is asked for, never an argument
-fhl status           # which credentials are there
+fhl status           # which credentials are there, and the provider new sessions use
 cd your/project
 fhl                  # interactive session in this directory
 fhl -c               # continue the last session here (--resume to pick one)
@@ -21,6 +21,7 @@ fhl skills           # the skills a session here is told about
 fhl acp              # currently disabled: ACP v1 over stdio for editors and other clients (see acp.md)
 fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio), remove (see below)
 fhl sessions         # list (--all), `sessions export <id> [-o page.html]`, `sessions rm <id>`
+fhl trace            # what each model call of a session was sent and got back
 fhl stats            # token use over the last 7 days, next to Codex and Claude Code from their local logs
 fhl doctor           # offline environment and security self-check (no API calls)
 fhl gc               # reclaim disk space under the data home (--days 30, --dry-run)
@@ -52,6 +53,13 @@ session uses whichever one you choose; signing in to Zen offers to copy an exist
 it again. New sessions default to Go when that key is available, otherwise to Zen with `deepseek-v4.1-flash`.
 Subscription usage limits stay in OpenCode Console.
 
+Built-in API-key presets are also available through `fhl login <service>` (listed by `fhl login --help`):
+`openrouter`, `aimlapi`, `gemini`, `deepseek`, `kimi` and `kimi-cn`, `qwen` and `qwen-cn`, `zai` and `zhipu`,
+`minimax` and `minimax-cn`, `xai`, `groq`, `mistral`, `bedrock` and `bedrock-openai`, and `azure` and
+`azure-claude`. A preset knows its provider, API address, key variable and starting model; it becomes the
+default for new sessions when it is the first credential or with `--default`. `--region`, `--resource` and
+`--deployment` fill in regional or Azure names.
+
 Claude subscriptions cannot be used; Claude models need an API key.
 
 Choose a frontier model, such as GPT-6-astra, Claude Opus 5.5 or Gemini 4 Carbon. fhl leaves the decisions to the
@@ -69,7 +77,7 @@ The conversation scrolls up: your messages, the model's replies as rendered Mark
 ("Read 2 files, ran 3 shell commands"), and a line whenever the model edits its own context. A command that failed
 stays under that line with how it ended and the end of its output; Ctrl-O shows every command with all of its output.
 While the model works, a line above the input names the command that is running and for how long. Below sit the
-input and a footer with the model, provider, context use and cost.
+input and a footer with the model, effort, context use and cost.
 
 | Key | What it does |
 |---|---|
@@ -113,7 +121,7 @@ sharing.
 | `/vim` | vim keys in the input, or the usual ones again (`editor_mode` in config) |
 | `/mouse` | leave selection and scrolling to the terminal, or take them back (`mouse` in config) |
 | `/export` | save the session as a self-contained web page |
-| `/status`, `/usage` | model, credentials, context, token use, MCP servers and skills |
+| `/status`, `/usage` | model, provider, credentials, context, token use, MCP servers and skills |
 | `/new` (or `/clear`), `/rename` | start a fresh session (in the same folder, as trusted as this one), name this one |
 | `/mcp` | your MCP servers; pick one to list its tools (`/mcp NAME`) |
 | `/login` | pick a provider to sign in to or paste an API key (typed unseen) |
@@ -291,10 +299,10 @@ then goes with the command's output, as before. `"mid_turn_steering": false` in 
 
 An explicit image attachment in a user message can point to a local image, for example a `file:///tmp/shot.png`
 URL or a path relative to the session's working directory. fhl reads only regular PNG, JPEG, GIF or WebP
-files under the working directory, the session's `images` folder or the system temporary directories. The limit
-is 20 MB or a smaller configured `image_max_bytes`. Images over the size budget are resized with ImageMagick
-(`magick` or `convert`) or macOS `sips`; if no resizer is installed, they are rejected. Plain text paths and tool
-arguments do not attach files.
+files under the working directory, the session's `images` folder or the system temporary directories. Local
+files are limited to `image_max_bytes` (4 MB by default). Images attached by pasting or dropping can be up to
+20 MB and are resized to that budget with ImageMagick (`magick` or `convert`) or macOS `sips`; if no resizer is
+installed, they are rejected. Plain text paths and tool arguments do not attach files.
 
 When fhl takes up a local attachment, the image is copied to `image-blobs/` in that session. The transcript
 keeps a short content reference. Each request sends the saved image, even if the original file later changes or
