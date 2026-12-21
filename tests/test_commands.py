@@ -35,3 +35,11 @@ def test_module_entry_point_calls_cli_main(monkeypatch):
     with pytest.raises(SystemExit) as got:
         runpy.run_module("fhl", run_name="__main__")
     assert got.value.code == 7 and calls == [True]
+
+
+def test_acp_command_is_hidden_and_disabled(capsys):
+    assert cli.ACP_ENABLED is False
+    with pytest.raises(SystemExit) as got:
+        cli.main(["--help"])
+    assert got.value.code == 0 and "acp" not in capsys.readouterr().out
+    assert cli.main(["acp"]) == 2 and "ACP is currently disabled" in capsys.readouterr().err

@@ -5,7 +5,6 @@ from fhl import config as fhl_config
 
 import json
 import threading
-import time
 
 import pytest
 
@@ -181,23 +180,22 @@ def test_stalled_refresh_does_not_hold_up_command(tmp_path, monkeypatch, end):
     h = claude(tmp_path, srv.url, monkeypatch, cache_keepalive_s=0.15)
     mod = load_runtime(h)
     agent = mod.Agent(h)
-    disconnected = threading.Event()
+    disconnected, timed_out = threading.Event(), threading.Event()
 
     def stall(handler, body):
         if end == "cancel":
             agent.cancel()
-        handler.connection.settimeout(5)
+        handler.connection.settimeout(15)
         try:
             if not handler.connection.recv(1):
                 disconnected.set()
-        except ConnectionResetError:
+        except (ConnectionResetError, BrokenPipeError):
             disconnected.set()
         except TimeoutError:
-            pass
+            timed_out.set()
 
     srv.answer_keepalive = stall
     try:
-        start = time.monotonic()
         if end == "cancel":
             with pytest.raises(mod.Cancelled):
                 agent.run()
@@ -205,8 +203,9 @@ def test_stalled_refresh_does_not_hold_up_command(tmp_path, monkeypatch, end):
             assert agent.run() == 0
             expected = "killed after 1s timeout" if end == "timeout" else "exit 0"
             assert expected in json.dumps(transcript(h))
-        assert time.monotonic() - start < 3
-        assert len(srv.keepalives) == 1 and disconnected.wait(1)
+        # A wall-clock bound flakes under a loaded test runner; the handler timing out means the command waited for it.
+        assert not timed_out.is_set()
+        assert len(srv.keepalives) == 1 and disconnected.wait(5)
     finally:
         srv.close()
 

@@ -1,5 +1,8 @@
 # ACP: fhl in an editor or another client
 
+> **Currently disabled:** `fhl acp` is not available from the command line while `ACP_ENABLED` is
+> `False` in `src/fhl/cli.py`. This document is kept for when the feature is re-enabled.
+
 `fhl acp` exposes fhl over the stable [Agent Client Protocol v1](https://agentclientprotocol.com/).
 The client starts a local process and exchanges newline-delimited JSON-RPC on stdin/stdout. This is not a network
 server. stdout is reserved for the protocol; diagnostics go to stderr.

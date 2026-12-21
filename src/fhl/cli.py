@@ -54,6 +54,9 @@ UNTRUSTED_HEADLESS = ("This folder is not trusted, so its AGENTS.md and project 
 CHECK_TASK = ("This is a connectivity check of the fhl harness. Call the bash tool with command "
               "'echo fhl-check && cat check_token.txt' right now, then reply with its output.")
 
+# ACP stays implemented but is not exposed until the feature is re-enabled.
+ACP_ENABLED = False
+
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
     import urllib.request
@@ -867,6 +870,9 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 def cmd_acp(args: argparse.Namespace) -> int:
+    if not ACP_ENABLED:
+        print("ACP is currently disabled.", file=sys.stderr)
+        return 2
     from fhl import acp
     overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
                                   ("provider", args.provider), ("api_base", args.api_base),
@@ -1193,7 +1199,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("arguments", nargs="?", default="{}")
     for x in (t, c):
         x.add_argument("--timeout", type=float, default=120.0, help="seconds to wait for the server (default 120)")
-    sub.add_parser("acp", help="ACP v1 agent over stdio for editors and other clients").set_defaults(func=cmd_acp)
+    acp_help = "ACP v1 agent over stdio for editors and other clients" if ACP_ENABLED else argparse.SUPPRESS
+    acp_parser = sub.add_parser("acp", help=acp_help)
+    acp_parser.set_defaults(func=cmd_acp)
+    if not ACP_ENABLED:
+        sub.metavar = "{" + ",".join(c for c in sub.choices if c != "acp") + "}"
+        sub._choices_actions = [a for a in sub._choices_actions if a.dest != "acp"]
     p = sub.add_parser("stats", help="token use: fhl, and Codex and Claude Code from their local logs")
     p.add_argument("--days", type=float, default=7, help="period in days (default 7)")
     p.add_argument("--by-model", action="store_true", help="one row per tool and model")

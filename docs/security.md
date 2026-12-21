@@ -38,7 +38,7 @@ boundary around fhl, and inside it every decision is the model's.
 - **MCP servers are yours.** They come from your own `config.json` or, in ACP sessions, from the connected client,
   never automatically from a repository. A call runs with your permissions like any other command. Client-supplied
   MCP connection details remain session-local; tool results can still contain secrets and become part of history.
-- **ACP clients are trusted local applications.** `fhl acp` accepts commands and session MCP servers from the
+- **ACP clients are trusted local applications.** `fhl acp` (currently disabled on the command line) accepts commands and session MCP servers from the
   client that started it. It adds no sandbox and does not use ACP permission prompts or a client's filesystem and
   terminal tools. Client-injected stdio MCP servers execute as you; an editor's approval UI is not a boundary around
   fhl commands. See [acp.md](acp.md) for the supported capabilities and connection lifetime.
