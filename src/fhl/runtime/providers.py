@@ -23,7 +23,6 @@ Standard library only, except the Anthropic provider, which imports the official
 import base64
 import copy
 import hashlib
-import http.client
 import json
 import math
 import os
@@ -367,7 +366,8 @@ class Responses:
         with _SocketTracker(agent) as tracker:
             agent._last_transport = "websocket"
             ws = ws_mod.WebSocket("ws" + url[len("http"):] if url.startswith("http") else url, headers,
-                                  timeout=response_timeout(agent), on_socket=tracker.track)
+                                  timeout=response_timeout(agent), on_socket=tracker.track,
+                                  check_cancel=getattr(agent, "_check_cancel", None))
             agent._response_started = True
             request = {k: v for k, v in body.items() if k not in ("stream", "background")}
             request["type"] = "response.create"
@@ -596,34 +596,7 @@ class _StallWatch:
             raise self.error() from None
 
 def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
-    def wrap_create(orig: Any) -> Any:
-        def create(*args: Any, **kwargs: Any) -> Any:
-            return tracker.track(orig(*args, **kwargs))
-        return create
-
-    class _HTTPConn(http.client.HTTPConnection):
-        def connect(self) -> None:
-            self._create_connection = wrap_create(self._create_connection)
-            super().connect()
-
-    class _HTTPSConn(http.client.HTTPSConnection):
-        def connect(self) -> None:
-            self._create_connection = wrap_create(self._create_connection)
-            super().connect()
-            tracker.track(self.sock)
-
-    class _HTTPHandler(urllib.request.HTTPHandler):
-        def http_open(self, req: urllib.request.Request) -> Any:
-            return self.do_open(_HTTPConn, req)
-
-    class _HTTPSHandler(urllib.request.HTTPSHandler):
-        def https_open(self, req: urllib.request.Request) -> Any:
-            # Only the context: Python 3.12 dropped HTTPSHandler._check_hostname and HTTPSConnection's
-            # check_hostname argument (the context carries it), and passing either fails every HTTPS call there.
-            context = self._context  # ty: ignore[missing-attribute]
-            return self.do_open(_HTTPSConn, req, context=context)
-
-    return _auth.api_opener(_HTTPHandler(), _HTTPSHandler())
+    return _auth.api_opener(track=tracker.track, check_cancel=getattr(tracker.agent, "_check_cancel", None))
 
 class _TrackedNetStream:
     """Wraps an httpcore NetworkStream so raw and TLS-upgraded sockets are registered for cancel()."""

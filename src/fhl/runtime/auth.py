@@ -12,6 +12,7 @@ Tokens are never logged or printed. Standard library only, Python 3.15+.
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import secrets
@@ -25,6 +26,8 @@ from collections.abc import Callable, Generator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+
+from .tcp import connect_tcp
 
 try:
     import fcntl
@@ -129,9 +132,35 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
-def api_opener(*handlers: Any) -> urllib.request.OpenerDirector:
+def api_opener(*, track: Callable[[Any], Any] | None = None,
+               check_cancel: Callable[[], None] | None = None) -> urllib.request.OpenerDirector:
     """Only the configured endpoint may receive an API request, including its headers and body."""
-    return urllib.request.build_opener(_NoRedirect, *handlers)
+    def create(*args: Any, **kwargs: Any) -> Any:
+        sock = connect_tcp(*args, **kwargs, check_cancel=check_cancel)
+        return track(sock) if track else sock
+
+    class _HTTPConn(http.client.HTTPConnection):
+        def connect(self) -> None:
+            self._create_connection = create
+            super().connect()
+
+    class _HTTPSConn(http.client.HTTPSConnection):
+        def connect(self) -> None:
+            self._create_connection = create
+            super().connect()
+            if track:
+                track(self.sock)
+
+    class _HTTPHandler(urllib.request.HTTPHandler):
+        def http_open(self, req: urllib.request.Request) -> Any:
+            return self.do_open(_HTTPConn, req)
+
+    class _HTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req: urllib.request.Request) -> Any:
+            context = self._context  # ty: ignore[missing-attribute]
+            return self.do_open(_HTTPSConn, req, context=context)
+
+    return urllib.request.build_opener(_NoRedirect, _HTTPHandler(), _HTTPSHandler())
 
 def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str, Any]:
     req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST", headers={

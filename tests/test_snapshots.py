@@ -367,6 +367,57 @@ def test_the_same_lines_changed_between_turns_stop_the_rewind_until_forced_and_c
     snaps.restore_paths(before, paths)
     assert (work / "a.txt").read_text() == "a1-human\n" and (work / "b.txt").read_text() == "b0\n"
 
+@pytest.mark.parametrize("failure", ["write", "replace"])
+def test_an_interrupted_index_write_keeps_the_previous_checkpoints(tmp_path, monkeypatch, failure):
+    work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
+    turn("turn 1", {"a.txt": "a1\n"})
+    before = snaps.index.read_bytes()
+
+    def partial_write(path, data, **kwargs):
+        path.write_bytes(b"[")
+        raise OSError("no space left on device")
+
+    def failed_replace(src, dst):
+        raise OSError("no space left on device")
+
+    if failure == "write":
+        monkeypatch.setattr(Path, "write_text", partial_write)
+    else:
+        monkeypatch.setattr("fhl.snapshots.os.replace", failed_replace)
+    with pytest.raises(OSError, match="no space left on device"):
+        snaps._save([])
+    assert snaps.index.read_bytes() == before and len(snaps.entries()) == 1
+    assert not list(snaps.index.parent.glob(".snapshots.json.*.tmp"))
+
+def test_the_index_is_changed_while_the_snapshot_lock_is_held(tmp_path, monkeypatch):
+    work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
+    held = []
+    real = Snapshots._save
+
+    def spy(self, entries):
+        held.append(self._held)
+        return real(self, entries)
+    monkeypatch.setattr(Snapshots, "_save", spy)
+    commit = snaps.checkpoint("turn 1")
+    snaps.finish(commit, snaps.diff(commit, max_chars=0)["to"])
+    assert snaps.drop(commit) and not snaps.drop(commit)
+    assert held and set(held) == {1}               # every read-modify-write ran inside _locked()
+
+def test_deleting_a_session_is_refused_while_a_checkpoint_is_saving(tmp_path, monkeypatch, capsys):
+    from fhl import cli, session
+    from fhl.runtime import calltrace
+    d = session.create(tmp_path, interactive=True)
+    trace = calltrace.trace_dir(d)
+    calltrace.Trace(trace).put({"x": 1})
+    with session.checkpointing(d):
+        with pytest.raises(RuntimeError, match="checkpoint"):
+            session.trash(d)
+        assert cli.main(["sessions", "rm", d.name, "-y"]) == 1
+        assert "checkpoint" in capsys.readouterr().err
+        assert d.is_dir() and trace.is_dir()
+    assert cli.main(["sessions", "rm", d.name, "-y"]) == 0
+    assert not d.exists() and not trace.exists()
+
 def test_undo_keeps_a_later_edit_elsewhere_in_the_file(tmp_path):
     work, snaps, turn = turns(tmp_path, {"a.txt": LINES})
     turn("turn 1", {"a.txt": LINES.replace("line 2\n", "agent 2\n")})
