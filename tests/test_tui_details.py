@@ -12,7 +12,7 @@ from fakes import FakeResponses, call, say
 from fhl import session, tui, ui
 from fhl import config as fhl_config
 from fhl.inputs import FileIndex
-from repl_driver import Driver, wait_until
+from repl_driver import Driver, wait_question, wait_until
 
 def screen(width=100, height=40):
     log = tui.ScreenLog()
@@ -192,13 +192,12 @@ def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
         drv.send("half typed")
         wait_until(lambda: buffer.text == "half typed", what="the typing")
         drv.send("\x12")                                            # Ctrl-R
-        wait_until(lambda: "Search what you sent" in drv.out or not drv.app.prompt.app.is_running, what="the picker")
-        time.sleep(0.3)
+        wait_question("the picker")
         drv.send("pars\r")                                          # filter, pick
         wait_until(lambda: drv.app.prompt.app.is_running and buffer.text == "fix the parser", what="the pick")
         assert "half typed" in buffer.history.get_strings()        # replaced, not lost
         drv.send("\x12")
-        time.sleep(0.5)
+        wait_question("the second picker")
         drv.send("\x1b")                                            # cancelled: what was typed comes back
         wait_until(lambda: drv.app.prompt.app.is_running and buffer.text == "fix the parser", what="the input back")
         drv.send("\x1b")
@@ -272,13 +271,13 @@ def test_a_model_name_the_service_does_not_list_is_asked_about_not_saved(tmp_pat
         before = drv.app.agent.cfg["model"]
         drv.send("/model gpt-5-mnii\r")
         wait_until(lambda: not drv.app.prompt.app.is_running, what="the question")   # a picker, over the input
-        time.sleep(0.3)
+        wait_question("the model picker")
         drv.send("\r")                                               # the closest name
         wait_until(lambda: drv.app.agent.cfg["model"] == "gpt-5-mini", what="the name meant")
         wait_until(lambda: drv.app.prompt.app.is_running, what="the prompt")
         drv.send("/model bogus-xyz\r")
         wait_until(lambda: not drv.app.prompt.app.is_running, what="the second question")
-        time.sleep(0.3)
+        wait_question("the second model picker")
         drv.send("\x1b")                                             # Esc: as it was
         wait_until(lambda: drv.app.prompt.app.is_running, what="the prompt")
         assert drv.app.agent.cfg["model"] == "gpt-5-mini" and fhl_config.load_settings().get("model") != "bogus-xyz"

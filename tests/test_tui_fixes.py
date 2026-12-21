@@ -25,7 +25,7 @@ from fakes import FakeResponses, call, say
 from fhl import inputs, session, style, tui, ui
 from fhl.runtime import agent as runtime
 from fhl import config as fhl_config
-from repl_driver import Driver, wait_until
+from repl_driver import Driver, wait_question, wait_until
 
 DARK = style.PALETTES["dark"]
 
@@ -579,7 +579,7 @@ def test_the_model_picker_takes_a_name_it_does_not_list(tmp_path):
         drv.app.models = lambda: ["gpt-5", "gpt-5-mini"]
         drv.send("/model\r")
         asked(drv, "Model")
-        time.sleep(0.2)
+        wait_question("the model picker")
         drv.send("my-own-model\r")
         wait_until(lambda: drv.app.agent.cfg["model"] == "my-own-model", what="the typed name")
         back(drv)

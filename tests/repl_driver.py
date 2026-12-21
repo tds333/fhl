@@ -19,6 +19,10 @@ def wait_until(cond, timeout=20.0, what="condition"):
         time.sleep(0.02)
     raise AssertionError(f"timed out waiting for {what}")
 
+def wait_question(what="the question"):
+    from fhl import tui
+    wait_until(lambda: tui._questions and tui._questions[-1].is_running, what=what)
+
 class Driver:
     def __init__(self, session_dir, cwd, width=120):
         self._pipe = create_pipe_input()

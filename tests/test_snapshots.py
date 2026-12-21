@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from fakes import FakeResponses, call, developer_texts, say
-from repl_driver import Driver, wait_until
+from repl_driver import Driver, wait_question, wait_until
 from fhl import session
 from fhl import config as fhl_config
 from fhl.snapshots import SnapshotConflict, Snapshots, ignores_case
@@ -125,7 +125,7 @@ def test_undo_command_in_the_repl_restores_files_and_tells_the_model(tmp_path):
         assert (work / "keep.txt").read_text() == "changed\n"
         drv.send("/undo\r")
         wait_until(lambda: "Restore the files" in drv.out, what="the undo question")
-        time.sleep(0.3)
+        wait_question("the undo question")
         drv.send("\x1b[B\r")                                 # the picker starts on "No, keep them": down, Enter
         wait_until(lambda: "Undone: 2 files restored" in drv.out, what="the undo")
         drv.turn("what now?")
@@ -150,16 +150,16 @@ def test_undo_in_the_repl_asks_before_overwriting_an_edit_and_the_next_undo_puts
         (work / "keep.txt").write_text("mine\n")
         drv.send("/undo\r")
         wait_until(lambda: "Restore the files" in drv.out, what="the undo question")
-        time.sleep(0.3)
+        wait_question("the undo question")
         drv.send("\x1b[B\r")
         wait_until(lambda: "keep.txt changed after the agent edited it, in the same places" in drv.out,
                    what="the conflict, then the overwrite question")
-        time.sleep(0.3)
+        wait_question("the overwrite question")
         drv.send("\x1b[B\r")                                 # "No, keep my changes" first: down, Enter
         wait_until(lambda: "Undone: 1 file restored" in drv.out, what="the forced undo")
         assert (work / "keep.txt").read_text() == "original\n"
         drv.send("/undo\r")
-        time.sleep(0.6)                                      # the put-back question
+        wait_question("the put-back question")
         drv.send("\x1b[B\r")
         wait_until(lambda: "Put back 1 file" in drv.out, what="the put-back")
         drv.turn("what now?")
