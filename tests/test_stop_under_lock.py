@@ -14,7 +14,7 @@ from rich.console import Console
 
 from fhl import config as fhl_config
 from fhl import session, ui
-from fhl.runtime.agent import Agent, SessionBusy
+from fhl.runtime.agent import Agent, Cancelled, SessionBusy
 
 
 def journal(d):
@@ -95,7 +95,7 @@ def test_only_one_of_two_windows_gets_to_run_a_turn_at_a_time(tmp_path):
         here.start(), there.start()
         began = threading.Event()
         here.observer = lambda kind, data: began.set() if kind == "tool_start" else None
-        worker = threading.Thread(target=lambda: pytest.raises(Exception, here.submit, "wait"))
+        worker = threading.Thread(target=lambda: pytest.raises(Cancelled, here.submit, "wait"))
         worker.start()
         assert began.wait(20)
         with pytest.raises(SessionBusy):

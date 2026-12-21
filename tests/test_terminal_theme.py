@@ -42,7 +42,7 @@ def test_background_replies(reply, expected):
 def test_reports_can_split_at_every_byte_without_becoming_keys(report):
     for split in range(len(report) + 1):
         keys, reports = [], []
-        parser = ColorParser(keys.append, lambda m: reports.append(m.group()))
+        parser = ColorParser(keys.append, lambda m, reports=reports: reports.append(m.group()))
         parser.feed("before" + report[:split])
         if split >= 3:
             parser.flush()
@@ -173,9 +173,9 @@ def test_auto_requests_fresh_background_without_blocking_or_eating_typeahead(tmp
         for rgb, expected in [("f/f/f", "light"), ("0/0/0", "dark")]:
             previous = drv.out.count("Theme: auto")
             drv.send("/theme auto\r")
-            wait_until(lambda: drv.out.count("Theme: auto") > previous)
+            wait_until(lambda previous=previous: drv.out.count("Theme: auto") > previous)
             drv.send(f"\x1b]11;rgb:{rgb}\x1b\\draft")
-            wait_until(lambda: drv.app.renderer.theme == expected and drv.app.prompt.buffer.text == "draft")
+            wait_until(lambda expected=expected: drv.app.renderer.theme == expected and drv.app.prompt.buffer.text == "draft")
             assert style.detect("auto") == expected
             drv.send("\x15")
             wait_until(lambda: drv.app.prompt.buffer.text == "")
@@ -383,7 +383,7 @@ def test_appearance_changes_while_the_model_works_do_not_interrupt_or_send_a_mes
         wait_until(lambda: drv.app.prompt.buffer.text == "next draft")
         for scheme, theme in [(2, "light"), (1, "dark"), (2, "light")]:
             drv.send(f"\x1b[?997;{scheme}n")
-            wait_until(lambda: drv.app.renderer.theme == theme)
+            wait_until(lambda theme=theme: drv.app.renderer.theme == theme)
             assert drv.app.busy and drv.app.prompt.buffer.text == "next draft"
         release.set()
         drv.wait_idle()

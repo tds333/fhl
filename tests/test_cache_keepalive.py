@@ -164,7 +164,7 @@ def test_default_interval_counts_generation_time(tmp_path, monkeypatch, age, exp
 @pytest.mark.parametrize("cfg", [{"model": "unknown-model", "pricing_per_token": None},
                                  {"max_cost_usd": 0.004}, {"max_cost_usd": 0.005}, {"cache_keepalive_max": 0}])
 def test_no_refresh_when_price_unknown_or_limit_reached(tmp_path, monkeypatch, cfg):
-    srv, h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 0.7")], [text("done")]], **cfg)
+    srv, _h = run(tmp_path, monkeypatch, [[tool_use("bash", 1, command="sleep 0.7")], [text("done")]], **cfg)
     assert not srv.keepalives
 
 def test_stop_refreshing_as_soon_as_cost_limit_reached(tmp_path, monkeypatch):

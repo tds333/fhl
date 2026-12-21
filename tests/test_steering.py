@@ -42,7 +42,7 @@ def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
     srv = FakeResponsesWS([{"output": [call("bash", 1, command="echo hi")], "hold": True, "continue": None},
                            [say("Done, and noted.")]])
     try:
-        h, agent = steerable_agent(tmp_path, srv.url)
+        _h, agent = steerable_agent(tmp_path, srv.url)
         status, reply = run_and_steer(agent, srv, "run it", "also note this")
     finally:
         srv.close()
@@ -54,7 +54,7 @@ def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
 def test_a_service_without_websocket_mode_is_used_over_http(tmp_path):
     srv = FakeResponsesWS([[say("Over HTTP.")], [say("Still HTTP.")]], refuse=404)
     try:
-        h, agent = steerable_agent(tmp_path, srv.url)
+        _h, agent = steerable_agent(tmp_path, srv.url)
         assert agent.submit("hi") == ("replied", "Over HTTP.")
         assert agent.submit("again") == ("replied", "Still HTTP.")
     finally:

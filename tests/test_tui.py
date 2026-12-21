@@ -50,7 +50,8 @@ def test_clipboard_image_on_macos(monkeypatch):
     def fake_run(args, **kw):
         if args[0] == "osascript" and "PNGf" in args[2]:
             path = re.search(r'POSIX file "(.*?)"', args[2]).group(1)
-            open(path, "wb").write(PNG)
+            with open(path, "wb") as stream:
+                stream.write(PNG)
         return subprocess.CompletedProcess(args, 0, b"", b"")
 
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -102,7 +103,7 @@ def test_replay_keeps_long_replies_and_pasted_context_tags(tmp_path):
     finally:
         srv.close()
     entries = list(export.timeline(d))
-    assert [e["text"] for e in entries if e["kind"] == "assistant"][0] == long_reply
+    assert next(e["text"] for e in entries if e["kind"] == "assistant") == long_reply
     assert [e["text"] for e in entries if e["kind"] == "user"][-1] == pasted                # not cut at its </context>
     # a journal written before this version: the arguments' JSON cut at 3000 characters, Chinese escaped
     old = json.dumps({"kind": "tool_call", "tool": "finish", "args": json.dumps({"summary": long_reply})[:3000], "ts": 0, "turn": 1})
@@ -110,10 +111,10 @@ def test_replay_keeps_long_replies_and_pasted_context_tags(tmp_path):
     (d / "transcript.json").write_text(json.dumps({"items": [{"type": "function_call", "call_id": "c1", "name": "finish",
                                                               "arguments": json.dumps({"summary": long_reply})}]}),
                                        encoding="utf-8")
-    restored = [e for e in export.timeline(d) if e["kind"] == "finish"][0]       # still whole in transcript.json
+    restored = next(e for e in export.timeline(d) if e["kind"] == "finish")       # still whole in transcript.json
     assert restored["summary"] == long_reply and not restored["partial"]
     (d / "transcript.json").write_text('{"items": []}', encoding="utf-8")            # edited away by the model
-    cut = [e for e in export.timeline(d) if e["kind"] == "finish"][0]
+    cut = next(e for e in export.timeline(d) if e["kind"] == "finish")
     assert cut["partial"] and long_reply.startswith(cut["summary"]) and len(cut["summary"]) > 400
     buf = io.StringIO()
     r = ui.Renderer(Console(file=buf, width=100))

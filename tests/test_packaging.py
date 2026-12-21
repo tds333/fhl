@@ -1,5 +1,6 @@
 """Release plumbing: one version everywhere, and `fhl update` picks the tool that installed fhl."""
 
+import contextlib
 import os
 import runpy
 import shlex
@@ -85,10 +86,8 @@ def test_the_bundled_cli_starts_a_persistent_mcp_server(frozen_cli, tmp_path, ca
         assert capsys.readouterr().out.startswith("hi | ")
     finally:
         if sock.exists():
-            try:
+            with contextlib.suppress(Exception):
                 mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
-            except Exception:
-                pass
 
 def test_the_bundled_cli_runs_acp_session_mcp_servers(frozen_cli, tmp_path):
     spec = {"name": "host", "command": frozen_cli, "args": [str(tmp_path / "server.py")], "env": []}
@@ -107,7 +106,7 @@ def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(
     assert f"`{command} call <server> <tool> '<JSON arguments>'`" in session.context_block(tmp_path)
     # as the model would from bash: the binary is fhl itself, and it refuses the `-m fhl` of a Python
     done = subprocess.run(command + """ call fake echo '{"text": "hi"}' --timeout 10""", shell=True, cwd=tmp_path,
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0 and done.stdout.startswith("hi | "), done.stderr
 
 def test_makefile_builds_a_onefile_cli_bundle_under_dist():
@@ -145,7 +144,7 @@ def test_install_sh_says_how_to_reach_fhl_when_its_directory_is_not_on_path(tmp_
     uv.chmod(0o755)
     script = Path(__file__).resolve().parents[1] / "install.sh"
     run = lambda path: subprocess.run(["/bin/sh", str(script)], capture_output=True, text=True,
-                                      env={**os.environ, "PATH": path}).stdout
+                                      env={**os.environ, "PATH": path}, check=False).stdout
     told = run(f"{fake}:/usr/bin:/bin")
     assert f'. "{tools}/env"' in told and "not on this shell's PATH yet" in told
     assert "not on" not in run(f"{fake}:{tools}:/usr/bin:/bin")

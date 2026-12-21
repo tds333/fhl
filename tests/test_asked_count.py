@@ -17,22 +17,22 @@ def timeline_count(d):
 
 def test_asked_count_matches_timeline_across_journal_edges(tmp_path):
     events = [
-        dict(kind="user", text="one", ts=1),
-        dict(kind="user", text="typed while working", queued=True, ts=2),
-        dict(kind="user", text="[harness] shared", context_only=True, ts=3),
-        dict(kind="assistant", text="answer", ts=4),
-        dict(kind="tool_call", tool="bash", args=json.dumps({"command": "true"})),
-        dict(kind="tool_result", tool="bash", exit_code=0),
-        dict(kind="reasoning", text="thinking"),
-        dict(kind="transcript_edit", when="between turns", items_before=4, items_after=2),
-        dict(kind="user", text="two", ts=5),
-        dict(kind="user", text="three", ts=6),
-        dict(kind="rewind", users=1),
-        dict(kind="user", text="replacement", ts=7),
-        dict(kind="rewind", users=50),
-        dict(kind="rewind", users=0),
-        dict(kind="user", text="four", ts=8),
-        dict(kind="user", text="queued after", queued=True, ts=9),
+        {"kind": "user", "text": "one", "ts": 1},
+        {"kind": "user", "text": "typed while working", "queued": True, "ts": 2},
+        {"kind": "user", "text": "[harness] shared", "context_only": True, "ts": 3},
+        {"kind": "assistant", "text": "answer", "ts": 4},
+        {"kind": "tool_call", "tool": "bash", "args": json.dumps({"command": "true"})},
+        {"kind": "tool_result", "tool": "bash", "exit_code": 0},
+        {"kind": "reasoning", "text": "thinking"},
+        {"kind": "transcript_edit", "when": "between turns", "items_before": 4, "items_after": 2},
+        {"kind": "user", "text": "two", "ts": 5},
+        {"kind": "user", "text": "three", "ts": 6},
+        {"kind": "rewind", "users": 1},
+        {"kind": "user", "text": "replacement", "ts": 7},
+        {"kind": "rewind", "users": 50},
+        {"kind": "rewind", "users": 0},
+        {"kind": "user", "text": "four", "ts": 8},
+        {"kind": "user", "text": "queued after", "queued": True, "ts": 9},
     ]
     d = tmp_path / "session"
     append_journal(d, *events)
@@ -69,13 +69,13 @@ def test_controller_asked_count_matches_asked_list_and_skips_the_timeline(tmp_pa
     try:
         append_journal(
             d,
-            dict(kind="user", text="one"),
-            dict(kind="user", text="queued", queued=True),
-            dict(kind="user", text="context", context_only=True),
-            dict(kind="transcript_edit", when="between turns", items_before=3, items_after=1),
-            dict(kind="user", text="two"),
-            dict(kind="rewind", users=1),
-            dict(kind="user", text="three"),
+            {"kind": "user", "text": "one"},
+            {"kind": "user", "text": "queued", "queued": True},
+            {"kind": "user", "text": "context", "context_only": True},
+            {"kind": "transcript_edit", "when": "between turns", "items_before": 3, "items_after": 1},
+            {"kind": "user", "text": "two"},
+            {"kind": "rewind", "users": 1},
+            {"kind": "user", "text": "three"},
         )
         assert c.asked_count() == len(c.asked()) == 2
         monkeypatch.setattr(export, "timeline", lambda *a, **k: (_ for _ in ()).throw(AssertionError("timeline")))

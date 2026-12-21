@@ -79,7 +79,7 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     assert printed == []                                                             # held behind the stage
     played[0][3]()                                                                   # the stage closes
     assert printed == ["transcript_edit", "stream"] and app.held is None
-    head, level, tail = app.footer_parts()
+    head, level, _tail = app.footer_parts()
     assert head.endswith(" high") and abs(level - 0.156) < 1e-9
     app.agent.meta["last_context_tokens"] = 2_000                                    # the next request's real usage
     assert app.context_level() == 0.2

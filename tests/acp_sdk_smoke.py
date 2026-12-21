@@ -24,10 +24,11 @@ class DemoClient(Client):
 
     async def session_update(self, session_id, update, **kwargs):
         self.updates.append(update)
-        if update.session_update == "tool_call_update":
-            if any(getattr(getattr(item, "content", None), "text", "") == "SDK-running"
-                   for item in (update.content or [])):
-                self.started.set()
+        if update.session_update == "tool_call_update" and any(
+            getattr(getattr(item, "content", None), "text", "") == "SDK-running"
+            for item in (update.content or [])
+        ):
+            self.started.set()
         if update.session_update == "user_message_chunk":
             self.replayed.set()
 

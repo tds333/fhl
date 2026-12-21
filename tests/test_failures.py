@@ -156,5 +156,5 @@ def test_a_reply_cut_off_and_retried_is_on_the_screen_once(tmp_path):
 
 def test_a_message_that_ends_with_a_link_gets_no_full_stop_after_it(tmp_path):
     body = {"error": {"message": "Add credits at https://example.com/credits"}}
-    rc, summary = run_against(tmp_path, failing(402, body, []))
+    _rc, summary = run_against(tmp_path, failing(402, body, []))
     assert summary.endswith("https://example.com/credits")

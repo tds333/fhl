@@ -183,8 +183,8 @@ def test_large_files_and_what_can_be_made_again_are_left_out_and_stay_out(tmp_pa
     (tmp_path / "session").mkdir()
     snaps = Snapshots(tmp_path / "session", work)
     commit = snaps.checkpoint("first")
-    tracked = subprocess.run(["git", f"--git-dir={snaps.git_dir}", "ls-tree", "-r",
-                              "--name-only", commit], capture_output=True, text=True).stdout.split()
+    tracked = subprocess.run(["git", f"--git-dir={snaps.git_dir}", "ls-tree", "-r", "--name-only", commit],
+                             capture_output=True, text=True, check=False).stdout.split()
     assert tracked == ["code.py"]
     (work / "data [1].bin").write_bytes(b"small now")                    # shrunk: still not a "new" file to undo
     (work / "code.py").write_text("print(2)")
@@ -208,7 +208,7 @@ def test_a_nested_repository_with_no_commit_yet_is_left_out_and_undo_stays_on(tm
     commit = snaps.checkpoint("first")
     assert commit and snaps.disabled is None
     tracked = subprocess.run(["git", f"--git-dir={snaps.git_dir}", "ls-tree", "-r", "--name-only", commit],
-                             capture_output=True, text=True).stdout.split()
+                             capture_output=True, text=True, check=False).stdout.split()
     assert tracked == ["code.py", "lib"]                               # one with commits stays a gitlink
     (work / "code.py").write_text("print(2)")
     (work / "docs" / "notes.md").write_text("edited")
@@ -371,7 +371,7 @@ def test_the_same_lines_changed_between_turns_stop_the_rewind_until_forced_and_c
 
 @pytest.mark.parametrize("failure", ["write", "replace"])
 def test_an_interrupted_index_write_keeps_the_previous_checkpoints(tmp_path, monkeypatch, failure):
-    work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
+    _work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
     turn("turn 1", {"a.txt": "a1\n"})
     before = snaps.index.read_bytes()
 
@@ -392,7 +392,7 @@ def test_an_interrupted_index_write_keeps_the_previous_checkpoints(tmp_path, mon
     assert not list(snaps.index.parent.glob(".snapshots.json.*.tmp"))
 
 def test_the_index_is_changed_while_the_snapshot_lock_is_held(tmp_path, monkeypatch):
-    work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
+    _work, snaps, _turn = turns(tmp_path, {"a.txt": "a0\n"})
     held = []
     real = Snapshots._save
 

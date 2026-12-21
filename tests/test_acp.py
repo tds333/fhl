@@ -203,7 +203,7 @@ def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypa
         peer.close()
         env = {**os.environ, "FHL_SESSION": str(directory)}
         result = subprocess.run([sys.executable, "-m", "fhl", "mcp", "tools", "host"],
-                                env=env, capture_output=True, timeout=5)
+                                env=env, capture_output=True, timeout=5, check=False)
         assert result.returncode == 1 and b"reconnect" in result.stderr
     finally:
         srv.close()

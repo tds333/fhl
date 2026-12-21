@@ -7,7 +7,7 @@ do the same.
 
 ```bash
 uv sync                                 # set up
-uvx ruff check src              # lint source; tests excluded for now
+uvx ruff check src tests        # lint source and tests
 uvx ruff format src             # format source
 uvx ty check src                # type check source; tests excluded for now
 uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run this while iterating)
@@ -15,7 +15,7 @@ uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run th
 uv run --no-sync pytest -q
 ```
 
-While iterating locally, run `uvx ruff check src` and only the directly affected test file(s); leave the full
+While iterating locally, run `uvx ruff check src tests` and only the directly affected test file(s); leave the full
 parallel suite to GitHub CI rather than running `uv run pytest -q` after every edit.
 
 ## Layout

@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text, thinking, tool_use
@@ -328,7 +329,7 @@ def test_chat_loop_streams_tool_calls_and_keeps_reasoning_out_of_requests(tmp_pa
     assert assistant["role"] == "assistant" and assistant["content"] == "Checking." and "reasoning_content" not in assistant
     assert json.loads(assistant["tool_calls"][0]["function"]["arguments"]) == {"command": "echo hi"}
     assert second[3]["role"] == "tool" and second[3]["tool_call_id"] == assistant["tool_calls"][0]["id"] and "hi" in second[3]["content"]
-    stored = [i for i in transcript(h) if i.get("role") == "assistant"][0]
+    stored = next(i for i in transcript(h) if i.get("role") == "assistant")
     assert stored["reasoning_content"] == "let me look"           # kept in the transcript, not sent back by default
     m = meta(h)
     assert m["status"] == "done" and m["cached_tokens"] == 1600 and m["reasoning_tokens"] == 10
@@ -522,9 +523,9 @@ def test_vendor_request_fields_and_thinking_switches():
     p = providers.Chat()
 
     class Stub:
-        prompt = "sys"
-        tools = []
-        items = [{"role": "user", "content": "hi"},
+        prompt: ClassVar[str] = "sys"
+        tools: ClassVar[list] = []
+        items: ClassVar[list] = [{"role": "user", "content": "hi"},
                  {"role": "assistant", "content": "", "tool_calls": [
                      {"id": "c1", "type": "function", "function": {"name": "bash", "arguments": "{}"}}]},
                  {"role": "tool", "tool_call_id": "c1", "content": "ok"}]
@@ -590,10 +591,15 @@ def test_glm_5_2_and_later_receive_the_reasoning_effort():
 
 def _glm_stub(api_base, model, effort):
     class Stub:
-        cfg = {"api_base": api_base, "model": model, "reasoning_effort": effort, "send_reasoning": "auto"}
-        prompt = "sys"
-        tools: list = []
-        items = [{"role": "user", "content": "hi"}]
+        cfg: ClassVar[dict] = {
+            "api_base": api_base,
+            "model": model,
+            "reasoning_effort": effort,
+            "send_reasoning": "auto",
+        }
+        prompt: ClassVar[str] = "sys"
+        tools: ClassVar[list] = []
+        items: ClassVar[list] = [{"role": "user", "content": "hi"}]
     return Stub()
 
 def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):

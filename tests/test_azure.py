@@ -53,9 +53,9 @@ def test_no_key_is_saved_without_a_resource_name_that_stays_on_azures_host(monke
     assert "AZURE_OPENAI_API_KEY" not in auth.Store().api_keys()
 
 def test_an_azure_connection_is_named_for_its_service_and_openais_own_address_is_still_openai():
-    azure = {"provider": providers.RESPONSES, "api_key_env": "AZURE_OPENAI_API_KEY",
+    _azure = {"provider": providers.RESPONSES, "api_key_env": "AZURE_OPENAI_API_KEY",
              "api_base": "https://contoso-ai.openai.azure.com/openai/v1", "model": "prod-gpt"}
-    claude = {"provider": providers.ANTHROPIC, "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
+    _claude = {"provider": providers.ANTHROPIC, "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
               "api_base": "https://contoso-ai.services.ai.azure.com/anthropic"}
     assert fhl_config.service_of(providers.RESPONSES, "https://contoso-ai.openai.azure.com.evil.com/openai/v1") is None
 

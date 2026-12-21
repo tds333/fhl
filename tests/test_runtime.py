@@ -191,7 +191,7 @@ def test_unknown_model_shows_no_cost_and_known_model_uses_builtin_price(tmp_path
         assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()
-    status = [t for t in developer_texts(transcript(h)) if "[harness] turn 1" in t][0]
+    status = next(t for t in developer_texts(transcript(h)) if "[harness] turn 1" in t)
     assert "$" not in status and meta(h)["cost_known"] is False and meta(h)["cost_usd"] == 0
 
     srv = FakeResponses(script)
@@ -280,16 +280,16 @@ def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
 @pytest.mark.parametrize("resume", [False, True], ids=["same-run", "resumed-edit"])
 def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, rejection, resume):
     requests = []
-    edit = "\n".join([
-        "python3 - <<'PY'",
-        "import json, os",
-        "from pathlib import Path",
-        "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'",
-        "t = json.loads(p.read_text())",
-        "t['items'] = t['items'][:1] + [{'type': 'function_call_output', 'call_id': 'orphan', 'output': 'invalid edit'}]",
-        "p.write_text(json.dumps(t))",
-        "PY",
-    ])
+    edit = (
+        "python3 - <<'PY'\n"
+        "import json, os\n"
+        "from pathlib import Path\n"
+        "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'\n"
+        "t = json.loads(p.read_text())\n"
+        "t['items'] = t['items'][:1] + [{'type': 'function_call_output', 'call_id': 'orphan', 'output': 'invalid edit'}]\n"
+        "p.write_text(json.dumps(t))\n"
+        "PY"
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -349,18 +349,18 @@ def test_unhandled_runtime_error_is_recorded_as_stopped(tmp_path):
     assert "TypeError" in (h / ".state" / "last_error.txt").read_text()
 
 # ---- tools ----------------------------------------------------------------------------------------------------------- #
-IMAGE_INTO_TRANSCRIPT = "\n".join([
-    "python3 - <<'PY'",
-    "import base64, json, os",
-    "from pathlib import Path",
-    "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'",
-    "t = json.loads(p.read_text())",
-    "data = base64.b64encode(Path('img.png').read_bytes()).decode()",
-    "t['items'].append({'type': 'message', 'role': 'user', 'content': [",
-    "    {'type': 'input_image', 'image_url': 'data:image/png;base64,' + data}]})",
-    "p.write_text(json.dumps(t))",
-    "PY",
-])
+IMAGE_INTO_TRANSCRIPT = (
+    "python3 - <<'PY'\n"
+    "import base64, json, os\n"
+    "from pathlib import Path\n"
+    "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'\n"
+    "t = json.loads(p.read_text())\n"
+    "data = base64.b64encode(Path('img.png').read_bytes()).decode()\n"
+    "t['items'].append({'type': 'message', 'role': 'user', 'content': [\n"
+    "    {'type': 'input_image', 'image_url': 'data:image/png;base64,' + data}]})\n"
+    "p.write_text(json.dumps(t))\n"
+    "PY"
+)
 
 def test_bash_timeout_kills_process_group(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 30; echo late", timeout_s=1)], [say("ok")]])

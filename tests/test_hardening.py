@@ -1,5 +1,6 @@
 """Security hardening, proxy fallback, locks, hooks, doctor, gc, catalog sync & persistent MCP."""
 
+import contextlib
 import json
 import os
 import shlex
@@ -443,7 +444,5 @@ def test_mcp_sanitizes_mime_extension_and_persistent_daemon_keeps_state(tmp_path
         assert stat.S_IMODE(sock.stat().st_mode) == 0o600
     finally:
         if sock.exists():
-            try:
+            with contextlib.suppress(Exception):
                 mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
-            except Exception:
-                pass

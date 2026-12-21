@@ -123,7 +123,7 @@ def test_ctrl_c_during_a_command_kills_its_process_group(tmp_path):
         srv.close()
     pid = int((tmp_path / "work" / "pid").read_text())
     time.sleep(0.2)
-    alive = subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+    alive = subprocess.run(["ps", "-p", str(pid)], capture_output=True, check=False).returncode == 0
     assert not alive
 
 def test_reasoning_items_rejected_after_a_model_switch_are_dropped(tmp_path):
@@ -328,8 +328,10 @@ def test_esc_stops_a_running_command_and_the_session_goes_on(tmp_path):
         assert time.time() - t0 < 5
         assert "Interrupted" in drv.out
         pid = int((tmp_path / "pid").read_text())
-        wait_until(lambda: subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode != 0,
-                   what="the command's process to exit")
+        wait_until(
+            lambda: subprocess.run(["ps", "-p", str(pid)], capture_output=True, check=False).returncode != 0,
+            what="the command's process to exit",
+        )
         drv.turn("ok, what happened?")
         drv.quit()
     finally:
@@ -420,8 +422,8 @@ def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_
         assert (work / "made.txt").exists()
         for _ in range(2):                              # a lone Esc from a pipe waits for more input: press it
             app = drv.app.prompt.app
-            app.loop.call_soon_threadsafe(lambda: (app.key_processor.feed(KeyPress(Keys.Escape)),
-                                                   app.key_processor.process_keys()))
+            app.loop.call_soon_threadsafe(lambda app=app: (app.key_processor.feed(KeyPress(Keys.Escape)),
+                                                           app.key_processor.process_keys()))
             time.sleep(0.3)
         wait_until(lambda: not drv.app.prompt.app.is_running, what="the rewind list")
         time.sleep(0.5)

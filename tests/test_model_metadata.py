@@ -56,7 +56,7 @@ def test_generator_is_reproducible_offline_and_does_not_replace_snapshot_with_em
     assert generated["source"] == fhl_config.DEFAULT_CATALOG_URL and len(generated["sha256"]) == 64
     assert generated["models"]["coder"]["max_output_tokens"] == 12000
     source.write_text("{}")
-    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert subprocess.run(command, capture_output=True, check=False).returncode != 0
     assert output.read_bytes() == first
 
 def test_bundle_is_shipped_as_package_data_and_contains_only_valid_metadata():

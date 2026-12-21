@@ -23,12 +23,14 @@ def test_helper_command_does_not_import_a_project_module_of_the_same_name(tmp_pa
     (project / "fhl" / "__main__.py").write_text(plant)
     (project / "json.py").write_text(plant)
     env = {**os.environ, "PYTHONPATH": "."}
-    plain = subprocess.run([sys.executable, "-m", "fhl", "--version"], cwd=project, capture_output=True, env=env)
+    plain = subprocess.run([sys.executable, "-m", "fhl", "--version"], cwd=project, capture_output=True, env=env,
+                           check=False)
     assert marker.exists(), plain.stderr                  # the `-m` form imports the project's fhl/
     marker.unlink()
     command = pylaunch.module_command("fhl", "--version")
     assert command[:2] == [sys.executable, "-c"] and "-m" not in command
-    out = subprocess.run(command, cwd=project, capture_output=True, text=True, env=pylaunch.child_env(env))
+    out = subprocess.run(command, cwd=project, capture_output=True, text=True, env=pylaunch.child_env(env),
+                         check=False)
     assert out.returncode == 0 and "fhl" in out.stdout.lower(), out.stderr
     assert not marker.exists()
 

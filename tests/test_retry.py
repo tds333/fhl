@@ -58,7 +58,7 @@ def test_interrupted_stream_has_five_reconnections_and_preserves_input(runner, e
     assert all(e["layer"] == "stream" and e["max_retries"] == 5 for k, e in events if k == "retry")
 
 def test_unrelated_stream_validation_keeps_its_retry_budget(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
     agent.edited_pending = True
     error = {"code": "validation_error", "message": "Unsupported service tier"}
     script([mod.StreamFailure(error["code"], json.dumps({"error": error})), {"output": []}])
@@ -69,7 +69,7 @@ def test_unrelated_stream_validation_keeps_its_retry_budget(runner):
 @pytest.mark.parametrize("code,status", [("insufficient_quota", 429), ("quota_exceeded", 503),
                                         ("invalid_request_error", 400), ("invalid_api_key", 401)])
 def test_terminal_errors_do_not_retry_even_with_server_advice(runner, code, status):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
     script([mod._providers.HTTPStatusError(status, json.dumps({"error": {"code": code}}), 10)])
     with pytest.raises(mod.ModelError):
         agent.call_model()
@@ -77,7 +77,7 @@ def test_terminal_errors_do_not_retry_even_with_server_advice(runner, code, stat
 
 @pytest.mark.parametrize("code", ["invalid_prompt", "insufficient_quota"])
 def test_terminal_stream_error_codes_are_not_retried(runner, code):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
     error = {"type": "invalid_request_error", "code": code, "message": "Invalid prompt"}
     script([mod.StreamFailure(code, json.dumps({"type": "error", "error": error}))])
     with pytest.raises(mod.ModelError):
@@ -86,7 +86,7 @@ def test_terminal_stream_error_codes_are_not_retried(runner, code):
 
 @pytest.mark.parametrize("error", [ConnectionError("offline"), urllib.error.URLError(socket.gaierror("DNS"))])
 def test_remote_network_waits_past_stream_limit_and_eventually_recovers(runner, error):
-    mod, agent, waits, events, sends, script = runner
+    _mod, agent, waits, events, _sends, script = runner
     agent.cfg.update(request_max_retries=0, stream_max_retries=1)
     script([error] * 6 + [{"output": []}])
     assert agent.call_model()["output"] == []
@@ -94,7 +94,7 @@ def test_remote_network_waits_past_stream_limit_and_eventually_recovers(runner, 
     assert all(e["waiting_for_network"] and e["max_retries"] is None for k, e in events if k == "retry")
 
 def test_unbounded_recovery_can_be_disabled_and_timeouts_are_bounded(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, _sends, script = runner
     agent.cfg.update(request_max_retries=0, stream_max_retries=1, unbounded_connection_retries=False)
     script([ConnectionError("offline")] * 2)
     with pytest.raises(mod.ModelError):
@@ -106,7 +106,7 @@ def test_unbounded_recovery_can_be_disabled_and_timeouts_are_bounded(runner):
     assert waits == [.2, .2]
 
 def test_cancel_interrupts_the_network_wait(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, _waits, _events, sends, script = runner
     agent.cfg["request_max_retries"] = 0
     script([ConnectionError("offline")])
     agent._sleep = lambda seconds: (agent.cancel(), mod.Agent._sleep(agent, seconds))
@@ -115,14 +115,14 @@ def test_cancel_interrupts_the_network_wait(runner):
     assert len(sends) == 1
 
 def test_certificate_errors_are_terminal(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
     script([urllib.error.URLError(ssl.SSLCertVerificationError("untrusted certificate"))])
     with pytest.raises(mod.ModelError):
         agent.call_model()
     assert len(sends) == 1 and waits == []
 
 def test_cancellation_takes_precedence_over_a_concurrent_stream_failure(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
 
     def cancelled(agent):
         agent.cancel()
@@ -134,14 +134,14 @@ def test_cancellation_takes_precedence_over_a_concurrent_stream_failure(runner):
     assert len(sends) == 1 and waits == []
 
 def test_local_io_errors_are_not_retried_as_network_failures(runner):
-    mod, agent, waits, events, sends, script = runner
+    _mod, agent, waits, _events, sends, script = runner
     script([PermissionError("cannot write the call trace")])
     with pytest.raises(PermissionError):
         agent.call_model()
     assert len(sends) == 1 and waits == []
 
 def test_server_advice_is_not_clamped_and_has_a_bounded_retry_count(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, sends, script = runner
     agent.cfg.update(request_max_retries=0, stream_max_retries=2)
     script([mod._providers.HTTPStatusError(429, '{"error":{"message":"busy"}}', 600)] * 3)
     with pytest.raises(mod.ModelError):
@@ -149,7 +149,7 @@ def test_server_advice_is_not_clamped_and_has_a_bounded_retry_count(runner):
     assert waits == [600, 600] and len(sends) == 3
 
 def test_explicit_wait_cap_overrides_network_recovery(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, waits, _events, _sends, script = runner
     agent.cfg.update(request_max_retries=0, retry_budget_s=6)
     script([ConnectionError("offline")] * 2)
     with pytest.raises(mod.ModelError) as failed:
@@ -206,7 +206,7 @@ def test_backoff_jitter_and_retry_configuration_limits(runner, monkeypatch):
     assert agent._retry_limit("stream_max_retries") == 0
 
 def test_failed_reasoning_does_not_return_after_reloading_history(runner):
-    mod, agent, waits, events, sends, script = runner
+    mod, agent, _waits, _events, _sends, script = runner
 
     def thinking(agent, text):
         agent._on_stream("response.reasoning_summary_text.delta", {"delta": text})

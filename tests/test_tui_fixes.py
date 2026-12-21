@@ -181,7 +181,7 @@ def test_a_retry_counts_down_and_says_what_the_service_said():
     r("retry", {"reason": "HTTP 429", "status": 429, "wait_s": 8, "attempt": 1,
                 "detail": "Rate limit reached for requests"})
     doing = r.doing()
-    assert doing.startswith("Retrying in 8s · HTTP 429: Rate limit reached") or doing.startswith("Retrying in 7s")
+    assert doing.startswith(("Retrying in 8s · HTTP 429: Rate limit reached", "Retrying in 7s"))
     r.retry_until = time.time() - 1
     assert r.doing().startswith("Retrying now")
     r("model_call", {"turn": 1})

@@ -58,7 +58,7 @@ def model_service():
 def command():
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
     return subprocess.run([sys.executable, "-m", "fhl", "models"],
-                          capture_output=True, text=True, env=env, timeout=12)
+                          capture_output=True, text=True, env=env, timeout=12, check=False)
 
 def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     fhl_config.write_settings({"provider": "openai-responses", "auth": "chatgpt"})

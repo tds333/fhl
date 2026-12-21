@@ -1,5 +1,6 @@
 """Persistent stdio MCP daemons exit when their child dies so the next call starts a fresh server."""
 
+import contextlib
 import os
 import signal
 import socket
@@ -52,10 +53,8 @@ def _parse_pid_count(text: str) -> tuple[int, int]:
 
 def _stop_daemon(sock) -> None:
     if sock.exists():
-        try:
+        with contextlib.suppress(Exception):
             mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
-        except Exception:
-            pass
 
 def _wait_process_gone(pid: int, timeout: float = 5.0) -> None:
     deadline = time.time() + timeout
@@ -123,11 +122,9 @@ def test_persistent_daemon_exits_promptly_when_child_dies_while_idle(crashable_s
     deadline = time.time() + 10.0
     while time.time() < deadline:
         if sock.exists():
-            try:
+            with contextlib.suppress(Exception):
                 mcp._sock_call(sock, {"op": "ping"}, timeout=2.0)
                 break
-            except Exception:
-                pass
         time.sleep(0.05)
 
     res = mcp._sock_call(sock, {"op": "call", "tool": "ping_pid", "arguments": {}}, timeout=5.0)
