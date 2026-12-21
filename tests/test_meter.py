@@ -83,7 +83,7 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     played[0][3]()                                                                   # the stage closes
     assert printed == ["transcript_edit", "stream"] and app.held is None
     head, level, _tail = app.footer_parts()
-    assert level is not None and " · high · " in head and abs(level - 0.156) < 1e-9
+    assert level is not None and head == "deepseek-v4.1-flash · high" and abs(level - 0.156) < 1e-9
     app.agent.meta["last_context_tokens"] = 2_000                                    # the next request's real usage
     assert app.context_level() == 0.2
 
@@ -122,11 +122,12 @@ def test_a_model_viewing_images_shows_a_view_line_not_the_context_edit_stage(tmp
     assert not any("edited" in p for p in printed)
 
 
-def test_the_footer_shows_the_service_name_from_a_fresh_session(tmp_path):
+def test_the_footer_omits_the_provider_and_status_names_the_service(tmp_path):
     app = ui.Interactive(
         session.create(tmp_path, interactive=True, overrides={
             "provider": "openai-chat", "api_base": "https://opencode.ai/inference/go/openai/v1",
             "model": "some-model", "api_key_env": "OPENCODE_API_KEY"}),
         tmp_path, pt_output=DummyOutput())
     head, _level, _tail = app.footer_parts()
-    assert head == "some-model · high · OpenCode Go"
+    assert head == "some-model · high"
+    assert ui.provider_text(app.agent.cfg) == "OpenCode Go"

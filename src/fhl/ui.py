@@ -323,7 +323,7 @@ def provider_text(cfg: dict[str, Any]) -> str:
 
 
 def footer_parts(agent: Agent) -> tuple[str, str]:
-    """The footer around its context bar: model, effort and provider before it, cost after."""
+    """The footer around its context bar: model and effort before it, cost after."""
     m, cfg = agent.meta, agent.cfg
     after = []
     if cost_text(agent, long=False) and m.get("cost_usd", 0) >= 0.01:
