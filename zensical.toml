@@ -22,6 +22,7 @@ nav = [
   { "Containers" = "container.md" },
   { "ACP" = "acp.md" },
   { "CI" = "ci.md" },
+  { "Changelog" = "changelog.md" },
 ]
 
 [project.theme]

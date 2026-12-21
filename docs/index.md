@@ -24,10 +24,24 @@ uv tool install --upgrade fhl
 
 ## Start here
 
-- [Usage](usage.md): commands, providers, sessions, skills, MCP servers and headless runs
-- [Configuration](config.md): every setting in `~/.config/fhl/config.json`
-- [Gateway](gateway.md): one endpoint for several model families
-- [Security model](security.md): what fhl does with your permissions, and its limits
-- [Running fhl in a container](container.md): a sandbox for untrusted repositories
-- [ACP](acp.md): fhl in an editor or another client
-- [CI](ci.md): what the test and release workflows run
+- [Usage](https://tds333.github.io/fhl/usage/): commands, providers, sessions, skills, MCP servers and headless runs
+- [Configuration](https://tds333.github.io/fhl/config/): every setting in `~/.config/fhl/config.json`
+- [Gateway](https://tds333.github.io/fhl/gateway/): one endpoint for several model families
+- [Security model](https://tds333.github.io/fhl/security/): what fhl does with your permissions, and its limits
+- [Running fhl in a container](https://tds333.github.io/fhl/container/): a sandbox for untrusted repositories
+- [ACP](https://tds333.github.io/fhl/acp/): fhl in an editor or another client
+- [CI](https://tds333.github.io/fhl/ci/): what the test and release workflows run
+- [Changelog](https://tds333.github.io/fhl/changelog/): release history
+
+## Development
+
+Use the make commands; `make help` lists them.
+
+```bash
+make install
+make test
+```
+
+## License
+
+MIT
