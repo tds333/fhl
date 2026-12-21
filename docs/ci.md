@@ -8,10 +8,11 @@ and deploys it to GitHub Pages on pushes to `main` and `docs`.
 
 | Check | Coverage |
 | --- | --- |
-| Test | `uv sync --locked --group dev` and `pytest -q` on Ubuntu and macOS |
+| Test | `uv sync --locked --group dev` and `pytest -q` on Ubuntu (macOS disabled for now) |
 
-The macOS leg is advisory: it still runs in CI, but `continue-on-error` keeps a macOS failure (or a job that
-cannot start) from failing the workflow or blocking the release publish.
+The macOS leg is kept in the matrix but commented out while GitHub's macOS runners are unreliable. When
+re-enabled it stays advisory: `continue-on-error` keeps a macOS failure (or a job that cannot start) from
+failing the workflow or blocking the release publish.
 
 `pytest-xdist` runs tests in parallel by default (`-n auto`); pass `-n 0` when debugging one process.
 JUnit and slow-test reporting are not configured; the test command is the same one used locally.
