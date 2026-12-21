@@ -513,11 +513,6 @@ def set_trust(cwd: Path, trusted: bool) -> None:
 
 def project_files(cwd: Path) -> list[Path]:
     """AGENTS.md from the repository root down to cwd, plus one directory above cwd, outermost first."""
-    cwd = cwd.resolve()
-    root = git_root(cwd) or cwd
-    dirs = [cwd] + [p for p in cwd.parents if root == p or root in p.parents]
-    if cwd.parent not in dirs:
-        dirs.append(cwd.parent)
     found = []
     fallbacks = fhl_config.load_settings().get("instruction_fallbacks", INSTRUCTION_FALLBACKS)
     if not isinstance(fallbacks, list):
@@ -534,7 +529,7 @@ def project_files(cwd: Path) -> list[Path]:
             and name not in names
         ):
             names.append(name)
-    for d in reversed(dirs):
+    for d in project_dirs(cwd):
         for name in names:
             f = d / name
             if f.is_file():
@@ -587,13 +582,23 @@ def front_matter(text: str) -> dict[str, str]:
     return out
 
 
+def project_dirs(cwd: Path) -> list[Path]:
+    """The directories project instructions and skills come from, outermost first: the repository root down to
+    cwd, plus one directory above cwd."""
+    cwd = cwd.resolve()
+    root = git_root(cwd) or cwd
+    dirs = [cwd] + [p for p in cwd.parents if root == p or root in p.parents]
+    if cwd.parent not in dirs:
+        dirs.append(cwd.parent)
+    return list(reversed(dirs))
+
+
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
-    """Where skills are looked for: the person's own, then (in a folder they trust) the repository's and cwd's."""
-    dirs = [auth.config_home() / "skills"]
+    """Where skills are looked for: the shared `~/.agents/skills`, the person's own, then (in a folder they trust)
+    `.agents/skills` in the same directories as project instructions."""
+    dirs = [Path.home() / ".agents" / "skills", auth.config_home() / "skills"]
     if project:
-        cwd = cwd.resolve()
-        for base in dict.fromkeys([git_root(cwd) or cwd, cwd]):
-            dirs += [base / ".agents" / "skills", base / ".fhl" / "skills"]
+        dirs += [base / ".agents" / "skills" for base in project_dirs(cwd)]
     return dirs
 
 

@@ -149,8 +149,8 @@ description: Cut a release: bump the version, tag, build, publish.
 1. ...
 ```
 
-fhl looks in `~/.config/fhl/skills/`, and in a folder you trust also in `.agents/skills/` and
-`.fhl/skills/` of the repository and of the current directory. The model is told each skill's name,
+fhl looks in `~/.agents/skills/` and `~/.config/fhl/skills/`, and in a folder you trust also in
+`.agents/skills/` of the same directories it reads project `AGENTS.md` from. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. `fhl skills` (or `/skills`) lists what a session is told about. Without skills the first message is what
 it was.
@@ -218,7 +218,7 @@ you do not trust, run fhl in a container or a VM ([container.md](container.md) h
 
 The first interactive start in a folder asks whether you trust it; the answer is kept per repository under `projects`
 in `~/.config/fhl/config.json`. Trust decides one thing: whether the folder's `AGENTS.md` and its
-project skills (`.agents/skills/`, `.fhl/skills/`) go into the first message of a session. A folder you have
+project skills (`.agents/skills/`) go into the first message of a session. A folder you have
 not trusted cannot add instructions to the model that way. It does not limit what commands can do.
 
 What still keeps a mistake small:

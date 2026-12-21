@@ -13,6 +13,7 @@ def pytest_sessionstart(session):
 def isolated_home(tmp_path, monkeypatch):
     """Never read or write the real fhl homes (a real sign-in must not reach the fake servers)."""
     home = tmp_path / "fhl-home"
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FHL_CONFIG_HOME", str(home))
     monkeypatch.setenv("FHL_DATA_HOME", str(home))
     monkeypatch.setenv("FHL_CACHE_HOME", str(home))
