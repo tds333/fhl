@@ -15,7 +15,7 @@ from fhl import config as fhl_config
 
 def failing(status, payload, hits, headers=None):
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -121,7 +121,7 @@ def test_a_reply_cut_off_and_retried_is_on_the_screen_once(tmp_path):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -135,7 +135,7 @@ def test_a_reply_cut_off_and_retried_is_on_the_screen_once(tmp_path):
 
     server, url = serve(Handler)
     log = tui.ScreenLog()
-    console = Console(file=log, force_terminal=True, width=80, highlight=False)
+    console = Console(file=log, force_terminal=True, width=80, highlight=False)  # ty: ignore[invalid-argument-type]
     logc = tui.LogConsole(console, log)
     renderer = ui.Renderer(console, live=True, draw_spinner=False)
     renderer.logc = logc

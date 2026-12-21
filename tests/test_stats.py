@@ -66,7 +66,8 @@ def test_fhl_collects_sessions_with_prices_and_unknown_models(tmp_path, monkeypa
     known = by["fhl|gpt-6.1-sol"]
     assert known.sessions == {"good", "priced-elsewhere"}
     assert (known.calls, known.input, known.cached, known.written, known.output) == (4, 1100, 100, 50, 30)
-    assert known.cost == pytest.approx(1.25 + stats.estimate("gpt-6.1-sol", 100, 0, 0, 10))
+    estimate = stats.estimate("gpt-6.1-sol", 100, 0, 0, 10)
+    assert estimate is not None and known.cost == pytest.approx(1.25 + estimate)
     assert by["fhl|None"].unpriced == 500
 
 

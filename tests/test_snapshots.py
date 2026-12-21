@@ -55,7 +55,9 @@ def test_undo_restores_modified_deleted_and_removes_added_files(tmp_path):
     (work / "new" / "deep" / "c.txt").write_text("c")
     assert sorted(snaps.changes_since(snaps.entries()[-1]["commit"])) == [
         ("A", "new/deep/c.txt"), ("D", "b.txt"), ("M", "a.txt")]
-    last, done = snaps.undo()
+    undone = snaps.undo()
+    assert undone is not None
+    last, done = undone
     assert last["label"] == "edit things" and len(done) == 3
     assert (work / "a.txt").read_text() == "a1" and (work / "b.txt").read_text() == "b1"
     assert not (work / "new").exists() and snaps.entries() == []
@@ -183,6 +185,7 @@ def test_large_files_and_what_can_be_made_again_are_left_out_and_stay_out(tmp_pa
     (tmp_path / "session").mkdir()
     snaps = Snapshots(tmp_path / "session", work)
     commit = snaps.checkpoint("first")
+    assert commit is not None
     tracked = subprocess.run(["git", f"--git-dir={snaps.git_dir}", "ls-tree", "-r", "--name-only", commit],
                              capture_output=True, text=True, check=False).stdout.split()
     assert tracked == ["code.py"]
@@ -251,7 +254,8 @@ def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp
     first_call = asked[0][1]
     assert first_call < taken["at"]                                       # the model was asked while it was taken
     assert (work / "made.txt").exists()
-    assert c.snaps.undo()[1] == [("A", "made.txt")]    # and the command came after it
+    undone = c.snaps.undo()
+    assert undone is not None and undone[1] == [("A", "made.txt")]    # and the command came after it
     assert not (work / "made.txt").exists()
 
 def objects_in(git_dir: Path) -> int:
@@ -310,9 +314,12 @@ def turns(tmp_path, files):
 
     def turn(label, edits):
         commit = snaps.checkpoint(label)
+        assert commit is not None
         for path, text in edits.items():
             (work / path).unlink() if text is None else (work / path).write_text(text)
-        snaps.finish(commit, snaps.diff(commit, max_chars=0)["to"])
+        to = snaps.diff(commit, max_chars=0)["to"]
+        assert to is not None
+        snaps.finish(commit, to)
         return commit
     return work, snaps, turn
 
@@ -340,8 +347,11 @@ def test_rewind_keeps_edits_to_other_files_when_the_turn_touched_a_name_git_read
     sess.mkdir(parents=True)
     snaps = Snapshots(sess, work)
     c1 = snaps.checkpoint("turn 1")
+    assert c1 is not None
     (work / "*.txt").write_text("star-agent\n")
-    snaps.finish(c1, snaps.diff(c1, max_chars=0)["to"])
+    to = snaps.diff(c1, max_chars=0)["to"]
+    assert to is not None
+    snaps.finish(c1, to)
     (work / "sub" / "b.txt").write_text("b-human\n")
 
     snaps.restore_to(c1, require_end=True)
@@ -480,9 +490,11 @@ def test_text_turns_finish_before_slow_checkpoint_and_preserve_undo_order(tmp_pa
             if stop_first:
                 c.interrupt()
                 resume.set()
+            assert c.worker is not None and c._last_snap is not None
             c.worker.join(3)
             assert not c.busy and not c._last_snap.is_set()
             c.send("Second question")
+            assert c.worker is not None
             c.worker.join(3)
             assert not c.busy and not c._last_snap.is_set()
             assert [r["text"] for r in c.messages()] == ["First question", "Second question"]
@@ -493,6 +505,7 @@ def test_text_turns_finish_before_slow_checkpoint_and_preserve_undo_order(tmp_pa
         finally:
             resume.set()
             release.set()
+            assert c.worker is not None and c._last_snap is not None
             c.worker.join(5)
             assert c._last_snap.wait(5)
             c.closed = True
@@ -504,5 +517,6 @@ def test_text_turns_finish_before_slow_checkpoint_and_preserve_undo_order(tmp_pa
     assert all(e["end"] == e["commit"] for e in entries)
     later = tmp_path / "personal.txt"
     later.write_text("mine")
-    assert c.snaps.undo()[1] == []
+    undone = c.snaps.undo()
+    assert undone is not None and undone[1] == []
     assert later.read_text() == "mine"

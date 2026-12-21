@@ -1,6 +1,7 @@
 """Only interactive turns ask for bash descriptions, independently of optional progress updates."""
 
 import io
+from typing import Any
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text, tool_use
@@ -87,12 +88,16 @@ def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):
         srv.close()
 
 def test_activity_prefers_a_bounded_plain_text_description_and_keeps_command_fallback():
-    event = {"type": "tool_start", "name": "bash", "args": {"command": "  pytest -q\nmore"}}
+    args: dict[str, Any] = {"command": "  pytest -q\nmore"}
+    event: dict[str, Any] = {"type": "tool_start", "name": "bash", "args": args}
     assert doing(event, None) == {"kind": "command", "text": "pytest -q"}
     for value in (None, {}, 5, "  "):
-        event["args"]["description"] = value
-        assert doing(event, None)["text"] == "pytest -q"
-    event["args"]["description"] = "  检查\n 回归测试 "
-    assert doing(event, None)["text"] == "检查 回归测试"
-    event["args"]["description"] = "x" * 500
-    assert len(doing(event, None)["text"]) == 120
+        args["description"] = value
+        activity = doing(event, None)
+        assert activity is not None and activity["text"] == "pytest -q"
+    args["description"] = "  检查\n 回归测试 "
+    activity = doing(event, None)
+    assert activity is not None and activity["text"] == "检查 回归测试"
+    args["description"] = "x" * 500
+    activity = doing(event, None)
+    assert activity is not None and len(activity["text"]) == 120

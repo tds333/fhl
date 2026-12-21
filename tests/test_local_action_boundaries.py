@@ -90,6 +90,7 @@ def turn(tmp_path: Path) -> tuple[Snapshots, Path, Path, str]:
     (work / "sub" / "victim.txt").write_text("inside v2\n")
     (work / "sub" / "added.txt").write_text("added by the turn\n")
     end = snaps.checkpoint("end")
+    assert commit is not None and end is not None
     snaps.finish(commit, end)
     snaps._save([e for e in snaps.entries() if e["commit"] == commit])
     return snaps, work, outside, commit
@@ -121,7 +122,9 @@ def test_restore_writes_a_file_in_place_of_a_link_never_through_it(tmp_path):
 
 def test_undo_and_rewind_still_restore_ordinary_files(tmp_path):
     snaps, work, outside, commit = turn(tmp_path)
-    last, _ = snaps.undo()
+    undone = snaps.undo()
+    assert undone is not None
+    last, _ = undone
     assert last["commit"] == commit
     assert (work / "sub" / "victim.txt").read_text() == "inside v1\n" and not (work / "sub" / "added.txt").exists()
     assert (outside / "victim.txt").read_text() == "outside data\n"

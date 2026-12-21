@@ -49,7 +49,7 @@ def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, mo
 
 def test_an_overflow_ends_the_turn_as_context_full(tmp_path):
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -78,7 +78,7 @@ def test_apple_fm_overflow_is_context_full_and_not_retried(tmp_path, stream):
     posts = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

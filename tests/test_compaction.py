@@ -2,6 +2,7 @@
 
 import copy
 import json
+from typing import Any
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, thinking, tool_use
@@ -182,9 +183,10 @@ def test_disabled_keeps_existing_behavior(tmp_path):
 
 def test_defaults_and_thresholds():
     assert c.settings({})["enabled"] is False
-    cfg = {"context_window": 200000, "compaction": {"enabled": True}}
+    compaction: dict[str, Any] = {"enabled": True}
+    cfg: dict[str, Any] = {"context_window": 200000, "compaction": compaction}
     assert c.threshold(cfg, c.settings(cfg)) == 183616
-    cfg["compaction"].update(threshold_tokens=100000, model_overrides={
+    compaction.update(threshold_tokens=100000, model_overrides={
         "anthropic/my-model": {"threshold_tokens": 80000, "keep_recent_tokens": 12000}})
     assert c.threshold(cfg, c.settings(cfg)) == 100000
     cfg.update(provider="anthropic", model="my-model")
@@ -212,8 +214,9 @@ def test_split_keeps_tool_pairs_and_native_reasoning(provider):
              call("bash", 2, command="echo next"),
              {"type": "function_call_output", "call_id": "call_bash_2", "output": "b" * 1200}]
     native = providers.convert(items, providers.RESPONSES, provider)
+    assert native is not None
     result = c.prepare(native, 200)
-    assert result and result["prefix"]
+    assert result is not None and result["prefix"]
     assert "current task" in c.serialize(result["prefix"], providers.get(provider))
     assert "earlier task" in c.serialize(result["history"], providers.get(provider))
     kept = c.serialize(result["kept"], providers.get(provider))
@@ -402,6 +405,7 @@ def test_parallel_tool_calls_cannot_be_cut_between_results(provider):
                                 {"type": "function_call_output", "call_id": "call_bash_1", "output": "a" * 4000},
                                 {"type": "function_call_output", "call_id": "call_bash_2", "output": "b" * 1200}],
                                providers.RESPONSES, provider)
+    assert native is not None
     result = c.prepare(native, 200)
     assert result is not None
     retained = c.serialize(result["kept"], providers.get(provider))

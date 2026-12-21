@@ -134,7 +134,7 @@ def test_reasoning_items_rejected_after_a_model_switch_are_dropped(tmp_path):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -348,7 +348,7 @@ def test_ctrl_c_cuts_a_model_response_that_is_still_streaming(tmp_path):
     hold = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -421,16 +421,17 @@ def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_
         drv.turn("second message")
         assert (work / "made.txt").exists()
         for _ in range(2):                              # a lone Esc from a pipe waits for more input: press it
-            app = drv.app.prompt.app
+            app = drv.prompt.app
+            assert app.loop is not None
             app.loop.call_soon_threadsafe(lambda app=app: (app.key_processor.feed(KeyPress(Keys.Escape)),
                                                            app.key_processor.process_keys()))
             time.sleep(0.3)
-        wait_until(lambda: not drv.app.prompt.app.is_running, what="the rewind list")
+        wait_until(lambda: not drv.prompt.app.is_running, what="the rewind list")
         time.sleep(0.5)
         drv.send("\r")                                  # the newest message is selected
         time.sleep(0.5)
         drv.send("\r")                                  # Restore code and conversation
-        wait_until(lambda: drv.app.prompt.app.is_running and drv.app.prompt.buffer.text == "second message",
+        wait_until(lambda: drv.prompt.app.is_running and drv.prompt.buffer.text == "second message",
                    what="the message back in the input")
         texts = [ui.user_item_text(i) for i in drv.app.agent.items]
         drv.send("\x15")                                # clear the input, then quit

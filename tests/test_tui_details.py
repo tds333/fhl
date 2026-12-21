@@ -17,7 +17,7 @@ from fhl.inputs import FileIndex
 
 def screen(width=100, height=40):
     log = tui.ScreenLog()
-    console = Console(file=log, force_terminal=True, width=width, height=height, highlight=False, color_system=None)
+    console = Console(file=log, force_terminal=True, width=width, height=height, highlight=False, color_system=None)  # ty: ignore[invalid-argument-type]
     logc = tui.LogConsole(console, log)
     r = ui.Renderer(console, live=True, draw_spinner=False)
     r.logc, r.live_blocks = logc, True
@@ -113,7 +113,7 @@ def test_esc_esc_clears_the_input_and_up_brings_it_back(tmp_path):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("half a thought")
         wait_until(lambda: buffer.text == "half a thought", what="the typing")
         drv.send("\x1b")
@@ -136,7 +136,7 @@ def test_messages_a_stop_left_unsent_go_back_into_the_input_before_what_is_typed
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("run the long job\r")
         wait_until(lambda: (tmp_path / "pid").exists() and (tmp_path / "pid").read_text().strip(), what="the command")
         drv.send("and then this\r")
@@ -162,7 +162,7 @@ def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("run the job\r")
         wait_until(lambda: (tmp_path / "pid").exists() and (tmp_path / "pid").read_text().strip(), what="the command")
         drv.send("oops, not this\r")
@@ -187,7 +187,7 @@ def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.turn("fix the parser")
         drv.turn("write the docs")
         drv.send("half typed")
@@ -195,12 +195,12 @@ def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
         drv.send("\x12")                                            # Ctrl-R
         wait_question("the picker")
         drv.send("pars\r")                                          # filter, pick
-        wait_until(lambda: drv.app.prompt.app.is_running and buffer.text == "fix the parser", what="the pick")
+        wait_until(lambda: drv.prompt.app.is_running and buffer.text == "fix the parser", what="the pick")
         assert "half typed" in buffer.history.get_strings()        # replaced, not lost
         drv.send("\x12")
         wait_question("the second picker")
         drv.send("\x1b")                                            # cancelled: what was typed comes back
-        wait_until(lambda: drv.app.prompt.app.is_running and buffer.text == "fix the parser", what="the input back")
+        wait_until(lambda: drv.prompt.app.is_running and buffer.text == "fix the parser", what="the input back")
         drv.send("\x1b")
         time.sleep(0.3)
         drv.send("\x1b")
@@ -219,7 +219,7 @@ def test_ctrl_g_writes_the_message_in_the_editor_and_shift_enter_is_a_new_line(t
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("draft")
         wait_until(lambda: buffer.text == "draft", what="the typing")
         drv.send("\x07")                                            # Ctrl-G
@@ -250,12 +250,12 @@ def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command
             drv.send(broken + "\r")
             wait_until(lambda broken=broken: "failed," in drv.out.split(broken.split()[0])[-1],
                        what=f"{broken} to fail")
-            assert drv.app.prompt.app.is_running                    # the session goes on
+            assert drv.prompt.app.is_running                    # the session goes on
         drv.send("/qiut\r")
         wait_until(lambda: "No command /qiut" in drv.out, what="the typo")
-        wait_until(lambda: drv.app.prompt.buffer.text == "/qiut", what="the typo back to correct")
+        wait_until(lambda: drv.prompt.buffer.text == "/qiut", what="the typo back to correct")
         drv.send("\x1b\x1b")
-        wait_until(lambda: drv.app.prompt.buffer.text == "", what="the input to clear")
+        wait_until(lambda: drv.prompt.buffer.text == "", what="the input to clear")
         before = drv.app.agent
         drv.send("/clear\r")                                        # /clear starts a new session
         wait_until(lambda: drv.app.agent is not before, what="a new session")
@@ -272,16 +272,16 @@ def test_a_model_name_the_service_does_not_list_is_asked_about_not_saved(tmp_pat
         drv.app.models = lambda: ["gpt-5", "gpt-5-mini"]
         before = drv.app.agent.cfg["model"]
         drv.send("/model gpt-5-mnii\r")
-        wait_until(lambda: not drv.app.prompt.app.is_running, what="the question")   # a picker, over the input
+        wait_until(lambda: not drv.prompt.app.is_running, what="the question")   # a picker, over the input
         wait_question("the model picker")
         drv.send("\r")                                               # the closest name
         wait_until(lambda: drv.app.agent.cfg["model"] == "gpt-5-mini", what="the name meant")
-        wait_until(lambda: drv.app.prompt.app.is_running, what="the prompt")
+        wait_until(lambda: drv.prompt.app.is_running, what="the prompt")
         drv.send("/model bogus-xyz\r")
-        wait_until(lambda: not drv.app.prompt.app.is_running, what="the second question")
+        wait_until(lambda: not drv.prompt.app.is_running, what="the second question")
         wait_question("the second model picker")
         drv.send("\x1b")                                             # Esc: as it was
-        wait_until(lambda: drv.app.prompt.app.is_running, what="the prompt")
+        wait_until(lambda: drv.prompt.app.is_running, what="the prompt")
         assert drv.app.agent.cfg["model"] == "gpt-5-mini" and fhl_config.load_settings().get("model") != "bogus-xyz"
         assert before != "bogus-xyz"
         drv.quit()

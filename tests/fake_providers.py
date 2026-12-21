@@ -3,6 +3,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 from fakes import SERVER_POLL_INTERVAL, send_json
 
@@ -17,17 +18,17 @@ def _sse(handler, events, content_type="text/event-stream"):
     handler.wfile.flush()
 
 class _Server:
-    def __init__(self, respond):
+    def __init__(self, respond: Any) -> None:
         self.requests: list[dict] = []
         self.headers: list[dict] = []
         self.paths: list[str] = []
         srv = self
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
 
-            def do_POST(self):
+            def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 srv.requests.append(body)
                 srv.headers.append({k.lower(): v for k, v in self.headers.items()})
@@ -57,8 +58,8 @@ class FakeAnthropic(_Server):
     ("cut", blocks) for a stream that ends cleanly but early (no signatures, no message_delta or message_stop, as a
     dropped upstream behind a proxy looks), or a callable taking the request body and returning one of those. Streams the Messages API events the SDK accumulates."""
 
-    def __init__(self, script, usage=None):
-        self.script = list(script)
+    def __init__(self, script: list[Any], usage: dict[str, Any] | None = None) -> None:
+        self.script: list[Any] = list(script)
         self.usage = usage or {"input_tokens": 100, "cache_creation_input_tokens": 50, "cache_read_input_tokens": 850}
         # Prompt-cache keep-alives (max_tokens 0) are answered beside the script and collected here.
         self.keepalives: list[dict] = []
@@ -66,7 +67,7 @@ class FakeAnthropic(_Server):
         self.refuse_empty = False             # answer max_tokens 0 with HTTP 400, as the API does for some settings
         self.keepalive_error = None           # (status, payload) for every keep-alive
 
-        def respond(handler, k, body):
+        def respond(handler: Any, k: int, body: dict[str, Any]) -> None:
             if body.get("max_tokens") == 0:
                 self.requests.pop()
                 self.headers.pop()
@@ -85,8 +86,14 @@ class FakeAnthropic(_Server):
                                if e[0] not in ("message_delta", "message_stop")
                                and (e[1].get("delta") or {}).get("type") != "signature_delta"])
                 return
-            blocks, stop, details = (tuple(entry) + (None,))[:3] if isinstance(entry, tuple) else (entry, None, None)
-            stop = stop or ("tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn")
+            blocks: Any
+            stop: Any
+            details: Any
+            if isinstance(entry, tuple):
+                blocks, stop, details = (*entry, None, None)[:3]
+            else:
+                blocks, stop, details = entry, None, None
+            stop = stop or ("tool_use" if any(b["type"] == "tool_use" for b in cast(Any, blocks)) else "end_turn")
             _sse(handler, self.events(blocks, stop, body.get("model"), details))
 
         super().__init__(respond)
@@ -132,10 +139,10 @@ class FakeChat(_Server):
     """Each script entry is a dict {"content": str, "tool_calls": [(name, args[, extra])], "reasoning": str,
     "reasoning_details": list}, ("error", status, payload), ("json", entry), or a callable taking the request body."""
 
-    def __init__(self, script, usage=None):
-        self.script = list(script)
+    def __init__(self, script: list[Any], usage: dict[str, Any] | None = None) -> None:
+        self.script: list[Any] = list(script)
 
-        def respond(handler, k, body):
+        def respond(handler: Any, k: int, body: dict[str, Any]) -> None:
             entry = self.script[k] if k < len(self.script) else {"content": "script exhausted"}
             if callable(entry):
                 entry = entry(body)
@@ -157,14 +164,15 @@ class FakeChat(_Server):
                 send_json(handler, 200, {"model": body["model"], "usage": u, "choices": [
                     {"index": 0, "message": msg, "finish_reason": "tool_calls" if e.get("tool_calls") else "stop"}]})
                 return
+            data: dict[str, Any] = entry if isinstance(entry, dict) else {}
             chunks = []
-            if entry.get("reasoning"):
-                chunks.append({"choices": [{"index": 0, "delta": {"reasoning_content": entry["reasoning"]}}]})
-            if entry.get("reasoning_details"):
-                chunks.append({"choices": [{"index": 0, "delta": {"reasoning_details": entry["reasoning_details"]}}]})
-            if entry.get("content"):
-                chunks.append({"choices": [{"index": 0, "delta": {"role": "assistant", "content": entry["content"]}}]})
-            for n, t in enumerate(entry.get("tool_calls") or []):
+            if data.get("reasoning"):
+                chunks.append({"choices": [{"index": 0, "delta": {"reasoning_content": data["reasoning"]}}]})
+            if data.get("reasoning_details"):
+                chunks.append({"choices": [{"index": 0, "delta": {"reasoning_details": data["reasoning_details"]}}]})
+            if data.get("content"):
+                chunks.append({"choices": [{"index": 0, "delta": {"role": "assistant", "content": data["content"]}}]})
+            for n, t in enumerate(data.get("tool_calls") or []):
                 name, args = t[0], t[1]
                 extra = t[2] if len(t) > 2 else {}
                 raw = json.dumps(args)
@@ -173,7 +181,7 @@ class FakeChat(_Server):
                      "function": {"name": name, "arguments": raw[:5]}, **extra}]}}]})
                 chunks.append({"choices": [{"index": 0, "delta": {"tool_calls": [
                     {"index": n, "function": {"arguments": raw[5:]}}]}}]})
-            chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if entry.get("tool_calls") else "stop"}]})
+            chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if data.get("tool_calls") else "stop"}]})
             chunks.append({"choices": [], "usage": u, "model": body["model"]})
             _sse(handler, [(None, c) for c in chunks] + [(None, "[DONE]")])
 

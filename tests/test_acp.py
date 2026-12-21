@@ -23,13 +23,15 @@ class Peer:
         env["ACP_TEST_KEY"] = "offline-test"
         self.proc = subprocess.Popen([sys.executable, "-m", "fhl", "acp"], env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        assert self.proc.stdin is not None and self.proc.stdout is not None and self.proc.stderr is not None
+        self.stdin, self.stdout, self.stderr = self.proc.stdin, self.proc.stdout, self.proc.stderr
         self.inbox = queue.Queue()
         self.seen = []
         self.n = 0
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
-        for line in self.proc.stdout:
+        for line in self.stdout:
             try:
                 self.inbox.put(json.loads(line))
             except ValueError:
@@ -41,8 +43,8 @@ class Peer:
         msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
         if not notification:
             msg["id"] = self.n
-        self.proc.stdin.write((json.dumps(msg) + "\n").encode())
-        self.proc.stdin.flush()
+        self.stdin.write((json.dumps(msg) + "\n").encode())
+        self.stdin.flush()
         return self.n
 
     def until(self, predicate, timeout=15):
@@ -51,7 +53,7 @@ class Peer:
             msg = self.inbox.get(timeout=max(.01, deadline - time.monotonic()))
             self.seen.append(msg)
             assert not msg.get("invalid_stdout"), msg
-            assert not msg.get("eof"), self.proc.stderr.read().decode()
+            assert not msg.get("eof"), self.stderr.read().decode()
             if predicate(msg):
                 return msg
         raise AssertionError("ACP response did not arrive")
@@ -75,14 +77,14 @@ class Peer:
 
     def close(self):
         if self.proc.poll() is None:
-            self.proc.stdin.close()
+            self.stdin.close()
             try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
                 raise AssertionError("ACP did not stop on EOF")
-        err = self.proc.stderr.read().decode()
+        err = self.stderr.read().decode()
         assert "Traceback" not in err, err
         assert self.proc.returncode == 0, err
 
@@ -418,6 +420,7 @@ def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
            if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))}
     proc = subprocess.Popen([sys.executable, "-m", "fhl", "acp"], env=env,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert proc.stdin is not None and proc.stderr is not None
     try:
         payload = b'{"jsonrpc":"2.0","id":1,"method":"unknown"}\n' * 2000
         try:
@@ -455,12 +458,12 @@ def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
         ctl = server.sessions[sid].ctl
         work = ctl.work
 
-        def taken_first(*args):
+        def taken_first(text: str, images: list[tuple[str, bytes]]) -> None:
             # another fhl process takes the session after send() found it free and before the turn locks it
             ctl.work = work
             with open(ctl.dir / ".state" / "session.lock", "a+") as elsewhere:
                 fcntl.flock(elsewhere, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                work(*args)
+                work(text, images)
 
         ctl.work = taken_first
         prompt = {"sessionId": sid, "prompt": [{"type": "text", "text": "never recorded"}]}
@@ -468,6 +471,7 @@ def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
         assert error["code"] == -32000 and "not sent" in error["message"]
         assert not srv.requests
         assert [e for e in control.history(ctl.dir) if e["type"] == "user"] == []
+        assert ctl.worker is not None
         ctl.worker.join(5)
         assert ask(4, "session/prompt", prompt)["result"] == {"stopReason": "end_turn"}
         assert [e["text"] for e in control.history(ctl.dir) if e["type"] == "user"] == ["never recorded"]
@@ -501,7 +505,7 @@ def test_retry_notice_separates_repeated_partial_text_without_echoing_errors(tmp
     from fhl.acp import Conversation
     messages = []
     ctl = SimpleNamespace(dir=tmp_path, listeners=[])
-    conv = Conversation(ctl, None, messages.append)
+    conv = Conversation(ctl, None, messages.append)  # ty: ignore[invalid-argument-type]
     conv.active = True
     conv.event({"type": "text", "delta": "partial"})
     conv.event({"type": event, "error": "private-provider-credential", "message": "private-provider-credential"})

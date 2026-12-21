@@ -9,6 +9,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -24,26 +25,28 @@ def model_service():
     paths = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_GET(self):
+            srv = cast(Any, self.server)
             paths.append(self.path)
-            if self.server.silent:
+            if srv.silent:
                 release.wait(15)
                 return
             data = json.dumps({"type": "error", "error": {
                 "type": "authentication_error", "message": PRIVATE}}).encode()
-            self.send_response(self.server.status, PRIVATE)
+            self.send_response(srv.status, PRIVATE)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.status = 401
-    server.silent = False
-    server.base = f"http://127.0.0.1:{server.server_port}"
+    config = cast(Any, server)
+    config.status = 401
+    config.silent = False
+    config.base = f"http://127.0.0.1:{server.server_port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

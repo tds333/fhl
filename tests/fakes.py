@@ -69,7 +69,7 @@ class FakeResponses:
         srv = self
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
 
             def do_POST(self):
@@ -161,7 +161,7 @@ class FakeAuth:
         srv = self
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
 
             def do_GET(self):

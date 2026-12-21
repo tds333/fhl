@@ -22,7 +22,7 @@ def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut
             "json.dump(d, open(p, 'w'))\" ")
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -56,7 +56,8 @@ def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut
     first = r.responses[1][0]
     assert not first["ok"] and first["status"] == 503 and "overloaded" in first["error"]
     assert r.requests[2]["keep"] == r.requests[2]["items"] and r.requests[2]["add"] == []   # the retry: same list
-    assert r.output(4)[1]["content"][0]["text"] == "done " + "很长" * 3000      # nothing cut
+    output = r.output(4)
+    assert output is not None and output[1]["content"][0]["text"] == "done " + "很长" * 3000
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     (ed,) = r.edits
     assert ed["after"] == r.requests[4]["list"][:1] and len(ed["removed"]) > 3 and not ed["added"]

@@ -11,6 +11,7 @@ import json
 import threading
 import time
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text
@@ -115,7 +116,7 @@ def test_a_stream_of_only_keepalives_times_out_and_is_retried(tmp_path, monkeypa
 
 def test_a_websocket_that_only_pings_times_out_and_is_retried(tmp_path):
     srv = FakeResponsesWS([[say("done")]])
-    handler = srv.httpd.RequestHandlerClass
+    handler: Any = srv.httpd.RequestHandlerClass
     scripted = handler.do_GET
     stall = Stall()
 
@@ -178,11 +179,12 @@ def test_a_slow_reply_between_keepalives_is_not_cut(tmp_path, monkeypatch):
     assert limit == 1.2 and took[0] > limit, "the reply has to outlast the limit for this to show anything"
     assert len(srv.requests) == 1 and "there" in json.dumps(transcript(h))
 
-def test_only_reply_data_resets_the_stall_watch():
+def test_only_reply_data_resets_the_stall_watch(monkeypatch):
+    monkeypatch.setattr(providers, "KEEPALIVE_GRACE", 4)
     idle = SimpleNamespace(cfg={"stream_idle_timeout_ms": 300000})
     assert providers.response_timeout(idle) == 300 and providers.stall_timeout(idle) == 1200
     seen = []
-    watch = providers._StallWatch(None, 60)
+    watch = providers._StallWatch(None, 60)  # ty: ignore[invalid-argument-type]
     watch.data = lambda: seen.append(True)
     body = (COMMENT + PING + _event("keepalive", {"type": "keepalive", "sequence_number": 1})
             + b"event: message\n" + b"retry: 5\n\n" + b'data: {"type": "response.created"}\n\n' + b"data: [DONE]\n\n")

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import stat
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -114,7 +115,8 @@ def test_refresh_rotates_tokens_without_sending_scope(fake_auth, isolated_home):
     form = fake_auth.forms[0]
     assert form == {"grant_type": "refresh_token", "client_id": "oaiapp_test", "refresh_token": "refresh-0",
                     "resource": "https://api.openai.com/v1"}
-    assert store.active()["refresh_token"] == "refresh-1"
+    active = store.active()
+    assert active is not None and active["refresh_token"] == "refresh-1"
     assert store.access_token() == "access-1" and len(fake_auth.forms) == 1      # still valid: no second refresh
 
 def test_terminal_refresh_error_clears_tokens_but_keeps_the_registration(fake_auth, isolated_home):
@@ -124,7 +126,8 @@ def test_terminal_refresh_error_clears_tokens_but_keeps_the_registration(fake_au
     with pytest.raises(auth.NeedLogin):
         store.access_token()
     acct = store.active()
-    assert "refresh_token" not in acct and "access_token" not in acct and acct["client_id"] == "oaiapp_test"
+    assert acct is not None and "refresh_token" not in acct and "access_token" not in acct
+    assert acct["client_id"] == "oaiapp_test"
 
 def test_logout_revokes_the_refresh_token(fake_auth, isolated_home):
     signed_in_store(isolated_home)
@@ -133,7 +136,8 @@ def test_logout_revokes_the_refresh_token(fake_auth, isolated_home):
     assert auth.logout(store) is True
     assert fake_auth.revoked == [{"token": "refresh-0", "token_type_hint": "refresh_token", "client_id": "oaiapp_test"}]
     acct = store.active()
-    assert "refresh_token" not in acct and acct["client_id"] == "oaiapp_test" and store.host_id() == host
+    assert acct is not None and "refresh_token" not in acct
+    assert acct["client_id"] == "oaiapp_test" and store.host_id() == host
 
 def test_list_models_shows_only_listed_plan_models_and_reads_api_key_lists(fake_auth, monkeypatch):
     assert auth.list_models("t", fake_auth.url + "/v1") == [{"slug": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]

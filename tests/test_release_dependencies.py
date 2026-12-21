@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ])
 def test_anthropic_dependency_preserves_the_supported_api_key_contract(version, allowed):
     source = (ROOT / "pyproject.toml").read_text()
-    dependencies = ast.literal_eval(re.search(r"(?ms)^dependencies = (\[.*?\])", source).group(1))
+    match = re.search(r"(?ms)^dependencies = (\[.*?\])", source)
+    assert match is not None
+    dependencies = ast.literal_eval(match.group(1))
     requirement = next(Requirement(value) for value in dependencies if Requirement(value).name == "anthropic")
     assert requirement.specifier.contains(version) is allowed

@@ -17,7 +17,8 @@ def test_available_lists_sorted_builtins_and_hides_taken_names():
 def test_expand_substitutes_arguments_and_respects_taken_names():
     text = commands.expand(None, "/INIT fix the tests")
     assert text is not None and "fix the tests" in text and "$ARGUMENTS" not in text
-    assert "Review my uncommitted changes" in commands.expand(None, "/review", project=False)
+    review = commands.expand(None, "/review", project=False)
+    assert review is not None and "Review my uncommitted changes" in review
     assert commands.expand(None, "plain text") is None
     assert commands.expand(None, "/unknown") is None
     assert commands.expand(None, "/init", taken={"/init"}) is None

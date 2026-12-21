@@ -2,6 +2,7 @@
 
 import stat
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -38,9 +39,9 @@ def test_check_within_validates_root_relative_paths_and_links(tmp_path):
 
 
 def test_is_link_honours_reparse_tag():
-    assert safepath._is_link(SimpleNamespace(st_mode=0, st_reparse_tag=1))
-    assert not safepath._is_link(SimpleNamespace(st_mode=0))
-    assert safepath._is_link(SimpleNamespace(st_mode=stat.S_IFLNK))
+    assert safepath._is_link(cast(Any, SimpleNamespace(st_mode=0, st_reparse_tag=1)))
+    assert not safepath._is_link(cast(Any, SimpleNamespace(st_mode=0)))
+    assert safepath._is_link(cast(Any, SimpleNamespace(st_mode=stat.S_IFLNK)))
 
 
 def test_make_parents_creates_directories_and_rejects_file_or_link(tmp_path):

@@ -44,7 +44,7 @@ def test_bundled_cli_ca_bundle(monkeypatch, platform, present, defaults_exist, o
     monkeypatch.setattr(os.path, "isfile", lambda p: p in present if p in known else isfile(p))
     found = "/usr/lib/ssl/cert.pem" if defaults_exist else None
     monkeypatch.setattr(ssl, "get_default_verify_paths", lambda: ssl.DefaultVerifyPaths(
-        found, found and "/usr/lib/ssl/certs", "SSL_CERT_FILE", "/usr/lib/ssl/cert.pem", "SSL_CERT_DIR",
+        found, found and "/usr/lib/ssl/certs", "SSL_CERT_FILE", "/usr/lib/ssl/cert.pem", "SSL_CERT_DIR",  # ty: ignore[invalid-argument-type]
         "/usr/lib/ssl/certs"))
     monkeypatch.setattr(os, "environ", dict(overrides))
     monkeypatch.setattr(sys, "platform", platform)

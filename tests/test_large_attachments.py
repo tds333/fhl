@@ -124,7 +124,9 @@ def test_fitting_bytes_are_untouched_and_smaller_gateway_budgets_keep_jpeg():
     copy = attachments.prepare(JPEG, 2000)
     assert len(copy) <= 2000
     assert copy.startswith(b'\xff\xd8\xff')
-    w, h = attachments._image_size(copy, 'image/jpeg')
+    size = attachments._image_size(copy, "image/jpeg")
+    assert size is not None
+    w, h = size
     assert w > 0 and abs(w - 2 * h) <= 1
 
 def test_large_corrupt_and_oversize_terminal_images_are_not_attached(tmp_path):

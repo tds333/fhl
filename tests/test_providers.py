@@ -425,6 +425,7 @@ def test_to_anthropic_sanitizes_tool_call_ids_that_violate_messages_api_pattern(
     items = [{"type": "function_call", "call_id": bad_id, "name": "bash", "arguments": '{"command": "pwd"}'},
              {"type": "function_call_output", "call_id": bad_id, "output": "/tmp"}]
     claude = providers.convert(items, providers.RESPONSES, providers.ANTHROPIC)
+    assert claude is not None
     tid = claude[0]["content"][0]["id"]
     assert len(tid) <= 64 and "|" not in tid and claude[1]["content"][0]["tool_use_id"] == tid
 
@@ -669,7 +670,7 @@ def test_cancel_cuts_urllib_and_anthropic_during_ttft_before_headers_arrive(tmp_
     release = threading.Event()
 
     class SlowHeaderHandler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

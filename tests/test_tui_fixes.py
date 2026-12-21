@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fakes import FakeResponses, call, say
@@ -44,7 +45,7 @@ def plain(frags):
 
 def screen(width=100, height=40):
     log = tui.ScreenLog()
-    console = Console(file=log, force_terminal=True, width=width, height=height, highlight=False, color_system=None)
+    console = Console(file=log, force_terminal=True, width=width, height=height, highlight=False, color_system=None)  # ty: ignore[invalid-argument-type]
     logc = tui.LogConsole(console, log)
     r = ui.Renderer(console, live=True, draw_spinner=False)
     r.logc, r.live_blocks = logc, True
@@ -57,7 +58,7 @@ def asked(drv, title):
     wait_until(lambda: drv.app.asking == title, what=f"the question {title!r}")
 
 def back(drv):
-    wait_until(lambda: drv.app.asking is None and drv.app.prompt.app.is_running, what="the input")
+    wait_until(lambda: drv.app.asking is None and drv.prompt.app.is_running, what="the input")
 
 def started(tmp_path, script, **settings):
     srv = FakeResponses(script)
@@ -121,7 +122,8 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
             tail=lambda: "\n".join(tail))), daemon=True)
         th.start()
         wait_until(lambda: tui._questions, what="the wait")
-        body = tui._questions[-1].layout.container.children[0].content.text()
+        container = cast(Any, tui._questions[-1].layout.container)
+        body = container.children[0].content.text()
         assert "one" in plain(body) and "ctrl+o all of it" in plain(body)
         release.set()
         th.join(10)
@@ -153,7 +155,7 @@ def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, m
 def test_backspace_takes_a_paste_placeholder_out_whole_and_the_history_keeps_the_text(tmp_path):
     srv, drv = started(tmp_path, [[say("30")]])
     try:
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         pasted = "\n".join(str(i) for i in range(1, 31)) + "\n"
         drv.send("\x1b[200~" + pasted + "\x1b[201~")
         wait_until(lambda: buffer.text == "[Pasted text #1 +30 lines] ", what="the placeholder")
@@ -202,7 +204,7 @@ def test_transport_fallback_is_shown_once_without_a_retry_count():
     shown = output.getvalue()
     assert shown.count("Falling back") == 1 and "The connection closed." in shown
     assert "attempt" not in shown and "retrying in" not in shown
-    assert not r.partial and "attempt" not in r.retrying
+    assert not r.partial and (r.retrying is None or "attempt" not in r.retrying)
 
 def test_a_refused_connection_to_this_machine_is_said_soon_with_what_to_start(tmp_path, monkeypatch):
     import socket
@@ -216,7 +218,7 @@ def test_a_refused_connection_to_this_machine_is_said_soon_with_what_to_start(tm
     a.log_to_stderr = False
     a.start()
     waits = []
-    a._sleep = lambda s: waits.append(s)
+    a._sleep = lambda seconds: waits.append(seconds)
     with pytest.raises(runtime.ModelError) as got:
         a.call_model()
     assert len(waits) == runtime.LOCAL_REFUSED_TRIES - 1                  # a couple of tries, not five minutes
@@ -299,7 +301,7 @@ def test_images_are_counted_in_words():
     r = ui.Renderer(Console(file=io.StringIO(), width=80), live=True, draw_spinner=False)
     r.replay({"kind": "user", "text": "look", "images": 1})
     r.replay({"kind": "user", "text": "look", "images": 2})
-    text = r.c.file.getvalue()
+    text = cast(io.StringIO, r.c.file).getvalue()
     assert "1 image" in text and "2 images" in text and "image(s)" not in text
     assert ui.size_text(512) == "512 bytes" and ui.size_text(2048) == "2 KB" and ui.size_text(3 << 20) == "3.0 MB"
 
@@ -358,7 +360,7 @@ def test_the_footer_keeps_the_cost_and_the_hint_before_the_bar_and_shell_mode_ha
     area.buffer.set_document(Document("!ls", 3))
     frags = [("", c) for c in "!ls"]
     shown = tui.ShellMark().apply_transformation(TransformationInput(
-        area.input_window.content, area.buffer.document, 0, lambda i: i, frags, 80, 1))
+        area.input_window.content, area.buffer.document, 0, lambda i: i, cast(Any, frags), 80, 1))
     assert plain(shown.fragments) == "! ls" and shown.source_to_display(3) == 4
     assert area.input_window.get_line_prefix(0, 0) == []                  # the ! is the mark: no "! " before it
 
@@ -510,7 +512,7 @@ def test_ctrl_d_while_the_model_works_asks_in_a_flash_not_in_the_conversation(tm
         drv.send("work\r")
         wait_until(lambda: (tmp_path / "pid").exists(), what="the command")
         drv.send("\x04")
-        wait_until(lambda: "Ctrl-D again" in drv.app.prompt.flash_text, what="the flash")
+        wait_until(lambda: "Ctrl-D again" in drv.prompt.flash_text, what="the flash")
         assert "The model is working" not in drv.out and drv.app.busy
         drv.send("\x04")                                                   # again: it stops and quits
         drv.thread.join(30)
@@ -562,7 +564,7 @@ def test_the_headless_summary_is_one_line_the_terminal_wraps(tmp_path):
 def test_a_backslash_before_the_cursor_starts_a_new_line(tmp_path):
     srv, drv = started(tmp_path, [])
     try:
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("ab\\cd")
         wait_until(lambda: buffer.text == "ab\\cd", what="the typing")
         drv.send("\x1b[D\x1b[D\r")                                         # ← ← Enter
@@ -614,10 +616,10 @@ def test_fork_goes_on_in_a_copy_and_leaves_the_session_as_it_was(tmp_path):
 def test_vim_keys_in_the_input(tmp_path):
     srv, drv = started(tmp_path, [])
     try:
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send("/vim\r")
         said(drv, "Vim keys in the input")
-        assert drv.app.prompt.vim and fhl_config.load_settings()["editor_mode"] == "vim"
+        assert drv.prompt.vim and fhl_config.load_settings()["editor_mode"] == "vim"
         drv.send("hello world")
         wait_until(lambda: buffer.text == "hello world", what="the typing")
         drv.send("\x1b")
@@ -634,7 +636,7 @@ def test_vim_keys_in_the_input(tmp_path):
         wait_until(lambda: buffer.text == "", what="Esc Esc clears, from normal mode")
         drv.send("i/vim\r")
         said(drv, "The usual keys")
-        assert not drv.app.prompt.vim
+        assert not drv.prompt.vim
         drv.quit()
     finally:
         srv.close()
@@ -770,12 +772,12 @@ def test_ctrl_r_searches_what_was_sent_while_the_model_works_and_ctrl_l_redraws(
         drv.send("work\r")
         wait_until(lambda: (tmp_path / "pid").exists(), what="the command")
         drv.send("\x0c")                                                   # Ctrl-L: drawn again, nothing typed
-        assert drv.app.prompt.buffer.text == ""
+        assert drv.prompt.buffer.text == ""
         drv.send("\x12")
         asked(drv, "Search what you sent")
         drv.send("earlier\r")
         back(drv)
-        wait_until(lambda: drv.app.prompt.buffer.text == "an earlier message", what="the pick")
+        wait_until(lambda: drv.prompt.buffer.text == "an earlier message", what="the pick")
         assert drv.app.busy
         drv.send("\x1b")
         drv.wait_idle()

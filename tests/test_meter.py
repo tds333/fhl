@@ -1,5 +1,7 @@
 """The context bar in the footer and the slam it plays when the model shrinks its context."""
 
+from typing import Any, cast
+
 import pytest
 from prompt_toolkit.output import DummyOutput
 
@@ -54,7 +56,7 @@ def test_the_footer_gives_its_bar_up_while_the_stage_plays():
                            activity=list, interrupt=lambda: None, on_paste=lambda d: d, paste_image=lambda: None,
                            expand_last=lambda: None)
     with create_pipe_input() as inp:
-        area = tui.InputArea(host, commands={}, files=None, history=InMemoryHistory(), style=style.pt_style(P),
+        area = tui.InputArea(cast(Any, host), commands={}, files=None, history=InMemoryHistory(), style=style.pt_style(P),
                              input=inp, output=DummyOutput())
         assert "━" in "".join(t for _, t in area._footer()) and area._stage() == []
         area.slam = meter.Slam(0.5, 0.1)
@@ -66,21 +68,22 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     app.agent.cfg["context_window"] = 10_000
     app.agent.meta["last_context_tokens"] = 7_800
     played = []
-    app.prompt = type("Prompt", (), {"play_slam": lambda self, a, b, note="", by_model=True, on_done=None:
-                                     played.append((a, b, note, on_done))})()
+    app.prompt = cast(Any, type("Prompt", (), {
+        "play_slam": lambda self, a, b, note="", by_model=True, on_done=None:
+        played.append((a, b, note, on_done))})())
     edit = {"when": "mid-turn", "before": 60, "after": 20, "bytes_before": 200_000, "bytes_after": 40_000,
             "tokens_before": 7_800, "tokens_after_est": 1_560}
     app.observe("transcript_edit", edit)
     assert len(played) == 1 and played[0][0] == 0.78 and abs(played[0][1] - 0.156) < 1e-9
     assert played[0][2] == "7.8K → ≈1.6K tokens (-80%)"
     printed = []
-    app.renderer = lambda kind, data: printed.append(kind)
+    app.renderer = cast(Any, lambda kind, data: printed.append(kind))
     app.observe("stream", {"event": "response.output_text.delta", "data": {"delta": "next"}})
     assert printed == []                                                             # held behind the stage
     played[0][3]()                                                                   # the stage closes
     assert printed == ["transcript_edit", "stream"] and app.held is None
     head, level, _tail = app.footer_parts()
-    assert head.endswith(" high") and abs(level - 0.156) < 1e-9
+    assert level is not None and head.endswith(" high") and abs(level - 0.156) < 1e-9
     app.agent.meta["last_context_tokens"] = 2_000                                    # the next request's real usage
     assert app.context_level() == 0.2
 
@@ -91,8 +94,9 @@ def test_a_context_edit_that_adds_images_moves_the_bar_by_tokens_not_bytes(tmp_p
     app.agent.cfg["context_window"] = 1_000_000
     app.agent.meta["last_context_tokens"] = 5_232
     played = []
-    app.prompt = type("Prompt", (), {"play_slam": lambda self, a, b, note="", by_model=True, on_done=None:
-                                     played.append((a, b, note, on_done))})()
+    app.prompt = cast(Any, type("Prompt", (), {
+        "play_slam": lambda self, a, b, note="", by_model=True, on_done=None:
+        played.append((a, b, note, on_done))})())
     app.observe("transcript_edit", {"when": "mid-turn", "before": 11, "after": 11, "bytes_before": 13_317,
                                     "bytes_after": 1_248_446, "tokens_before": 5_232, "tokens_after_est": 8_280,
                                     "images_before": 0, "images_after": 2})
@@ -106,7 +110,7 @@ def test_a_model_viewing_images_shows_a_view_line_not_the_context_edit_stage(tmp
     app.agent.cfg["context_window"] = 100_000
     app.agent.meta["last_context_tokens"] = 5_232
     played, printed = [], []
-    app.prompt = type("Prompt", (), {"play_slam": lambda self, *a, **k: played.append(a)})()
+    app.prompt = cast(Any, type("Prompt", (), {"play_slam": lambda self, *a, **k: played.append(a)})())
     edit = {"when": "mid-turn", "before": 11, "after": 11, "bytes_before": 13_317, "bytes_after": 1_248_446,
             "tokens_before": 5_232, "tokens_after_est": 22_000, "images_before": 0, "images_after": 2,
             "viewed": [{"kb": 420, "w": 1400, "h": 954}, {"kb": 400, "w": 1400, "h": 954}]}

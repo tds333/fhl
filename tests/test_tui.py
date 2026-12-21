@@ -49,7 +49,9 @@ def test_pasted_text_and_images_become_placeholders_that_expand_when_sent(tmp_pa
 def test_clipboard_image_on_macos(monkeypatch):
     def fake_run(args, **kw):
         if args[0] == "osascript" and "PNGf" in args[2]:
-            path = re.search(r'POSIX file "(.*?)"', args[2]).group(1)
+            match = re.search(r'POSIX file "(.*?)"', args[2])
+            assert match is not None
+            path = match.group(1)
             with open(path, "wb") as stream:
                 stream.write(PNG)
         return subprocess.CompletedProcess(args, 0, b"", b"")

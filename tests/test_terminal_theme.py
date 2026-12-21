@@ -6,6 +6,7 @@ import re
 import termios
 import threading
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fakes import FakeResponses, say
@@ -80,8 +81,8 @@ class Output(DummyOutput):
     def __init__(self):
         self.writes = []
 
-    def write_raw(self, text):
-        self.writes.append(text)
+    def write_raw(self, data):
+        self.writes.append(data)
 
 @pytest.mark.parametrize("mode,subscribes,owns", [("0", False, False), ("1", True, False), ("2", True, True),
                                                  ("3", True, False), ("4", False, False), ("9", False, False)])
@@ -135,34 +136,36 @@ def test_notifications_preserve_a_draft_and_work_while_a_picker_is_open(tmp_path
     drv = Driver(configure(tmp_path), tmp_path)
     try:
         drv.send("draft text\x1b[D")
-        wait_until(lambda: drv.app.prompt.buffer.cursor_position == 9)
-        before = drv.app.prompt.buffer.document
+        wait_until(lambda: drv.prompt.buffer.cursor_position == 9)
+        before = drv.prompt.buffer.document
         drv.send("\x1b[?997;2n")
         wait_until(lambda: drv.app.renderer.theme == "light")
-        assert drv.app.prompt.buffer.document == before
+        assert drv.prompt.buffer.document == before
         drv.send("\x15\x05\x15/theme\r")
         wait_until(lambda: drv.app.asking == "Theme")
         question = tui._questions[-1]
         drv.send("\x1b[?997;1n")
         wait_until(lambda: drv.app.renderer.theme == "dark")
         assert drv.app.asking == "Theme"
-        assert question.style.get_attrs_for_style_str("class:dim").color.lower() == "9c9ca1"
+        assert question.style is not None
+        question_color = question.style.get_attrs_for_style_str("class:dim").color
+        assert question_color is not None and question_color.lower() == "9c9ca1"
         drv.send("\x1b")
-        wait_until(lambda: drv.app.asking is None and drv.app.prompt.app.is_running)
+        wait_until(lambda: drv.app.asking is None and drv.prompt.app.is_running)
         drv.send("/theme light\r")
         wait_until(lambda: drv.app.theme_setting == "light")
         drv.send("\x1b[?997;1nuntouched")
-        wait_until(lambda: drv.app.prompt.buffer.text == "untouched")
+        wait_until(lambda: drv.prompt.buffer.text == "untouched")
         assert drv.app.renderer.theme == "light"
         assert drv.app.turns_started == 0
         drv.send("\x15")
-        wait_until(lambda: drv.app.prompt.buffer.text == "")
+        wait_until(lambda: drv.prompt.buffer.text == "")
     finally:
-        if drv.app.asking:
+        if drv.app.asking is not None:
             drv.send("\x1b")
             wait_until(lambda: drv.app.asking is None)
         drv.send("\x05\x15")
-        wait_until(lambda: not drv.app.prompt.buffer.text)
+        wait_until(lambda: not drv.prompt.buffer.text)
         drv.quit()
 
 def test_auto_requests_fresh_background_without_blocking_or_eating_typeahead(tmp_path, monkeypatch):
@@ -175,24 +178,24 @@ def test_auto_requests_fresh_background_without_blocking_or_eating_typeahead(tmp
             drv.send("/theme auto\r")
             wait_until(lambda previous=previous: drv.out.count("Theme: auto") > previous)
             drv.send(f"\x1b]11;rgb:{rgb}\x1b\\draft")
-            wait_until(lambda expected=expected: drv.app.renderer.theme == expected and drv.app.prompt.buffer.text == "draft")
+            wait_until(lambda expected=expected: drv.app.renderer.theme == expected and drv.prompt.buffer.text == "draft")
             assert style.detect("auto") == expected
             drv.send("\x15")
-            wait_until(lambda: drv.app.prompt.buffer.text == "")
+            wait_until(lambda: drv.prompt.buffer.text == "")
         assert drv.app.turns_started == 0
     finally:
         if drv.app.asking:
             drv.send("\x1b")
             wait_until(lambda: drv.app.asking is None)
         drv.send("\x05\x15")
-        wait_until(lambda: not drv.app.prompt.buffer.text)
+        wait_until(lambda: not drv.prompt.buffer.text)
         drv.quit()
 
 def test_repainting_history_preserves_scroll_selection_search_and_partial_stream(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
     with create_pipe_input() as inp:
         log = tui.ScreenLog()
-        console = Console(file=log, force_terminal=True, color_system="truecolor", width=100)
+        console = Console(file=log, force_terminal=True, color_system="truecolor", width=100)  # ty: ignore[invalid-argument-type]
         logc = tui.LogConsole(console, log)
         app = ui.Interactive(configure(tmp_path), tmp_path, console=console, pt_input=inp, pt_output=DummyOutput())
         app.log, app.logc = log, logc
@@ -224,7 +227,9 @@ def test_repainting_history_preserves_scroll_selection_search_and_partial_stream
             re.sub(r"\x1b\[[0-9;]*m", "", s) for s in old]
         assert "38;2;102;102;107" in "".join(log.lines)
         assert "38;2;156;156;161" not in "".join(log.lines)
-        assert console.get_style("dim").color.triplet.hex == style.PALETTES["light"]["dim"].lower()
+        dim = console.get_style("dim").color
+        assert dim is not None and dim.triplet is not None
+        assert dim.triplet.hex == style.PALETTES["light"]["dim"].lower()
         monkeypatch.setattr(logc, "redraw_from", lambda *a, **kw: pytest.fail("duplicate report must not repaint"))
         app.terminal_appearance("light")
 
@@ -305,12 +310,13 @@ def test_fullscreen_cli_follows_or_rechecks_background_and_restores_terminal(tmp
 def test_exit_on_exception_disables_notifications_and_restores_parser(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
     with create_pipe_input() as inp:
-        original, output = inp.vt100_parser, Output()
+        parser = cast(Any, inp).vt100_parser
+        original, output = parser, Output()
         app = ui.Interactive(configure(tmp_path), tmp_path, console=Console(file=io.StringIO()),
                              pt_input=inp, pt_output=output)
 
         def fail(patch_stdout):
-            inp.vt100_parser.feed("\x1b[?2031;2$y")
+            cast(Any, inp).vt100_parser.feed("\x1b[?2031;2$y")
             assert output.writes[-2:] == ["\x1b[?2031h", "\x1b[?996n"]
             raise RuntimeError("test failure")
 
@@ -318,7 +324,7 @@ def test_exit_on_exception_disables_notifications_and_restores_parser(tmp_path, 
         with pytest.raises(RuntimeError, match="test failure"):
             app.run()
         assert output.writes[-1] == "\x1b[?2031l"
-        assert inp.vt100_parser is original
+        assert cast(Any, inp).vt100_parser is original
 
 def test_no_response_keeps_the_current_palette_and_input_usable(tmp_path, monkeypatch):
     monkeypatch.setattr(style, "_asked", ["dark"])
@@ -327,11 +333,11 @@ def test_no_response_keeps_the_current_palette_and_input_usable(tmp_path, monkey
         drv.send("/theme auto\r")
         wait_until(lambda: "Theme: auto" in drv.out)
         drv.send("no terminal response")
-        wait_until(lambda: drv.app.prompt.buffer.text == "no terminal response")
+        wait_until(lambda: drv.prompt.buffer.text == "no terminal response")
         assert drv.app.renderer.theme == "light" and drv.app.turns_started == 0
     finally:
         drv.send("\x05\x15")
-        wait_until(lambda: not drv.app.prompt.buffer.text)
+        wait_until(lambda: not drv.prompt.buffer.text)
         drv.quit()
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -380,20 +386,20 @@ def test_appearance_changes_while_the_model_works_do_not_interrupt_or_send_a_mes
         drv.send("work\r")
         assert entered.wait(10)
         drv.send("next draft")
-        wait_until(lambda: drv.app.prompt.buffer.text == "next draft")
+        wait_until(lambda: drv.prompt.buffer.text == "next draft")
         for scheme, theme in [(2, "light"), (1, "dark"), (2, "light")]:
             drv.send(f"\x1b[?997;{scheme}n")
             wait_until(lambda theme=theme: drv.app.renderer.theme == theme)
-            assert drv.app.busy and drv.app.prompt.buffer.text == "next draft"
+            assert drv.app.busy and drv.prompt.buffer.text == "next draft"
         release.set()
         drv.wait_idle()
         assert len(srv.requests) == 1 and drv.app.turns_started == 1
-        assert "finished" in drv.out and drv.app.prompt.buffer.text == "next draft"
+        assert "finished" in drv.out and drv.prompt.buffer.text == "next draft"
     finally:
         release.set()
         drv.wait_idle()
         drv.send("\x05\x15")
-        wait_until(lambda: not drv.app.prompt.buffer.text)
+        wait_until(lambda: not drv.prompt.buffer.text)
         drv.quit()
         srv.close()
 

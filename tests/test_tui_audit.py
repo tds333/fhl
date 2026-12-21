@@ -23,7 +23,7 @@ def test_killing_part_of_a_paste_removes_the_whole_token_and_yanks_it_intact(tmp
     try:
         body = "\n".join(f"重要内容第{i}行" for i in range(30))
         drv.send("\x1b[200~" + body + "\x1b[201~")
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         wait_until(lambda: buffer.text == "[Pasted text #1 +30 lines] ")
         drv.send(keys)
         wait_until(lambda: not buffer.text.strip())
@@ -42,9 +42,9 @@ def test_typing_inside_a_collapsed_paste_preserves_the_original_and_the_new_text
     try:
         body = "\n".join(f"line {i}" for i in range(30))
         drv.send("\x1b[200~" + body + "\x1b[201~")
-        wait_until(lambda: "[Pasted text" in drv.app.prompt.buffer.text)
+        wait_until(lambda: "[Pasted text" in drv.prompt.buffer.text)
         drv.send("\x1b[D" * 10 + "additional")
-        wait_until(lambda: drv.app.prompt.buffer.text == "[Pasted text #1 +30 lines]additional ")
+        wait_until(lambda: drv.prompt.buffer.text == "[Pasted text #1 +30 lines]additional ")
         drv.turn("")
         sent = srv.requests[0]["input"][-1]["content"][0]["text"]
         assert body + "additional" in sent and "[Pasted text" not in sent
@@ -58,7 +58,7 @@ def test_editor_receives_the_pasted_body_to_edit_not_its_placeholder(tmp_path, m
     try:
         body = "\n".join(f"line {i}" for i in range(30))
         drv.send("\x1b[200~" + body + "\x1b[201~")
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         wait_until(lambda: "[Pasted text" in buffer.text)
         drv.send("\x07")
         wait_until(lambda: buffer.text == body + " EDITED")
@@ -101,10 +101,10 @@ def test_returning_a_paste_before_a_pasted_draft_preserves_both_placeholders(tmp
         first = drv.app.on_paste("first\n" * 30).rstrip()
         second = drv.app.on_paste("second\n" * 30).rstrip()
         drv.send(second)
-        wait_until(lambda: drv.app.prompt.buffer.text == second)
-        drv.app.prompt.give_back(first)
-        wait_until(lambda: drv.app.prompt.buffer.text == first + "\n\n" + second)
-        assert drv.app.compose(drv.app.prompt.buffer.text)[0] == "first\n" * 30 + "\n\n" + "second\n" * 30
+        wait_until(lambda: drv.prompt.buffer.text == second)
+        drv.prompt.give_back(first)
+        wait_until(lambda: drv.prompt.buffer.text == first + "\n\n" + second)
+        assert drv.app.compose(drv.prompt.buffer.text)[0] == "first\n" * 30 + "\n\n" + "second\n" * 30
         drv.send("\x03")
         drv.quit()
     finally:
@@ -116,11 +116,11 @@ def test_vi_word_delete_and_put_preserve_a_paste_and_the_next_token(tmp_path, ke
     try:
         token = drv.app.on_paste("pasted line\n" * 30).rstrip()
         other = drv.app.on_paste("other line\n" * 30).rstrip()
-        buffer = drv.app.prompt.buffer
+        buffer = drv.prompt.buffer
         drv.send(token + " " + other)
         wait_until(lambda: buffer.text == token + " " + other)
         drv.send("\x1b")
-        wait_until(lambda: drv.app.prompt.app.vi_state.input_mode == InputMode.NAVIGATION)
+        wait_until(lambda: drv.prompt.app.vi_state.input_mode == InputMode.NAVIGATION)
         drv.send("0" + keys)
         wait_until(lambda: buffer.text == " " + other)
         drv.send('"ap' if keys.startswith('"') else "p")
@@ -136,7 +136,7 @@ def test_unknown_commands_with_arguments_stay_in_the_input_and_do_not_call_the_m
     srv, drv = started(tmp_path, [])
     try:
         drv.send("\x1b[200~" + text + "\x1b[201~\r")
-        wait_until(lambda: "No command " in drv.out and drv.app.prompt.buffer.text == text)
+        wait_until(lambda: "No command " in drv.out and drv.prompt.buffer.text == text)
         assert not srv.requests and drv.app.turns_started == 0
         drv.send("\x03")
         drv.quit()
@@ -162,7 +162,7 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -192,18 +192,18 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
             wait_until(lambda: drv.app.asking == "Theme")
         else:
             drv.send("draft")
-            wait_until(lambda: drv.app.prompt.buffer.text == "draft")
+            wait_until(lambda: drv.prompt.buffer.text == "draft")
         release.set()
         if picker:
             wait_until(lambda: not drv.app.busy)
             drv.send("\x1b")
         drv.wait_idle()
         expected = "first followup\n\nsecond followup" + ("" if picker else "\n\ndraft")
-        wait_until(lambda: drv.app.prompt.buffer.text == expected, timeout=3)
+        wait_until(lambda: drv.prompt.buffer.text == expected, timeout=3)
         assert not drv.app.queued and not drv.app.agent.take_inbox()
         assert "back in the input" in drv.out
         drv.send("\x03")
-        wait_until(lambda: drv.app.prompt.buffer.text == "")
+        wait_until(lambda: drv.prompt.buffer.text == "")
         drv.turn("RECOVER")
         assert len(requests) == 2
         assert "followup" not in json.dumps(requests[-1]["input"])

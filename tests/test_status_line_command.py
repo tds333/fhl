@@ -5,6 +5,7 @@ import json
 import sys
 import time
 from types import SimpleNamespace
+from typing import Any, cast
 
 from fakes import FakeResponses, say
 from prompt_toolkit.document import Document
@@ -55,7 +56,8 @@ def test_periodic_status_refresh_has_a_one_second_floor():
     for key in ("footer_command", "status_line"):
         for raw, expected in ((0.001, 1.0), (0, None), (-1, None), (2.5, 2.5)):
             fhl_config.save_setting(key, {"command": "echo ok", "refresh_s": raw})
-            assert hooks.status_line_command()["refresh_s"] == expected
+            spec = hooks.status_line_command()
+            assert spec is not None and spec["refresh_s"] == expected
 
 
 def test_status_line_settings_do_not_change_existing_hook_timeouts():
@@ -156,7 +158,7 @@ def test_tui_status_row_preserves_ansi_and_truncates_to_width():
         paste_image=lambda: None, expand_last=lambda: None, take_back=lambda: None,
     )
     area = tui.InputArea(
-        host, commands={"/help": "help"}, files=None, history=InMemoryHistory(),
+        cast(Any, host), commands={"/help": "help"}, files=None, history=InMemoryHistory(),
         style=style.pt_style(style.PALETTES["dark"]),
         input=create_pipe_input().__enter__(), output=Sized(20),
     )

@@ -14,7 +14,7 @@ def test_http_returns_the_matching_reply_before_a_long_lived_stream_closes(faile
     release = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

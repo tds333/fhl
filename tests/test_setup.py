@@ -56,7 +56,8 @@ def test_a_gateway_or_a_local_server_needs_no_credentials():
     assert fhl_config.credentials_problem({"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"}) is None
     assert fhl_config.credentials_problem({"provider": "openai-chat", "api_base": "http://127.0.0.1:11434/v1"}) is None
     assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "none"}) is None
-    assert "fhl login" in fhl_config.credentials_problem({"provider": "openai-responses"})
+    problem = fhl_config.credentials_problem({"provider": "openai-responses"})
+    assert problem is not None and "fhl login" in problem
 
 def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypatch, capsys, isolated_home):
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-saved-key\n"))
@@ -122,7 +123,7 @@ def test_a_message_without_credentials_is_kept_in_the_input_and_nothing_is_sent(
     drv.send("hello there\r")
     wait_until(lambda: drv.app.asking == "Set up fhl", what="the ways to sign in")
     drv.send("\x1b")                                                          # not now
-    wait_until(lambda: drv.app.prompt.app.is_running and drv.app.prompt.buffer.text == "hello there",
+    wait_until(lambda: drv.prompt.app.is_running and drv.prompt.buffer.text == "hello there",
                what="the message back in the input")
     assert not drv.app.busy and drv.app.prefill == "" and drv.app.turns_started == 0
     assert "Nothing to sign requests with yet: /login brings the choices back." in drv.out
@@ -308,4 +309,5 @@ def test_signing_in_over_ssh_says_how_the_browser_gets_back_and_opens_none(monke
     assert not opened                                    # nothing tries to open a browser on the remote machine
     monkeypatch.delenv("SSH_CONNECTION")
     monkeypatch.delenv("SSH_TTY", raising=False)
-    assert cli.remote_sign_in() is None or "container" in cli.remote_sign_in()
+    sign_in = cli.remote_sign_in()
+    assert sign_in is None or "container" in sign_in

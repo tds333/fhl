@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fakes import FakeResponses, call, say
@@ -110,10 +111,13 @@ def test_the_welcome_is_the_logos_f_the_name_and_the_slogan(tmp_path, monkeypatc
                for a, b in zip(brand.MARK, brand.ALONG))                         # a place on the stroke for each cell
 
     quiet = brand.slogan(DARK)                                                   # grey and slanted: no rainbow text
-    assert not quiet.spans and quiet.style.italic and quiet.style.color.triplet.hex == DARK["dim"].lower()
+    quiet_style = cast(Any, quiet.style)
+    assert not quiet.spans and quiet_style.italic and quiet_style.color.triplet.hex == DARK["dim"].lower()
     mark = brand.mark(LIGHT)
-    assert mark[3].spans[0].style.color.triplet.hex == meter.ramp(meter.spectrum(LIGHT), 1 / 35)   # the left tip
-    assert mark[3].spans[-1].style.color.triplet.hex == LIGHT["s8"].lower()                         # the right one
+    left_style = cast(Any, mark[3].spans[0].style)
+    right_style = cast(Any, mark[3].spans[-1].style)
+    assert left_style.color.triplet.hex == meter.ramp(meter.spectrum(LIGHT), 1 / 35)   # the left tip
+    assert right_style.color.triplet.hex == LIGHT["s8"].lower()                         # the right one
 
     narrow = io.StringIO()
     app.print_banner(Console(file=narrow, force_terminal=False, width=30))
@@ -228,7 +232,7 @@ def input_area(columns, footer, busy=False, commands=None):
     host = SimpleNamespace(busy=busy, palette=DARK, footer_parts=lambda: footer, activity=list,
                            interrupt=lambda: None, on_paste=lambda d: d, paste_image=lambda: None,
                            expand_last=lambda: None)
-    return tui.InputArea(host, commands=commands or {}, files=None, history=InMemoryHistory(),
+    return tui.InputArea(cast(Any, host), commands=commands or {}, files=None, history=InMemoryHistory(),
                          style=style.pt_style(DARK), input=create_pipe_input().__enter__(), output=Sized(columns))
 
 def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows():
@@ -578,7 +582,7 @@ def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
         app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput(),
                              console=Console(file=io.StringIO(), force_terminal=False, width=width))
         app.help()
-        lines = app.c.file.getvalue().splitlines()
+        lines = cast(io.StringIO, app.c.file).getvalue().splitlines()
         assert all(get_cwidth(line) <= width for line in lines)
         heads = [line.strip() for line in lines if line.startswith("  ") and line[2:3].strip()]
         assert heads == ["Conversation", "Session", "Model", "Setup", "Keys"]
@@ -598,7 +602,7 @@ def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path
     d = session.create(tmp_path, interactive=True)
     app = ui.Interactive(d, tmp_path, pt_output=DummyOutput(), console=Console(file=io.StringIO(), width=120))
     app.status()
-    out = app.c.file.getvalue()
+    out = cast(io.StringIO, app.c.file).getvalue()
     assert "Credentials    ANTHROPIC_API_KEY saved · OPENAI_API_KEY in the environment" in out
     assert "Sandbox" not in out
     assert "Extras         2 MCP servers (/mcp) · 1 skill (/skills)" in out
@@ -693,7 +697,7 @@ def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sen
         drv.send("/modle\r")
         said(drv, "No command /modle. Did you mean /model? /help lists them")
         # what was typed comes back to correct: a guess put there, Enter would run it (/init -> /quit)
-        wait_until(lambda: drv.app.prompt.app.is_running and drv.app.prompt.buffer.text == "/modle", what="the typo")
+        wait_until(lambda: drv.prompt.app.is_running and drv.prompt.buffer.text == "/modle", what="the typo")
         drv.send("\x15")
         drv.quit()
     finally:
@@ -702,7 +706,7 @@ def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sen
 
 def test_a_link_in_a_reply_reads_as_its_words_and_address_not_as_escape_codes():
     log = tui.ScreenLog()
-    c = Console(file=log, force_terminal=True, width=80)
+    c = Console(file=log, force_terminal=True, width=80)  # ty: ignore[invalid-argument-type]
     c.print(ui.Md("See [the docs](https://example.com/docs) now."))
     c.print("[link=https://x.example]linked[/link] words")                 # a hyperlink from anywhere else
     shown = ["".join(t for _, t in log._parse(line)).rstrip() for line in log.lines if line.strip()]

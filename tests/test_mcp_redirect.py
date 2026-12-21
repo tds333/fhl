@@ -19,7 +19,7 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
     seen: list[dict] = []
 
     class Target(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def _answer(self):
@@ -36,7 +36,7 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
     target = serve(Target)
 
     class Origin(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -62,7 +62,7 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_a_relative_location_is_reported_as_given_and_not_offered_as_a_url(status):
     class Origin(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

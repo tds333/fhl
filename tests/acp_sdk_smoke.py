@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from acp import PROTOCOL_VERSION, Client, spawn_agent_process, text_block
+from acp import PROTOCOL_VERSION, Client, spawn_agent_process, text_block  # ty: ignore[import-not-found]
 from fakes import FakeResponses, call, say
 
 from fhl import config as fhl_config

@@ -172,12 +172,16 @@ def test_read_caches_by_service_and_install_clears_the_cache(monkeypatch):
     assert limits.read("unknown") is None
     assert limits.install("unknown") == {"ok": False, "detail": "Nothing to install for this service."}
     first = limits.read("demo")
-    assert first["checked"] == 1000.0 and calls == [1]
+    assert first is not None and first["checked"] == 1000.0 and calls == [1]
     assert limits.read("demo") == first and calls == [1]
     now[0] = 1011.0
-    assert limits.read("demo")["checked"] == 1000.0 and calls == [1]
+    cached = limits.read("demo")
+    assert cached is not None and cached["checked"] == 1000.0 and calls == [1]
     now[0] = 1061.0
-    assert limits.read("demo")["checked"] == 1061.0 and calls == [1, 1]
-    assert limits.read("demo", fresh=True)["checked"] == 1061.0 and calls == [1, 1, 1]
+    refreshed = limits.read("demo")
+    assert refreshed is not None and refreshed["checked"] == 1061.0 and calls == [1, 1]
+    forced = limits.read("demo", fresh=True)
+    assert forced is not None and forced["checked"] == 1061.0 and calls == [1, 1, 1]
     assert limits.install("demo") == {"ok": True} and calls[-1] == "install"
-    assert limits.read("demo")["checked"] == 1061.0 and calls.count(1) == 4
+    again = limits.read("demo")
+    assert again is not None and again["checked"] == 1061.0 and calls.count(1) == 4

@@ -39,7 +39,7 @@ def test_streamed_image_rejection_allows_the_agent_to_fix_the_input(tmp_path, ev
     good_url = "data:image/png;base64,iVBORw0KGgo="
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

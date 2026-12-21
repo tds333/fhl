@@ -3,6 +3,7 @@
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version as package_version
+from typing import Any
 
 import pytest
 from fake_providers import FakeChat, _Server
@@ -21,7 +22,7 @@ def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, pr
         srv = FakeChat([entry if stream else ("json", entry)])
     else:
         srv = FakeResponses([[say("ok")]])
-    handler_class = srv.httpd.RequestHandlerClass
+    handler_class: Any = srv.httpd.RequestHandlerClass
     original_post = handler_class.do_POST
 
     def check_user_agent(handler):
@@ -126,7 +127,7 @@ def gateway():
     seen: list[tuple[str, str, str]] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def answer(self):

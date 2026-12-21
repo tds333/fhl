@@ -49,7 +49,11 @@ def test_submit_tidies_a_stopped_turn_before_it_lets_the_lock_go(tmp_path):
         agent.start()
         agent.observer = stop_at_the_first_command
         tidy, was_free = agent.interrupted, []
-        agent.interrupted = lambda: (was_free.append(free(d)), tidy())
+        def interrupted() -> None:
+            was_free.append(free(d))
+            tidy()
+
+        agent.interrupted = interrupted
         with pytest.raises(KeyboardInterrupt):
             agent.submit("run a command")
     finally:

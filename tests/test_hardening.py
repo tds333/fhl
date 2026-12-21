@@ -380,7 +380,7 @@ def test_models_catalog_sync_updates_context_window_and_pricing_and_stats(capsys
     }
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_GET(self):

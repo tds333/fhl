@@ -51,7 +51,7 @@ def test_usage_limit_stops_without_retrying(tmp_path):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -77,7 +77,7 @@ def test_failure_inside_the_stream(tmp_path, code, retried):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -107,7 +107,7 @@ def test_a_stream_that_ends_early_is_retried(tmp_path):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -161,7 +161,7 @@ def test_401_refreshes_the_sign_in_once_and_retries(tmp_path, isolated_home, mon
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -197,7 +197,7 @@ def test_signed_out_run_stops_with_a_login_hint(tmp_path, isolated_home):
 def test_a_stream_without_content_type_is_read_as_a_stream(tmp_path):
     """Seen live on the ChatGPT sign-in route (2026-10-11): 200, no Content-Type header, an SSE body."""
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -217,7 +217,7 @@ def test_an_unreadable_response_is_retried_once_then_reported(tmp_path):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

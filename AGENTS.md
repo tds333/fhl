@@ -9,7 +9,7 @@ do the same.
 uv sync                                 # set up
 uvx ruff check src tests        # lint source and tests
 uvx ruff format src             # format source
-uvx ty check src                # type check source; tests excluded for now
+uvx ty check src tests          # type check source and tests
 uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run this while iterating)
 # Broad local check (pytest-xdist runs workers automatically):
 uv run --no-sync pytest -q

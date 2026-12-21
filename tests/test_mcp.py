@@ -102,7 +102,7 @@ def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answer
     seen: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def answer(self, status, body=b"", kind="application/json", extra=None):
@@ -185,6 +185,7 @@ def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
         d = session.create(work, interactive=True)
         ctl = control.Controller(d, work)
         assert ctl.send("use the echo tool") == "started"
+        assert ctl.worker is not None
         ctl.worker.join(60)
     finally:
         srv.close()

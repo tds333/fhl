@@ -9,7 +9,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from rich.console import Console
 
-from fhl import ui
+from fhl import tui, ui
 
 
 def wait_until(cond, timeout=20.0, what="condition"):
@@ -34,7 +34,7 @@ class Driver:
         self.rc = None
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
-        wait_until(lambda: self.app.prompt is not None and self.app.prompt.app.is_running, what="the prompt")
+        wait_until(lambda: self.app.prompt is not None and self.prompt.app.is_running, what="the prompt")
 
     def _run(self):
         self.rc = self.app.run()
@@ -42,6 +42,11 @@ class Driver:
     @property
     def out(self):
         return self.buf.getvalue()
+
+    @property
+    def prompt(self) -> tui.InputArea:
+        assert self.app.prompt is not None
+        return self.app.prompt
 
     def send(self, keys):
         self.inp.send_text(keys)
@@ -55,7 +60,7 @@ class Driver:
 
     def wait_idle(self, timeout=20.0):
         wait_until(lambda: not self.app.busy and not (self.app.worker and self.app.worker.is_alive()), timeout, "idle")
-        wait_until(lambda: self.app.prompt.app.is_running, timeout, "the prompt to return")
+        wait_until(lambda: self.prompt.app.is_running, timeout, "the prompt to return")
 
     def quit(self):
         self.send("\x04")

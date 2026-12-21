@@ -2,6 +2,7 @@
 
 import json
 from http.server import BaseHTTPRequestHandler
+from typing import Any, cast
 
 import pytest
 from fake_ws import FakeResponsesWS
@@ -55,7 +56,8 @@ def test_tier_reaches_the_wire_with_either_credential(tmp_path, monkeypatch, aut
         assert agent.submit("hello") == ("replied", "ok")
     finally:
         srv.close()
-    requests = srv.requests if transport == "http" else srv.http if transport == "fallback" else srv.creates
+    typed = cast(Any, srv)
+    requests = typed.requests if transport == "http" else typed.http if transport == "fallback" else typed.creates
     assert len(requests) == 1
     body = requests[0]
     assert ("service_tier" in body) is (tier is not None)
@@ -74,7 +76,7 @@ def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, 
     requests, headers = [], []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

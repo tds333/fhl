@@ -22,7 +22,7 @@ def http_server(label, *, slow=False, fail=False):
     secret = "test-" + uuid.uuid4().hex + "-${LITERAL}"
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -96,7 +96,9 @@ def test_two_sessions_same_name_http_auth_and_session_ids_are_isolated(tmp_path,
         finally:
             b1.close()
             b2.close()
-        assert not b1.root.exists() and not b2.root.exists()
+        for broker in (b1, b2):
+            root = broker.root
+            assert root is not None and not root.exists()
         with remote(one) as stale, pytest.raises(mcp.McpError, match="reconnect"):
             stale.tools()
 
@@ -144,6 +146,7 @@ def test_cancel_stops_a_blocked_http_request_before_returning(tmp_path):
         try:
             assert entered.wait(3)
             proc = b.slots["host"].proc
+            assert proc is not None
             b.cancel()
             assert proc.poll() is not None
             worker.join(2)
@@ -170,7 +173,7 @@ for line in sys.stdin:
             acp_mcp.Broker(tmp_path, {})
     finally:
         b.close()
-    assert proc.poll() is not None
+    assert proc is not None and proc.poll() is not None
     for _ in range(50):
         try:
             os.kill(child, 0)

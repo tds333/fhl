@@ -292,7 +292,7 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
     )
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -439,7 +439,7 @@ def test_a_reply_cut_off_by_the_output_limit_does_not_end_the_run(tmp_path):
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
@@ -475,7 +475,7 @@ def test_image_rejected_by_the_api_is_dropped_instead_of_killing_the_run(tmp_pat
     state = {"rejected": 0}
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):
