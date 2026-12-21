@@ -328,6 +328,7 @@ CONTEXT_WINDOWS = {
 
 MODELS_TTL_S = 24 * 3600
 
+
 def shared_key(service: str) -> tuple[str, str, str] | None:
     """(other label, other variable, key) when *service* may reuse another service's key; None when there is none."""
     other = SHARED_KEYS.get(service)
@@ -338,11 +339,14 @@ def shared_key(service: str) -> tuple[str, str, str] | None:
     key = str(auth.Store().api_keys().get(env) or os.environ.get(env) or "")
     return (str(spec["label"]), env, key) if key else None
 
+
 class SettingsError(ValueError):
     """config.json is there but cannot be used; the message says where and why."""
 
+
 def settings_path() -> Path:
     return auth.config_home() / "config.json"
+
 
 def read_settings() -> dict[str, Any]:
     """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
@@ -374,6 +378,7 @@ def read_settings() -> dict[str, Any]:
         raise SettingsError(f"{path}: {exc}") from None
     return data
 
+
 def load_settings() -> dict[str, Any]:
     """The settings, or {} when the file cannot be used: the command line refuses to start with such a file
     (cli.main), so this only happens when it breaks while a session is open."""
@@ -382,12 +387,14 @@ def load_settings() -> dict[str, Any]:
     except SettingsError:
         return {}
 
+
 def gateway() -> dict[str, Any] | None:
     """The "gateway" setting: one service that serves GPT through the Responses API and Claude through the Messages
     API with one key (such as LiteLLM), e.g. {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "..."}.
     With it, the model's name picks the API, for new sessions and for /model."""
     gw = load_settings().get("gateway")
     return gw if isinstance(gw, dict) and gw.get("api_base") else None
+
 
 def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
     """Provider settings for *model* through the gateway: Claude models (a name containing "claude-") take the
@@ -410,6 +417,7 @@ def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
         return {"provider": providers.CHAT, "api_base": base, **route}
     return {"provider": providers.RESPONSES, "api_base": base, **route}
 
+
 @contextlib.contextmanager
 def _settings_lock() -> Generator[None]:
     """Serialize config.json and models.json read-modify-write across concurrent fhl processes."""
@@ -424,19 +432,21 @@ def _settings_lock() -> Generator[None]:
             if fcntl:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
+
 def _atomic_write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
-    tmp.write_text(
-        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, path)
+
 
 def write_settings(data: dict[str, Any]) -> None:
     """Through a temporary file, so that an interrupted write leaves the old settings."""
     _atomic_write_json(settings_path(), data)
 
+
 CONNECTION_SETTINGS = ("provider", "gateway", "reasoning_effort", *PROVIDER_SETTINGS)
+
 
 def sync_connection(data: dict[str, Any]) -> None:
     """Keep the active profile in step with older CLI and Advanced settings writers."""
@@ -445,28 +455,25 @@ def sync_connection(data: dict[str, Any]) -> None:
     if cid and isinstance(profiles, dict) and isinstance(profiles.get(cid), dict):
         profiles[cid]["config"] = {k: data[k] for k in CONNECTION_SETTINGS if k in data}
 
+
 def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]:
     """The reasoning efforts to offer for *model* (default: the config's) at the config's service: those the service
     publishes, [] when it cannot be set, and every level but "none" when nothing is known (a gateway, say)."""
     name = str(model if model is not None else config.get("model") or "")
     cached = modelmetadata.clean_efforts(models_cache().get("efforts"))
-    found = modelmetadata.efforts(
-        [cached, modelmetadata.bundled_efforts()], config.get("api_base"), name
-    )
+    found = modelmetadata.efforts([cached, modelmetadata.bundled_efforts()], config.get("api_base"), name)
     return list(modelmetadata.DEFAULT_EFFORTS) if found is None else found
+
 
 def fit_effort(effort: Any, efforts: list[str]) -> Any:
     """The offered level nearest to *effort*, a higher one on a tie; thinking is never turned off in its place."""
     if not efforts or effort in efforts:
         return effort
     levels = modelmetadata.LEVELS
-    at = (
-        levels.index(effort)
-        if effort in levels
-        else levels.index(DEFAULT_CONFIG["reasoning_effort"])
-    )
+    at = levels.index(effort) if effort in levels else levels.index(DEFAULT_CONFIG["reasoning_effort"])
     choices = [e for e in efforts if e != "none"] or efforts
     return min(choices, key=lambda e: (abs(levels.index(e) - at), -levels.index(e)))
+
 
 def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
     """Only explicitly configured per-model options override connection defaults. An effort the model does not take
@@ -487,12 +494,8 @@ def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
                 "service_tier",
             )
         }
-        changed["reasoning_effort"] = defaults.get(
-            "reasoning_effort", DEFAULT_CONFIG["reasoning_effort"]
-        )
-        changed.update(
-            {k: v for k, v in (options.get(model) or {}).items() if v is not None}
-        )
+        changed["reasoning_effort"] = defaults.get("reasoning_effort", DEFAULT_CONFIG["reasoning_effort"])
+        changed.update({k: v for k, v in (options.get(model) or {}).items() if v is not None})
         if not changed.get("context_window"):
             changed["context_window"] = context_window(model)
     effort = changed.get("reasoning_effort", config.get("reasoning_effort"))
@@ -500,6 +503,7 @@ def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
     if fitted != effort:
         changed["reasoning_effort"] = fitted
     return changed
+
 
 def save_setting(key: str, value: Any) -> None:
     """Set one key. Raises SettingsError rather than replace a file it could not read."""
@@ -509,14 +513,12 @@ def save_setting(key: str, value: Any) -> None:
         sync_connection(data)
         write_settings(data)
 
+
 def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
     """A model selected in an older connection must not overwrite a different new-session default."""
     with _settings_lock():
         data = read_settings()
-        if (
-            data.get("active_connection")
-            and config.get("connection_id") != data["active_connection"]
-        ):
+        if data.get("active_connection") and config.get("connection_id") != data["active_connection"]:
             return
         if config.get("gateway") != data.get("gateway"):
             return
@@ -528,6 +530,7 @@ def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
         data[key] = value
         sync_connection(data)
         write_settings(data)
+
 
 def service_places(service: str) -> dict[str, str]:
     """What *service*'s address leaves open, each with the value offered first: a region from the setting the
@@ -547,6 +550,7 @@ def service_places(service: str) -> dict[str, str]:
         places[place] = value or str(preset.get(place) or "")
     return places
 
+
 def place_problem(place: str, value: str) -> str | None:
     """What is wrong with *value* for an address's *place*, in words for the person; None when nothing is."""
     pattern, what = PLACES[place]
@@ -554,9 +558,8 @@ def place_problem(place: str, value: str) -> str | None:
         return f"Enter {what}."
     return None if pattern.fullmatch(value) else f"{value!r} is not {what}."
 
-def service_settings(
-    service: str, places: dict[str, str] | None = None, model: str | None = None
-) -> dict[str, Any]:
+
+def service_settings(service: str, places: dict[str, str] | None = None, model: str | None = None) -> dict[str, Any]:
     """What a key service sets besides its provider: its address (with *places* filled in), the variable its key is
     saved under and its model (*model*, an Azure deployment's name, else the preset's). Nothing for the two whose
     provider is the service. ValueError when a place is missing or malformed."""
@@ -576,12 +579,14 @@ def service_settings(
         **({"model": model} if model else {}),
     }
 
+
 def default_service() -> str:
     """The service new sessions use when none is configured: OpenCode Go when its key is available, else Zen."""
     go = SERVICES[DEFAULT_SERVICE]
     if providers.api_key(str(go.get("api_key_env") or "")):
         return DEFAULT_SERVICE
     return FALLBACK_SERVICE
+
 
 def default_route() -> dict[str, Any]:
     service = default_service()
@@ -590,22 +595,23 @@ def default_route() -> dict[str, Any]:
         **service_settings(service),
     }
 
+
 def default_provider() -> str:
     return str(default_route()["provider"])
+
 
 def service_of(provider: str, api_base: str) -> str | None:
     """The preset an address belongs to, in whichever region it names; None for an address of the person's own."""
     base = str(api_base or "").rstrip("/")
     for name, spec in SERVICES.items():
-        own = str(
-            spec.get("api_base") or providers.get(spec["provider"]).api_base
-        ).rstrip("/")
+        own = str(spec.get("api_base") or providers.get(spec["provider"]).api_base).rstrip("/")
         pattern = re.escape(own)
         for place, (allowed, _) in PLACES.items():
             pattern = pattern.replace(re.escape("{" + place + "}"), allowed.pattern)
         if spec["provider"] == provider and re.fullmatch(pattern, base):
             return name
     return None
+
 
 def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list[str]:
     """Make *name* the provider of new sessions (with optional preset keys like api_base / api_key_env / model).
@@ -617,6 +623,7 @@ def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list
         updated, dropped = connections.switch_provider(data, name, extra or {})
         write_settings(updated)
         return dropped
+
 
 def credentials_problem(cfg: dict[str, Any]) -> str | None:
     """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
@@ -639,11 +646,7 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
         return None
     if base != prov.api_base.rstrip("/"):
         return None
-    if (
-        name == providers.RESPONSES
-        and mode in ("auto", "chatgpt")
-        and auth.Store().has_login()
-    ):
+    if name == providers.RESPONSES and mode in ("auto", "chatgpt") and auth.Store().has_login():
         return None  # (only OpenAI's own address gets the sign-in: agent.plan_signs)
     if mode in ("auto", "api_key") and providers.api_key(env):
         return None
@@ -661,23 +664,21 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
         "  fhl login anthropic   save an Anthropic API key and use Claude models"
     )
 
+
 def models_cache() -> dict[str, Any]:
     try:
-        data = json.loads(
-            (auth.cache_home() / "models.json").read_text(encoding="utf-8")
-        )
+        data = json.loads((auth.cache_home() / "models.json").read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except FileNotFoundError, ValueError:
         return {}
+
 
 def refresh_models(
     token: str | None, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
 ) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it in $FHL_CACHE_HOME/models.json."""
     if provider == providers.ANTHROPIC:
-        with providers.anthropic_client(
-            cast(str, token), api_base, max_retries=0, timeout=timeout
-        ) as client:
+        with providers.anthropic_client(cast(str, token), api_base, max_retries=0, timeout=timeout) as client:
             # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
             models = [
                 {
@@ -729,23 +730,18 @@ def refresh_models(
             }
             known[m["slug"]] = merged
         cache = {"fetched": time.time(), "models": known}
-        if previous.get(
-            "efforts"
-        ):  # synced from the catalog, which a service's list does not carry
+        if previous.get("efforts"):  # synced from the catalog, which a service's list does not carry
             cache["efforts"] = previous["efforts"]
         _atomic_write_json(auth.cache_home() / "models.json", cache)
     return models
+
 
 def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
     """Sync model context windows and per-token pricing from an external JSON catalog (default: models.dev/api.json)
     into models.json, including output limits and capabilities. Returns the number of updated model entries;
     returns 0 if catalog sync is disabled."""
     settings = load_settings()
-    target = (
-        url
-        if url is not None
-        else settings.get("model_catalog_url", DEFAULT_CATALOG_URL)
-    )
+    target = url if url is not None else settings.get("model_catalog_url", DEFAULT_CATALOG_URL)
     if not target:
         return 0
     raw = auth.get_json(str(target), timeout=timeout)
@@ -764,21 +760,10 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
             if info.get("name"):
                 entry["display_name"] = str(info["name"])
             cost = info.get("cost") if isinstance(info.get("cost"), dict) else None
-            if (
-                cost
-                and isinstance(cost.get("input"), (int, float))
-                and isinstance(cost.get("output"), (int, float))
-            ):
+            if cost and isinstance(cost.get("input"), (int, float)) and isinstance(cost.get("output"), (int, float)):
                 inp = float(cost["input"]) / 1e6
                 out = float(cost["output"]) / 1e6
-                cr = (
-                    float(
-                        cost.get("cache_read")
-                        if isinstance(cost.get("cache_read"), (int, float))
-                        else 0.0
-                    )
-                    / 1e6
-                )
+                cr = float(cost.get("cache_read") if isinstance(cost.get("cache_read"), (int, float)) else 0.0) / 1e6
                 cw_raw = cost.get("cache_write")
                 cw = float(cw_raw) / 1e6 if isinstance(cw_raw, (int, float)) else inp
                 entry["pricing"] = {
@@ -811,8 +796,10 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
         )
     return len(updates)
 
+
 def models_stale() -> bool:
     return time.time() - float(models_cache().get("fetched") or 0) > MODELS_TTL_S
+
 
 def context_window(model: str, *, cache: dict[str, Any] | None = None) -> int | None:
     known = (models_cache().get("models") or {}) if cache is None else cache
@@ -827,9 +814,8 @@ def context_window(model: str, *, cache: dict[str, Any] | None = None) -> int | 
         or modelmetadata.lookup(bm).get("context_window")
     )
 
-def model_metadata(
-    model: str, *, cache: dict[str, Any] | None = None
-) -> dict[str, Any]:
+
+def model_metadata(model: str, *, cache: dict[str, Any] | None = None) -> dict[str, Any]:
     known = (models_cache().get("models") or {}) if cache is None else cache
     metadata = modelmetadata.lookup(model) or modelmetadata.lookup(base_model(model))
     metadata.update(modelmetadata.clean(known.get(model)))
@@ -838,9 +824,8 @@ def model_metadata(
         metadata["context_window"] = window
     return modelmetadata.clean(metadata)
 
-def new_config(
-    cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None
-) -> dict[str, Any]:
+
+def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """The config.json a session started in *cwd* now would get: the settings, the gateway's route, the overrides."""
     settings = load_settings()
     ov = overrides or {}
@@ -852,9 +837,7 @@ def new_config(
     if gw:
         model = str(ov.get("model") or settings.get("model") or DEFAULT_MODEL)
         route = {"model": model, **gateway_route(model, gw)}
-    explicit_provider = (
-        (route or {}).get("provider") or ov.get("provider") or settings.get("provider")
-    )
+    explicit_provider = (route or {}).get("provider") or ov.get("provider") or settings.get("provider")
     default_extra: dict[str, Any] = {}
     if not explicit_provider:
         service = default_service()
@@ -876,23 +859,11 @@ def new_config(
     if prov.api_base:
         config["api_base"] = prov.api_base
     config.update(default_extra)
-    same = (
-        bool(route)
-        or not explicit_provider
-        or (settings.get("provider") or providers.RESPONSES) == name
-    )
-    config.update(
-        {
-            k: v
-            for k, v in settings.items()
-            if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)
-        }
-    )
+    same = bool(route) or not explicit_provider or (settings.get("provider") or providers.RESPONSES) == name
+    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)})
     config.update(route or {})
     if interactive:
-        config.update(
-            max_turns=None, reasoning_summary="auto"
-        )  # no turn cap: the person can interrupt any time
+        config.update(max_turns=None, reasoning_summary="auto")  # no turn cap: the person can interrupt any time
         # Someone is watching: tell them what is happening unless they said no. Headless runs keep the runtime's off.
         config.setdefault("progress_updates", True)
     config["gateway"] = gw
@@ -915,11 +886,7 @@ def new_config(
         "context_window",
         context_window(str(config["model"])) if config.get("model") else None,
     )
-    config["reasoning_effort"] = fit_effort(
-        config.get("reasoning_effort"), model_efforts(config)
-    )
+    config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
     # Last, once the address is settled: the provider's own key only goes to the provider's own address.
-    config["api_key_env"] = providers.key_env(
-        config, providers.get(config.get("provider") or default_provider())
-    )
+    config["api_key_env"] = providers.key_env(config, providers.get(config.get("provider") or default_provider()))
     return config

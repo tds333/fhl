@@ -10,19 +10,9 @@ from rich.text import Text
 
 from fhl import meter
 
-MARK = ["   ⢰⠋⢳",
-        "   ⢸ ⡼",
-        "   ⣼⠞⠁",
-        "⣠⠴⠚⣇⣠⠤⠖⠒⠂",
-        " ⡴⢋⡇",
-        " ⢧⡼"]
+MARK = ["   ⢰⠋⢳", "   ⢸ ⡼", "   ⣼⠞⠁", "⣠⠴⠚⣇⣠⠤⠖⠒⠂", " ⡴⢋⡇", " ⢧⡼"]
 # how far along the stroke each cell is: 0 the left tip, z the right one
-ALONG = ["   eca",
-         "   g 7",
-         "   i55",
-         "123wwxyzz",
-         " tvv",
-         " ro"]
+ALONG = ["   eca", "   g 7", "   i55", "123wwxyzz", " tvv", " ro"]
 WIDTH = max(len(row) for row in MARK)
 NAME = "fhl"
 SLOGAN = "Give the model a free hand!"
@@ -30,6 +20,7 @@ SLOGAN = "Give the model a free hand!"
 _SCALE = "0123456789abcdefghijklmnopqrstuvwxyz"
 NAME = "fhl"
 SLOGAN = "Give the model a free hand!"
+
 
 def mark(p: dict[str, str]) -> list[Text]:
     """The f, a row of the terminal per entry, each padded to WIDTH."""
@@ -43,9 +34,11 @@ def mark(p: dict[str, str]) -> list[Text]:
         rows.append(row)
     return rows
 
+
 def slogan(p: dict[str, str]) -> Text:
     """The slogan, slanted as the logo sets it and in grey: the mark beside it is the one place the spectrum is."""
     return Text(SLOGAN, style=Style(color=p["dim"], italic=True))
+
 
 def banner(p: dict[str, str], version: str, lines: list[Text], drawn: bool = True) -> list[Text]:
     """The welcome, a Text per row: the mark with the name, the slogan and *lines* (what this session is) beside it.

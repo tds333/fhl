@@ -43,30 +43,40 @@ TIMEOUT_S = 120.0
 DAEMON_IDLE_S = 300.0
 _SAFE_EXT = re.compile(r"^[a-z0-9]{1,10}$")
 
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """urllib would re-send the configured headers to whatever address a redirect names; a redirect is an error."""
 
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
+
 _OPENER = urllib.request.build_opener(_NoRedirect)
+
 
 class McpError(Exception):
     """What went wrong with a server, in words for whoever ran the command."""
+
 
 def expand(value: Any) -> str:
     """`${NAME}` from the environment; a name that is not set becomes nothing."""
     return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: os.environ.get(m.group(1), ""), str(value))
 
+
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
     found = settings.get("mcp_servers")
-    return {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))} \
-        if isinstance(found, dict) else {}
+    return (
+        {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))}
+        if isinstance(found, dict)
+        else {}
+    )
+
 
 def describe(spec: dict[str, Any]) -> str:
     if spec.get("url"):
         return str(spec["url"])
     return " ".join([str(spec["command"]), *map(str, spec.get("args") or [])])
+
 
 # ---- transports --------------------------------------------------------------------------------------------------- #
 class Stdio:
@@ -77,8 +87,14 @@ class Stdio:
         env = {**os.environ, **{str(k): value(v) for k, v in (spec.get("env") or {}).items()}}
         argv = [str(spec["command"]), *map(str, spec.get("args") or [])]
         try:
-            self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         env=env, cwd=spec.get("cwd") or None)
+            self.proc = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+                cwd=spec.get("cwd") or None,
+            )
         except OSError as exc:
             raise McpError(f"could not start `{' '.join(argv)}` ({exc.strerror or exc})") from None
         self.inbox: queue.Queue[Any] = queue.Queue()
@@ -99,7 +115,7 @@ class Stdio:
                     self.inbox.put(message)
                 else:
                     self.errors.append(line)
-            except ValueError:                       # a server that prints something else on stdout: not a message
+            except ValueError:  # a server that prints something else on stdout: not a message
                 self.errors.append(line)
         self._broken = True
         self.inbox.put(None)
@@ -121,7 +137,7 @@ class Stdio:
         try:
             self.proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
             self.proc.stdin.flush()
-        except (BrokenPipeError, OSError):
+        except BrokenPipeError, OSError:
             self._broken = True
             raise McpError("the server stopped" + self.said()) from None
 
@@ -144,8 +160,9 @@ class Stdio:
             if self.proc.stdin:
                 self.proc.stdin.close()
             self.proc.wait(3)
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError, subprocess.TimeoutExpired:
             self.proc.kill()
+
 
 class Http:
     """A server at a URL: each message is a POST; its answer is one JSON message, or an event stream of them."""
@@ -160,8 +177,12 @@ class Http:
         self.timeout = TIMEOUT_S
 
     def send(self, message: dict[str, Any]) -> None:
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                   "User-Agent": f"fhl/{package_version("fhl")}", **self.headers}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "User-Agent": f"fhl/{package_version('fhl')}",
+            **self.headers,
+        }
         if self.session:
             headers["Mcp-Session-Id"] = self.session
         if self.version:
@@ -181,8 +202,10 @@ class Http:
                         elif not line and data:
                             self._take("\n".join(data))
                             data = []
-                            if wanted is not None and any(m.get("id") == wanted and "method" not in m
-                                                         and ("result" in m or "error" in m) for m in self.inbox):
+                            if wanted is not None and any(
+                                m.get("id") == wanted and "method" not in m and ("result" in m or "error" in m)
+                                for m in self.inbox
+                            ):
                                 break
                     if data:
                         self._take("\n".join(data))
@@ -193,9 +216,11 @@ class Http:
         except urllib.error.HTTPError as exc:
             if exc.code in (301, 302, 303, 307, 308):
                 where = exc.headers.get("Location") or "another address"
-                raise McpError(f"the server redirected (HTTP {exc.code}) to {where}; redirects are not followed, "
-                               "because the configured headers are for this address only. Check the complete "
-                               "endpoint with the service provider before changing the server's url") from None
+                raise McpError(
+                    f"the server redirected (HTTP {exc.code}) to {where}; redirects are not followed, "
+                    "because the configured headers are for this address only. Check the complete "
+                    "endpoint with the service provider before changing the server's url"
+                ) from None
             detail = exc.read().decode("utf-8", "replace")[:500].strip()
             raise McpError(f"the server answered HTTP {exc.code}" + (f": {detail}" if detail else "")) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -216,6 +241,7 @@ class Http:
     def close(self) -> None:
         pass
 
+
 # ---- client ------------------------------------------------------------------------------------------------------- #
 class Client:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
@@ -226,8 +252,14 @@ class Client:
 
     def __enter__(self) -> Self:
         try:
-            hello = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                                "clientInfo": {"name": "fhl", "version": package_version("fhl")}})
+            hello = self.request(
+                "initialize",
+                {
+                    "protocolVersion": PROTOCOL,
+                    "capabilities": {},
+                    "clientInfo": {"name": "fhl", "version": package_version("fhl")},
+                },
+            )
             if isinstance(self.transport, Http):
                 self.transport.version = str(hello.get("protocolVersion") or PROTOCOL)
             self.transport.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -242,14 +274,18 @@ class Client:
     def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self.n += 1
         wanted = self.n
-        self.transport.send({"jsonrpc": "2.0", "id": wanted, "method": method,
-                             **({"params": params} if params else {})})
+        self.transport.send(
+            {"jsonrpc": "2.0", "id": wanted, "method": method, **({"params": params} if params else {})}
+        )
         while True:
             message = self.transport.receive(self.timeout)
-            if "method" in message:                  # the server's own request or notification, not our answer
+            if "method" in message:  # the server's own request or notification, not our answer
                 if "id" in message:
-                    reply = ({"result": {}} if message["method"] == "ping" else
-                             {"error": {"code": -32601, "message": "not supported by this client"}})
+                    reply = (
+                        {"result": {}}
+                        if message["method"] == "ping"
+                        else {"error": {"code": -32601, "message": "not supported by this client"}}
+                    )
                     self.transport.send({"jsonrpc": "2.0", "id": message["id"], **reply})
                 continue
             if message.get("id") != wanted:
@@ -264,7 +300,7 @@ class Client:
         found: list[dict[str, Any]] = []
         cursor = None
         cursors: set[str] = set()
-        for _ in range(50):                          # pages; no real server has this many
+        for _ in range(50):  # pages; no real server has this many
             page = self.request("tools/list", {"cursor": cursor} if cursor else None)
             found += [t for t in page.get("tools") or [] if isinstance(t, dict) and t.get("name")]
             cursor = page.get("nextCursor")
@@ -280,12 +316,20 @@ class Client:
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.request("tools/call", {"name": tool, "arguments": arguments})
 
+
 def _socket_path(name: str, spec: dict[str, Any]) -> Path:
     """Stable Unix socket path for a persistent stdio server (changes when its command, args or env change)."""
-    sig = hashlib.sha256(json.dumps({
-        "command": spec.get("command"), "args": spec.get("args") or [],
-        "cwd": spec.get("cwd"), "env": {str(k): expand(v) for k, v in sorted((spec.get("env") or {}).items())},
-    }, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+    sig = hashlib.sha256(
+        json.dumps(
+            {
+                "command": spec.get("command"),
+                "args": spec.get("args") or [],
+                "cwd": spec.get("cwd"),
+                "env": {str(k): expand(v) for k, v in sorted((spec.get("env") or {}).items())},
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()[:12]
     root = auth.data_home() / "mcp"
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Unix socket paths are limited (~104 bytes on macOS), so keep the basename short.
@@ -294,6 +338,7 @@ def _socket_path(name: str, spec: dict[str, Any]) -> Path:
     if len(os.fsencode(path)) > 96:
         path = Path(tempfile.gettempdir()) / f"fh-mcp-{os.getuid() if hasattr(os, 'getuid') else 0}-{sig}.sock"
     return path
+
 
 def _sock_call(sock_path: Path, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
     if isinstance(timeout, bool) or not (0 < timeout < float("inf")):
@@ -325,8 +370,10 @@ def _sock_call(sock_path: Path, payload: dict[str, Any], timeout: float) -> dict
         raise McpError(str(data["error"]))
     return data
 
+
 def _client_alive(client: Client) -> bool:
     return client.transport.alive() if isinstance(client.transport, Stdio) else True
+
 
 def _socket_id(path: Path) -> tuple[int, int] | None:
     try:
@@ -335,10 +382,12 @@ def _socket_id(path: Path) -> tuple[int, int] | None:
         return None
     return (st.st_dev, st.st_ino)
 
+
 def _unlink_socket(path: Path, ident: tuple[int, int] | None) -> None:
     # Match device and inode so a dying daemon or racing client never removes a fresh daemon's socket.
     if ident is not None and _socket_id(path) == ident:
         path.unlink(missing_ok=True)
+
 
 def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S) -> int:
     """Keep one stdio MCP server alive behind a 0600 Unix domain socket until idle for *idle_s* seconds."""
@@ -388,11 +437,13 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
                         op = req.get("op")
                         req_timeout = req.get("timeout")
                         with lock:
-                            client.timeout = (float(req_timeout)
-                                              if isinstance(req_timeout, (int, float))
-                                              and not isinstance(req_timeout, bool)
-                                              and 0 < req_timeout < float("inf")
-                                              else TIMEOUT_S)
+                            client.timeout = (
+                                float(req_timeout)
+                                if isinstance(req_timeout, (int, float))
+                                and not isinstance(req_timeout, bool)
+                                and 0 < req_timeout < float("inf")
+                                else TIMEOUT_S
+                            )
                             if op == "ping":
                                 reply: dict[str, Any] = (
                                     {"ok": True} if _client_alive(client) else {"error": "the server stopped"}
@@ -400,8 +451,9 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
                             elif op == "tools":
                                 reply = {"tools": client.tools()}
                             elif op == "call":
-                                reply = {"result": client.call(str(req.get("tool") or ""),
-                                                               dict(req.get("arguments") or {}))}
+                                reply = {
+                                    "result": client.call(str(req.get("tool") or ""), dict(req.get("arguments") or {}))
+                                }
                             elif op == "stop":
                                 _release_socket()
                                 conn.sendall(b'{"ok":true}\n')
@@ -425,6 +477,7 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
         _release_socket()
     return 0
 
+
 class PersistentClient:
     """Talks to a persistent stdio MCP daemon (starting it on demand); same interface as Client."""
 
@@ -438,21 +491,29 @@ class PersistentClient:
             try:
                 _sock_call(self.sock, {"op": "ping"}, timeout=2.0)
                 return
-            except (OSError, McpError, ValueError):
+            except OSError, McpError, ValueError:
                 _unlink_socket(self.sock, sock_id)
         # The bundled CLI is a frozen binary that takes fhl's arguments, not Python's -m.
-        command = ([sys.executable, "mcp", "_daemon", self.name] if getattr(sys, "frozen", False)
-                   else pylaunch.module_command("fhl", "mcp", "_daemon", self.name))
-        subprocess.Popen(command, env=pylaunch.child_env(),
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
+        command = (
+            [sys.executable, "mcp", "_daemon", self.name]
+            if getattr(sys, "frozen", False)
+            else pylaunch.module_command("fhl", "mcp", "_daemon", self.name)
+        )
+        subprocess.Popen(
+            command,
+            env=pylaunch.child_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
         deadline = time.time() + min(15.0, self.timeout)
         while time.time() < deadline:
             if self.sock.exists():
                 try:
                     _sock_call(self.sock, {"op": "ping"}, timeout=2.0)
                     return
-                except (OSError, McpError, ValueError):
+                except OSError, McpError, ValueError:
                     pass
             time.sleep(0.05)
         raise McpError("the persistent server did not start in time")
@@ -471,19 +532,23 @@ class PersistentClient:
         payload = {"op": "call", "tool": tool, "arguments": arguments, "timeout": self.timeout}
         return dict(_sock_call(self.sock, payload, self.timeout).get("result") or {})
 
+
 def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> Any:
     """Use PersistentClient when *spec* opts into persistent stdio mode on a POSIX host, else a fresh Client."""
     if "_acp_socket" in spec:
         from fhl.acp_mcp import Remote
+
         return Remote(name, spec, timeout)
     if spec.get("persistent") and not spec.get("url") and hasattr(socket, "AF_UNIX"):
         return PersistentClient(name, spec, timeout=timeout)
     return Client(name, spec, timeout=timeout)
 
+
 def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:
     """A tool's result as text: its text parts, and for anything else (an image, a resource) where it was saved or
     what it is."""
     import base64
+
     out: list[str] = []
     for part in result.get("content") or []:
         if not isinstance(part, dict):
@@ -514,9 +579,13 @@ def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:
         out.append(json.dumps(result["structuredContent"], ensure_ascii=False, indent=1))
     return "\n".join(out)
 
+
 def note(names: list[str], command: str) -> str:
     """What a session's first message says about the servers: their names, and how bash reaches them."""
-    return ("<mcp_servers>\nMCP servers the person has set up, reached from bash: "
-            f"`{command} tools <server>` lists a server's tools, `{command} tools <server> <tool>` shows one with its "
-            f"input schema, and `{command} call <server> <tool> '<JSON arguments>'` calls it.\n"
-            + "\n".join(f"- {n}" for n in names) + "\n</mcp_servers>")
+    return (
+        "<mcp_servers>\nMCP servers the person has set up, reached from bash: "
+        f"`{command} tools <server>` lists a server's tools, `{command} tools <server> <tool>` shows one with its "
+        f"input schema, and `{command} call <server> <tool> '<JSON arguments>'` calls it.\n"
+        + "\n".join(f"- {n}" for n in names)
+        + "\n</mcp_servers>"
+    )

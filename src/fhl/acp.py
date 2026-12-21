@@ -24,15 +24,18 @@ from fhl.runtime.agent import image_part
 
 MAX_BYTES = 16 * 1024 * 1024
 
+
 class RpcError(Exception):
     def __init__(self, code: int, message: str):
         self.code, self.message = code, message
+
 
 def string(obj: dict[str, Any], key: str) -> str:
     value = obj.get(key)
     if not isinstance(value, str) or not value or "\x00" in value:
         raise RpcError(-32602, f"{key} must be a nonempty string.")
     return value
+
 
 def content(blocks: Any) -> tuple[str, list[tuple[str, bytes]]]:
     if not isinstance(blocks, list) or not blocks:
@@ -59,7 +62,7 @@ def content(blocks: Any) -> tuple[str, list[tuple[str, bytes]]]:
                 continue
             try:
                 data = base64.b64decode(string(resource, "data" if kind == "image" else "blob"), validate=True)
-            except (ValueError, binascii.Error):
+            except ValueError, binascii.Error:
                 raise RpcError(-32602, "Invalid base64 content.") from None
             mime = resource.get("mimeType", "")
             if isinstance(mime, str) and mime.startswith("image/"):
@@ -81,6 +84,7 @@ def content(blocks: Any) -> tuple[str, list[tuple[str, bytes]]]:
         raise RpcError(-32602, "The prompt is empty or contains too many images (maximum 8).")
     return text, images
 
+
 class Conversation:
     def __init__(self, ctl: control.Controller, broker: acp_mcp.Broker, write: Callable[[dict], None]):
         self.ctl, self.broker, self.write = ctl, broker, write
@@ -90,15 +94,16 @@ class Conversation:
         self.cancel_done = threading.Event()
         self.cancel_done.set()
         self.status = "error"
-        self.not_sent = False               # the turn ended before the prompt was recorded
+        self.not_sent = False  # the turn ended before the prompt was recorded
         self.tool: str | None = None
         self.output = ""
         self.finished: threading.Thread | None = None
         ctl.listeners.append(self.event)
 
     def update(self, **update: Any) -> None:
-        self.write({"jsonrpc": "2.0", "method": "session/update",
-                    "params": {"sessionId": self.ctl.dir.name, "update": update}})
+        self.write(
+            {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": self.ctl.dir.name, "update": update}}
+        )
 
     def text(self, kind: str, text: str) -> None:
         if text:
@@ -109,13 +114,23 @@ class Conversation:
         self.output = ""
         args = event.get("args") or {}
         name = event.get("name", "tool")
-        self.update(sessionUpdate="tool_call", toolCallId=self.tool, title=str(args.get("description") or name),
-                    kind="execute" if name == "bash" else "other", status="in_progress", rawInput=args)
+        self.update(
+            sessionUpdate="tool_call",
+            toolCallId=self.tool,
+            title=str(args.get("description") or name),
+            kind="execute" if name == "bash" else "other",
+            status="in_progress",
+            rawInput=args,
+        )
 
     def tool_update(self, text: str, status: str) -> None:
         if self.tool:
-            self.update(sessionUpdate="tool_call_update", toolCallId=self.tool, status=status,
-                        content=[{"type": "content", "content": {"type": "text", "text": text}}])
+            self.update(
+                sessionUpdate="tool_call_update",
+                toolCallId=self.tool,
+                status=status,
+                content=[{"type": "content", "content": {"type": "text", "text": text}}],
+            )
 
     def event(self, event: dict[str, Any]) -> None:
         with self.lock:
@@ -130,7 +145,7 @@ class Conversation:
             elif kind == "tool_start":
                 self.start_tool(event)
             elif kind == "tool_output" and self.tool:
-                self.output = (self.output + event.get("delta", ""))[:control.OUTPUT_MAX]
+                self.output = (self.output + event.get("delta", ""))[: control.OUTPUT_MAX]
                 self.tool_update(self.output, "in_progress")
             elif kind == "tool_end":
                 self.tool_update(event.get("output", ""), "completed" if event.get("ok") else "failed")
@@ -167,19 +182,27 @@ class Conversation:
                     if self.tool:
                         self.tool_update(self.output, "failed")
                         self.tool = None
-                    reasons = {"replied": "end_turn", "done": "end_turn", "stopped_refusal": "refusal",
-                               "stopped_max_turns": "max_turn_requests", "context_full": "max_tokens"}
+                    reasons = {
+                        "replied": "end_turn",
+                        "done": "end_turn",
+                        "stopped_refusal": "refusal",
+                        "stopped_max_turns": "max_turn_requests",
+                        "context_full": "max_tokens",
+                    }
                     if self.not_sent:
                         # -32000 as for the busy check in prompt(): nothing was recorded, so the client may resend
-                        reply = {"error": {"code": -32000, "message": "Session is running in another fhl "
-                                                                      "process; the prompt was not sent."}}
+                        reply = {
+                            "error": {
+                                "code": -32000,
+                                "message": "Session is running in another fhl process; the prompt was not sent.",
+                            }
+                        }
                     elif self.cancelled or self.status == "interrupted":
                         reply = {"result": {"stopReason": "cancelled"}}
                     elif self.status in reasons:
                         reply = {"result": {"stopReason": reasons[self.status]}}
                     else:
-                        reply = {"error": {"code": -32603,
-                                           "message": "The fhl turn failed or reached a usage limit."}}
+                        reply = {"error": {"code": -32603, "message": "The fhl turn failed or reached a usage limit."}}
                     self.active = False
                     finish(rid, reply)
                     return
@@ -203,12 +226,20 @@ class Conversation:
         for event in control.history(self.ctl.dir):
             kind = event["type"]
             if kind in ("user", "assistant", "thought"):
-                self.text({"user": "user_message_chunk", "assistant": "agent_message_chunk",
-                           "thought": "agent_thought_chunk"}[kind], event.get("text", ""))
+                self.text(
+                    {
+                        "user": "user_message_chunk",
+                        "assistant": "agent_message_chunk",
+                        "thought": "agent_thought_chunk",
+                    }[kind],
+                    event.get("text", ""),
+                )
                 for name in event.get("pictures", []):
                     data, mime = self.ctl.image_file(str(self.ctl.dir / "images" / name))
-                    self.update(sessionUpdate="user_message_chunk", content={"type": "image", "mimeType": mime,
-                                                                            "data": base64.b64encode(data).decode()})
+                    self.update(
+                        sessionUpdate="user_message_chunk",
+                        content={"type": "image", "mimeType": mime, "data": base64.b64encode(data).decode()},
+                    )
             elif kind == "tool":
                 self.start_tool(event)
                 self.tool_update(event.get("output", ""), "completed" if event.get("ok") else "failed")
@@ -223,6 +254,7 @@ class Conversation:
             self.finished.join(10)
         self.broker.close()
         self.ctl.listeners.remove(self.event)
+
 
 class Server:
     def __init__(self, write: Callable[[dict], None], overrides: dict[str, Any] | None = None):
@@ -240,11 +272,15 @@ class Server:
     def receive(self, raw: bytes) -> None:
         try:
             msg = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             self.write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             return
-        if (not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str)
-                or ("id" in msg and type(msg["id"]) not in (int, str, type(None)))):
+        if (
+            not isinstance(msg, dict)
+            or msg.get("jsonrpc") != "2.0"
+            or not isinstance(msg.get("method"), str)
+            or ("id" in msg and type(msg["id"]) not in (int, str, type(None)))
+        ):
             self.write({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}})
             return
         method, rid = msg["method"], msg.get("id")
@@ -255,8 +291,13 @@ class Server:
             with self.lock:
                 if rid in self.pending:
                     # Do not send a second response bearing the id of the still-running request.
-                    self.write({"jsonrpc": "2.0", "id": None,
-                                "error": {"code": -32600, "message": "Duplicate outstanding request id"}})
+                    self.write(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32600, "message": "Duplicate outstanding request id"},
+                        }
+                    )
                     return
                 self.pending.add(rid)
         try:
@@ -288,10 +329,16 @@ class Server:
             if not isinstance(params.get("clientCapabilities", {}), dict):
                 raise RpcError(-32602, "clientCapabilities must be an object.")
             self.initialized = True
-            return {"protocolVersion": 1, "agentInfo": {"name": "fhl", "version": package_version("fhl")},
-                    "agentCapabilities": {"loadSession": True,
-                                          "promptCapabilities": {"image": True, "embeddedContext": True},
-                                          "mcpCapabilities": {"http": True, "sse": False}}, "authMethods": []}
+            return {
+                "protocolVersion": 1,
+                "agentInfo": {"name": "fhl", "version": package_version("fhl")},
+                "agentCapabilities": {
+                    "loadSession": True,
+                    "promptCapabilities": {"image": True, "embeddedContext": True},
+                    "mcpCapabilities": {"http": True, "sse": False},
+                },
+                "authMethods": [],
+            }
         if not self.initialized:
             raise RpcError(-32600, "Initialize the connection first.")
         if method in ("session/new", "session/load"):
@@ -344,10 +391,12 @@ class Server:
             names = [name for name, spec in known.items() if not spec.get("_acp_removed")]
             ctl.mcp_names = names
             if load and not ctl.fresh:
-                ctl.mcp_refresh = ("<context>\nMCP connections have been refreshed for this session. "
-                                   "The current server list replaces the earlier list.\n"
-                                   + (mcp.note(names, session.own_command() + " mcp") if names else "No MCP servers.")
-                                   + "\n</context>")
+                ctl.mcp_refresh = (
+                    "<context>\nMCP connections have been refreshed for this session. "
+                    "The current server list replaces the earlier list.\n"
+                    + (mcp.note(names, session.own_command() + " mcp") if names else "No MCP servers.")
+                    + "\n</context>"
+                )
             conv = Conversation(ctl, broker, self.write)
             if load:
                 conv.replay()
@@ -365,10 +414,12 @@ class Server:
         for conv in self.sessions.values():
             conv.close()
 
+
 class Stdio:
     """Bounded output: memory stays bounded however slowly the client reads, and a client that stops reading holds up a
     sender (and with it a cancellation) for at most STALL_S, after which it counts as gone."""
-    STALL_S = 5                      # how long the client may leave one message unread before it counts as gone
+
+    STALL_S = 5  # how long the client may leave one message unread before it counts as gone
 
     def __init__(self):
         self.queue: queue.Queue[bytes] = queue.Queue(maxsize=128)
@@ -385,7 +436,7 @@ class Stdio:
         # reads: wait for room. write() decides when the client has stopped reading, and sets stopped then.
         while not self.stopped.is_set():
             with contextlib.suppress(queue.Full):
-                self.queue.put(data, timeout=.1)
+                self.queue.put(data, timeout=0.1)
                 return
 
     def write(self) -> None:
@@ -394,7 +445,7 @@ class Stdio:
         try:
             while not self.stopped.is_set():
                 try:
-                    data = memoryview(self.queue.get(timeout=.1))
+                    data = memoryview(self.queue.get(timeout=0.1))
                 except queue.Empty:
                     if self.done.is_set():
                         return
@@ -404,15 +455,16 @@ class Stdio:
                     if time.monotonic() > deadline:
                         self.stopped.set()
                         break
-                    if select.select([], [fd], [], .1)[1]:
+                    if select.select([], [fd], [], 0.1)[1]:
                         try:
-                            data = data[os.write(fd, data):]
+                            data = data[os.write(fd, data) :]
                         except BlockingIOError:
                             continue
         except OSError:
             pass
         finally:
-            self.stopped.set()                 # however the writer ends, no sender is left waiting for room
+            self.stopped.set()  # however the writer ends, no sender is left waiting for room
+
 
 def run(overrides: dict[str, Any] | None = None) -> int:
     wire = Stdio()
@@ -427,7 +479,7 @@ def run(overrides: dict[str, Any] | None = None) -> int:
     try:
         fd = sys.stdin.fileno()
         while not wire.stopped.is_set():
-            if not select.select([fd], [], [], .1)[0]:
+            if not select.select([fd], [], [], 0.1)[0]:
                 continue
             chunk = os.read(fd, 65536)
             if not chunk:
@@ -442,7 +494,7 @@ def run(overrides: dict[str, Any] | None = None) -> int:
                 raise RpcError(-32600, "ACP message exceeds 16 MiB.")
     except RpcError as exc:
         wire.send({"jsonrpc": "2.0", "id": None, "error": {"code": exc.code, "message": exc.message}})
-    except (KeyboardInterrupt, BrokenPipeError):
+    except KeyboardInterrupt, BrokenPipeError:
         pass
     finally:
         with contextlib.suppress(KeyboardInterrupt):

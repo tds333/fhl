@@ -10,8 +10,10 @@ from pathlib import Path
 class OutsideRoot(OSError):
     """The path is not, without following links, a real entry under its root."""
 
+
 def _is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0))
+
 
 def check_within(root: Path, path: Path, *, allow_root: bool = False) -> Path:
     """*path* when it lies under *root* through real directories only (neither *root* nor any folder between them is a
@@ -36,10 +38,11 @@ def check_within(root: Path, path: Path, *, allow_root: bool = False) -> Path:
         try:
             info = os.lstat(current)
         except FileNotFoundError:
-            break                                    # nothing further down exists yet, so nothing there is a link
+            break  # nothing further down exists yet, so nothing there is a link
         if _is_link(info) or not stat.S_ISDIR(info.st_mode):
             raise OutsideRoot(f"{current} is a link or not a directory")
     return root.joinpath(*relative.parts)
+
 
 def make_parents(root: Path, path: Path) -> None:
     """Create the missing folders above *path*, below *root*, refusing any link on the way."""
@@ -55,6 +58,7 @@ def make_parents(root: Path, path: Path) -> None:
             if _is_link(info) or not stat.S_ISDIR(info.st_mode):
                 raise OutsideRoot(f"{current} is a link or not a directory") from None
 
+
 def write_bytes(root: Path, path: Path, data: bytes) -> None:
     """Write *path* under *root* as a new regular file: a link in its place is replaced, not written through."""
     make_parents(root, path)
@@ -69,6 +73,7 @@ def write_bytes(root: Path, path: Path, data: bytes) -> None:
     fd = os.open(path, flags, 0o666)
     with os.fdopen(fd, "wb") as f:
         f.write(data)
+
 
 def remove(root: Path, path: Path) -> None:
     """Remove *path* (a file, a link, or a whole directory tree) when check_within(root, path) allows it. A link is

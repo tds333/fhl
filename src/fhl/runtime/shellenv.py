@@ -7,9 +7,25 @@ for people who ask for that, so the model does not see them in a command's outpu
 import fnmatch
 from typing import Any
 
-CORE_ENV = {"HOME", "LANG", "LC_ALL", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "USER", "TZ",
-            "FHL_CONFIG_HOME", "FHL_DATA_HOME", "FHL_CACHE_HOME", "FHL_SESSION"}
+CORE_ENV = {
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LOGNAME",
+    "PATH",
+    "SHELL",
+    "TERM",
+    "TMPDIR",
+    "USER",
+    "TZ",
+    "FHL_CONFIG_HOME",
+    "FHL_DATA_HOME",
+    "FHL_CACHE_HOME",
+    "FHL_SESSION",
+}
 DEFAULT_ENV_EXCLUDES = ("*KEY*", "*SECRET*", "*TOKEN*")
+
 
 def filter_env(env: dict[str, str], env_policy: dict[str, Any] | None = None) -> dict[str, str]:
     """Subprocess environment filtering according to `shell_environment_policy`.

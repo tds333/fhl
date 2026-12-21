@@ -9,13 +9,23 @@ from typing import Any
 LIMITS = ("context_window", "max_output_tokens")
 # fhl's reasoning effort levels, in order; "none" turns thinking off where a model allows that.
 LEVELS = ("none", "low", "medium", "high", "xhigh", "max")
-DEFAULT_EFFORTS = ("low", "medium", "high", "xhigh", "max")      # what a model without published levels is offered
+DEFAULT_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # what a model without published levels is offered
 # A service decides which levels a model takes, so they are kept per service: by the host of its API address, or by
 # the catalog's provider name where the catalog gives no address. Several names may serve one host, tried in order.
-HOST_PROVIDERS = (("api.openai.com", "openai"), ("chatgpt.com", "openai"), ("api.anthropic.com", "anthropic"),
-                  ("generativelanguage.googleapis.com", "google"), ("api.x.ai", "xai"), ("api.groq.com", "groq"),
-                  ("api.mistral.ai", "mistral"), ("amazonaws.com", "amazon-bedrock"), ("openai.azure.com", "azure"),
-                  ("services.ai.azure.com", "azure-cognitive-services"), ("services.ai.azure.com", "azure"))
+HOST_PROVIDERS = (
+    ("api.openai.com", "openai"),
+    ("chatgpt.com", "openai"),
+    ("api.anthropic.com", "anthropic"),
+    ("generativelanguage.googleapis.com", "google"),
+    ("api.x.ai", "xai"),
+    ("api.groq.com", "groq"),
+    ("api.mistral.ai", "mistral"),
+    ("amazonaws.com", "amazon-bedrock"),
+    ("openai.azure.com", "azure"),
+    ("services.ai.azure.com", "azure-cognitive-services"),
+    ("services.ai.azure.com", "azure"),
+)
+
 
 def clean(value: Any) -> dict[str, Any]:
     """Only public, well-formed capability fields may reach the connection editor."""
@@ -29,13 +39,21 @@ def clean(value: Any) -> dict[str, Any]:
         result["reasoning"] = value["reasoning"]
     return result
 
+
 def capabilities(info: dict[str, Any]) -> dict[str, Any]:
     raw_limit = info.get("limit")
     limits = raw_limit if isinstance(raw_limit, dict) else {}
     raw_modalities = info.get("modalities")
     modalities = raw_modalities if isinstance(raw_modalities, dict) else {}
-    return clean({"context_window": limits.get("context"), "max_output_tokens": limits.get("output"),
-                  "input_modalities": modalities.get("input"), "reasoning": info.get("reasoning")})
+    return clean(
+        {
+            "context_window": limits.get("context"),
+            "max_output_tokens": limits.get("output"),
+            "input_modalities": modalities.get("input"),
+            "reasoning": info.get("reasoning"),
+        }
+    )
+
 
 def build(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Keep exact IDs; add bare aliases only when they cannot shadow an exact ID.
@@ -74,6 +92,7 @@ def build(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
         result[name] = clean(merged)
     return result
 
+
 def effort_levels(options: Any) -> str | None:
     """A model's levels as one string ("low high max"); "" when its reasoning cannot be set, None when unknown.
     A model that can only turn thinking on or off gets "none high": off, and on at the default level."""
@@ -89,7 +108,7 @@ def effort_levels(options: Any) -> str | None:
             levels.update(v for v in option["values"] if v in LEVELS)
         elif isinstance(option, dict) and option.get("type") == "toggle":
             known = toggle = True
-    if not known:                                    # a token budget only: fhl has no setting for it
+    if not known:  # a token budget only: fhl has no setting for it
         return None
     if toggle:
         levels.add("none")
@@ -97,13 +116,20 @@ def effort_levels(options: Any) -> str | None:
             levels.add("high")
     return " ".join(level for level in LEVELS if level in levels)
 
+
 def clean_efforts(value: Any) -> dict[str, dict[str, str]]:
     if not isinstance(value, dict):
         return {}
-    return {service: {name: levels for name, levels in models.items()
-                      if isinstance(name, str) and isinstance(levels, str)
-                      and all(level in LEVELS for level in levels.split())}
-            for service, models in value.items() if isinstance(service, str) and isinstance(models, dict)}
+    return {
+        service: {
+            name: levels
+            for name, levels in models.items()
+            if isinstance(name, str) and isinstance(levels, str) and all(level in LEVELS for level in levels.split())
+        }
+        for service, models in value.items()
+        if isinstance(service, str) and isinstance(models, dict)
+    }
+
 
 def build_efforts(catalog: dict[str, Any]) -> dict[str, dict[str, str]]:
     """{service: {model: levels}}, the service being an API host or, without an address, the provider's name."""
@@ -118,10 +144,11 @@ def build_efforts(catalog: dict[str, Any]) -> dict[str, dict[str, str]]:
         for model, info in models.items():
             levels = effort_levels(info.get("reasoning_options")) if isinstance(info, dict) else None
             if isinstance(model, str) and levels is not None:
-                if model in service:                 # two providers on one host: only the levels both accept
+                if model in service:  # two providers on one host: only the levels both accept
                     levels = " ".join(v for v in service[model].split() if v in levels.split())
                 service[model] = levels
     return {service: models for service, models in result.items() if models}
+
 
 def efforts(tables: list[dict[str, dict[str, str]]], api_base: Any, model: str) -> list[str] | None:
     """The levels the service at *api_base* publishes for *model*: [] when they cannot be set, None when unknown."""
@@ -139,14 +166,16 @@ def efforts(tables: list[dict[str, dict[str, str]]], api_base: Any, model: str) 
                     return found[name].split()
     return None
 
+
 @lru_cache(maxsize=1)
 def bundled_efforts() -> dict[str, dict[str, str]]:
     try:
         path = Path(__file__).parent / "data" / "model-metadata.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         return clean_efforts(data.get("efforts") if isinstance(data, dict) else None)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
+
 
 @lru_cache(maxsize=1)
 def bundled() -> dict[str, dict[str, Any]]:
@@ -156,8 +185,9 @@ def bundled() -> dict[str, dict[str, Any]]:
         data = json.loads(path.read_text(encoding="utf-8"))
         models = data.get("models") if isinstance(data, dict) else None
         return {name: clean(info) for name, info in models.items()} if isinstance(models, dict) else {}
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
+
 
 def lookup(model: str) -> dict[str, Any]:
     return clean(bundled().get(model))

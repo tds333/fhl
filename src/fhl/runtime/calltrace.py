@@ -32,7 +32,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-HOLE = "<items>"                                       # where the item list sits in a stored frame
+HOLE = "<items>"  # where the item list sits in a stored frame
+
 
 def trace_dir(root: Path) -> Path:
     """Where the trace of a run rooted at *root* goes: beside it, never inside. A fhl session
@@ -42,11 +43,14 @@ def trace_dir(root: Path) -> Path:
         return root.parent.parent / "trace" / root.name
     return root.parent / f".{root.name}.trace"
 
+
 def _json(v: Any) -> str:
-    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))   # key order kept: a rebuilt request is exact
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))  # key order kept: a rebuilt request is exact
+
 
 def _sha(text: str | bytes) -> str:
     return hashlib.sha256(text.encode("utf-8") if isinstance(text, str) else text).hexdigest()
+
 
 def mark_cache_points(items: list[Any], points: list[int] | None) -> list[Any]:
     """*items* with a prompt-cache breakpoint on the last content block of each item in *points*; the items passed in
@@ -60,13 +64,14 @@ def mark_cache_points(items: list[Any], points: list[int] | None) -> list[Any]:
         out[i] = {**out[i], "content": content}
     return out
 
+
 class Trace:
     def __init__(self, directory: Path) -> None:
         self.dir = Path(directory)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.blobs, self.requests = self.dir / "blobs.jsonl", self.dir / "requests.jsonl"
         self.seen: set[str] = set()
-        self.n, self.last = 0, []                       # the last request's number and item hashes
+        self.n, self.last = 0, []  # the last request's number and item hashes
         if self.blobs.exists():
             with open(self.blobs, encoding="utf-8") as f:
                 for line in f:
@@ -74,7 +79,7 @@ class Trace:
                         self.seen.add(line[6:70])
         for rec in _lines(self.requests):
             if rec.get("kind") == "request":
-                self.n, self.last = rec["n"], self.last[:rec["keep"]] + rec["add"]
+                self.n, self.last = rec["n"], self.last[: rec["keep"]] + rec["add"]
 
     def put(self, value: Any) -> str:
         text = _json(value)
@@ -95,10 +100,22 @@ class Trace:
         sent = {**body, key: mark_cache_points(body.get(key) or [], cache_points)} if cache_points else body
         raw = json.dumps(sent).encode("utf-8")
         self.n += 1
-        self._write({"n": self.n, "kind": "request", "ts": round(time.time(), 3), "turn": turn,
-                     "frame": self.put({k: HOLE if k == key else v for k, v in body.items()}), "key": key,
-                     "keep": keep, "add": hs[keep:], "items": len(hs), "sha": _sha(raw), "bytes": len(raw),
-                     **({"cache_points": list(cache_points)} if cache_points else {})})
+        self._write(
+            {
+                "n": self.n,
+                "kind": "request",
+                "ts": round(time.time(), 3),
+                "turn": turn,
+                "frame": self.put({k: HOLE if k == key else v for k, v in body.items()}),
+                "key": key,
+                "keep": keep,
+                "add": hs[keep:],
+                "items": len(hs),
+                "sha": _sha(raw),
+                "bytes": len(raw),
+                **({"cache_points": list(cache_points)} if cache_points else {}),
+            }
+        )
         self.last = hs
         return self.n
 
@@ -115,13 +132,22 @@ class Trace:
         """A context edit: the items before it (`old`, without this turn's tail) and after it (`new`)."""
         before, after = [self.put(it) for it in old], [self.put(it) for it in new]
         in_before, in_after = set(before), set(after)
-        self._write({"kind": "edit", "ts": round(time.time(), 3), "turn": turn, "when": when,
-                     "removed": [h for h in before if h not in in_after], "added": [h for h in after if h not in in_before],
-                     "after": after})
+        self._write(
+            {
+                "kind": "edit",
+                "ts": round(time.time(), 3),
+                "turn": turn,
+                "when": when,
+                "removed": [h for h in before if h not in in_after],
+                "added": [h for h in after if h not in in_before],
+                "after": after,
+            }
+        )
 
     def _write(self, rec: dict[str, Any]) -> None:
         with open(self.requests, "a", encoding="utf-8") as f:
             f.write(_json(rec) + "\n")
+
 
 # ---- reading ---------------------------------------------------------------------------------------------------- #
 def _lines(path: Path) -> Iterator[dict[str, Any]]:
@@ -133,8 +159,9 @@ def _lines(path: Path) -> Iterator[dict[str, Any]]:
         for line in f:
             try:
                 yield json.loads(line)
-            except ValueError:                        # a line cut by a crash mid-write
+            except ValueError:  # a line cut by a crash mid-write
                 continue
+
 
 class Reader:
     """Rebuilds what a run's model calls sent and received, and what its context edits did, from its trace dir."""
@@ -145,11 +172,11 @@ class Reader:
         self.requests: dict[int, dict[str, Any]] = {}
         self.responses: dict[int, list[dict[str, Any]]] = {}
         self.edits: list[dict[str, Any]] = []
-        self.notes: list[dict[str, Any]] = []             # e.g. reasoning summaries
+        self.notes: list[dict[str, Any]] = []  # e.g. reasoning summaries
         last: list[str] = []
         for rec in _lines(d / "requests.jsonl"):
             if rec.get("kind") == "request":
-                rec["list"] = last = last[:rec["keep"]] + rec["add"]
+                rec["list"] = last = last[: rec["keep"]] + rec["add"]
                 self.requests[rec["n"]] = rec
             elif rec.get("kind") == "edit":
                 self.edits.append(rec)

@@ -32,12 +32,14 @@ DEFAULT_TIMEOUT_S = 15.0
 DEFAULT_FOOTER_TIMEOUT_S = 5.0
 MAX_TIMEOUT_S = 120.0
 
+
 def _clamp_timeout(raw: Any, default: float = DEFAULT_TIMEOUT_S, *, minimum: float = 1.0) -> float:
     try:
         value = float(raw)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
     return max(minimum, min(value, MAX_TIMEOUT_S))
+
 
 def configured(event: str) -> list[dict[str, Any]]:
     """Hook specs for *event* from user config.json: [{"command": str, "timeout_s": float}, ...]."""
@@ -58,6 +60,7 @@ def configured(event: str) -> list[dict[str, Any]]:
             out.append({"command": item["command"].strip(), "timeout_s": t})
     return out
 
+
 def _command_spec(raw: Any) -> dict[str, Any] | None:
     """One user status-line command: {"command": str, "timeout_s": float, "refresh_s": float | None}."""
     if isinstance(raw, str) and raw.strip():
@@ -74,9 +77,10 @@ def _command_spec(raw: Any) -> dict[str, Any] | None:
             val = float(raw["refresh_s"])
             if val > 0:
                 refresh_s = max(1.0, val)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             refresh_s = None
     return {"command": command.strip(), "timeout_s": timeout_s, "refresh_s": refresh_s}
+
 
 def status_line_command() -> dict[str, Any] | None:
     """User status-line command from config.json: the `status_line` object, or `footer_command`.
@@ -89,6 +93,7 @@ def status_line_command() -> dict[str, Any] | None:
         spec = _command_spec(raw.get("footer_command"))
     return spec
 
+
 def _read_stream(stream: Any, *, strip: bool = True) -> str:
     """Read up to 64 KiB from a temporary file stream."""
     try:
@@ -98,6 +103,7 @@ def _read_stream(stream: Any, *, strip: bool = True) -> str:
     except OSError:
         return ""
 
+
 def _hook_reason(stderr: Any, stdout: Any) -> str:
     """The refusal reason from a non-zero hook: stderr if it has anything, else stdout (at most 64 KiB each)."""
     for stream in (stderr, stdout):
@@ -106,22 +112,29 @@ def _hook_reason(stderr: Any, stdout: Any) -> str:
             return text[:1000]
     return ""
 
-def _run_shell_json(command: str, payload: dict[str, Any], timeout_s: float,
-                    cwd: Path | None = None) -> tuple[int, str, str]:
+
+def _run_shell_json(
+    command: str, payload: dict[str, Any], timeout_s: float, cwd: Path | None = None
+) -> tuple[int, str, str]:
     """Run *command* with *payload* JSON on stdin via temporary files so background children never stall EOF."""
     body = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
     # Files, not pipes: run() waits for EOF on captured pipes, which a background process the hook started
     # keeps open long after the hook itself exited, so the hook would be waited on until its timeout.
-    with tempfile.TemporaryFile() as stdin, \
-            tempfile.TemporaryFile() as stdout, \
-            tempfile.TemporaryFile() as stderr:
+    with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         stdin.write(body)
         stdin.seek(0)
         done = subprocess.run(
-            command, check=False, shell=True, stdin=stdin, stdout=stdout, stderr=stderr,
-            timeout=timeout_s, cwd=str(cwd) if cwd and cwd.is_dir() else None,
+            command,
+            check=False,
+            shell=True,
+            stdin=stdin,
+            stdout=stdout,
+            stderr=stderr,
+            timeout=timeout_s,
+            cwd=str(cwd) if cwd and cwd.is_dir() else None,
         )
         return done.returncode, _read_stream(stdout, strip=False), _read_stream(stderr, strip=True)
+
 
 def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, blocking: bool = False) -> str | None:
     """Run all configured hooks for *event*. When *blocking* is True, the first non-zero exit returns its reason."""
@@ -145,13 +158,14 @@ def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, b
             return reason or f"hook exited with status {returncode}"
     return None
 
+
 def run_status_line_command(spec: dict[str, Any], payload: dict[str, Any], cwd: Path | None = None) -> str | None:
     """Run the status-line command once and return its first stdout line on exit 0, else None.
 
     A non-zero exit, a timeout or empty output shows nothing and never fails a turn."""
     try:
         returncode, out, _ = _run_shell_json(spec["command"], payload, spec["timeout_s"], cwd=cwd)
-    except (subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired, OSError:
         return None
     if returncode != 0:
         return None
@@ -159,12 +173,17 @@ def run_status_line_command(spec: dict[str, Any], payload: dict[str, Any], cwd: 
     first = out.replace("\r", "").split("\n", 1)[0]
     return first if first.strip() else None
 
+
 class StatusLineCommand:
     """Run the user's status-line command asynchronously: never blocks typing, clears on failure, refreshes idle."""
 
-    def __init__(self, payload_fn: Callable[[], dict[str, Any]], cwd: Path | None = None,
-                 on_update: Callable[[], None] = lambda: None,
-                 idle: Callable[[], bool] = lambda: True) -> None:
+    def __init__(
+        self,
+        payload_fn: Callable[[], dict[str, Any]],
+        cwd: Path | None = None,
+        on_update: Callable[[], None] = lambda: None,
+        idle: Callable[[], bool] = lambda: True,
+    ) -> None:
         self._payload_fn = payload_fn
         self._cwd = cwd
         self._on_update = on_update
@@ -259,6 +278,7 @@ class StatusLineCommand:
                     continue
                 self._cond.wait(timeout=min(remaining, 0.5))
 
+
 def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
     """Wire user hooks onto *agent* without making runtime/ depend on hooks.py."""
     sid = session_dir.name
@@ -267,8 +287,18 @@ def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
         return run_event("pre_bash", {"session": sid, "cwd": str(cwd), "command": command}, cwd=cwd, blocking=True)
 
     def post_bash(command: str, exit_code: int, duration_s: float) -> None:
-        run_event("post_bash", {"session": sid, "cwd": str(cwd), "command": command, "exit_code": exit_code,
-                                "duration_s": round(duration_s, 3)}, cwd=cwd, blocking=False)
+        run_event(
+            "post_bash",
+            {
+                "session": sid,
+                "cwd": str(cwd),
+                "command": command,
+                "exit_code": exit_code,
+                "duration_s": round(duration_s, 3),
+            },
+            cwd=cwd,
+            blocking=False,
+        )
 
     agent.pre_bash_hook = pre_bash
     agent.post_bash_hook = post_bash

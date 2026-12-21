@@ -59,84 +59,159 @@ from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part, plan_si
 from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
 from fhl.terminal_theme import TerminalTheme
 
-EFFORTS = ("low", "medium", "high", "xhigh", "max")      # offered for a model whose levels are not known
+EFFORTS = ("low", "medium", "high", "xhigh", "max")  # offered for a model whose levels are not known
 # the commands as /help groups them; the `/` menu lists them in this order
 COMMAND_GROUPS = [
-    ("Conversation", {
-        "/diff": "file changes since your last message (/diff all: since the first; /diff PATH: one file)",
-        "/undo": "put the files back as they were before your last message",
-        "/copy": "copy the model's last reply (/copy 2: the one before it; /copy code: a code block in it)",
-        "/fork": "copy this conversation into a new session and go on there (also /branch)",
-        "/context": "open the model's editable transcript in $EDITOR",
-        "/thinking": "show the model's reasoning summaries (full) or leave them out",
-        "/export": "save this session as a web page (or Markdown: /export notes.md)",
-    }),
-    ("Session", {
-        "/new": "start a new session in this directory",
-        "/resume": "switch to an earlier session (ctrl+a: every folder's; ctrl+r renames, ctrl+d deletes)",
-        "/rename": "give this session a title",
-        "/status": "model, credentials, context and cost of this session",
-        "/quit": "leave (Ctrl-D also works)",
-    }),
-    ("Model", {
-        "/provider": "switch the saved connection: its provider, address and model",
-        "/model": "switch the model",
-        "/effort": "reasoning effort, among those the model takes",
-        "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
-    }),
-    ("Setup", {
-        "/login": "pick a provider to sign in to or save its API key",
-        "/logout": "remove the ChatGPT sign-in or a saved API key",
-        "/mcp": "your MCP servers and their tools",
-        "/skills": "the skills a new session here is told about",
-        "/theme": "dark or light colours, or auto (the terminal's)",
-        "/vim": "vim keys in the input, or back to the usual ones",
-        "/mouse": "turn mouse capture off (the terminal selects) or back on (wheel scrolls, drag copies)",
-        "/help": "commands and keys",
-    }),
+    (
+        "Conversation",
+        {
+            "/diff": "file changes since your last message (/diff all: since the first; /diff PATH: one file)",
+            "/undo": "put the files back as they were before your last message",
+            "/copy": "copy the model's last reply (/copy 2: the one before it; /copy code: a code block in it)",
+            "/fork": "copy this conversation into a new session and go on there (also /branch)",
+            "/context": "open the model's editable transcript in $EDITOR",
+            "/thinking": "show the model's reasoning summaries (full) or leave them out",
+            "/export": "save this session as a web page (or Markdown: /export notes.md)",
+        },
+    ),
+    (
+        "Session",
+        {
+            "/new": "start a new session in this directory",
+            "/resume": "switch to an earlier session (ctrl+a: every folder's; ctrl+r renames, ctrl+d deletes)",
+            "/rename": "give this session a title",
+            "/status": "model, credentials, context and cost of this session",
+            "/quit": "leave (Ctrl-D also works)",
+        },
+    ),
+    (
+        "Model",
+        {
+            "/provider": "switch the saved connection: its provider, address and model",
+            "/model": "switch the model",
+            "/effort": "reasoning effort, among those the model takes",
+            "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
+        },
+    ),
+    (
+        "Setup",
+        {
+            "/login": "pick a provider to sign in to or save its API key",
+            "/logout": "remove the ChatGPT sign-in or a saved API key",
+            "/mcp": "your MCP servers and their tools",
+            "/skills": "the skills a new session here is told about",
+            "/theme": "dark or light colours, or auto (the terminal's)",
+            "/vim": "vim keys in the input, or back to the usual ones",
+            "/mouse": "turn mouse capture off (the terminal selects) or back on (wheel scrolls, drag copies)",
+            "/help": "commands and keys",
+        },
+    ),
 ]
 COMMANDS = {name: about for _, group in COMMAND_GROUPS for name, about in group.items()}
 NEEDS_ARG = {"/rename"}
-SCROLLBACK_LINES = 5000                   # of the conversation, written to the terminal on leaving the full screen
+SCROLLBACK_LINES = 5000  # of the conversation, written to the terminal on leaving the full screen
 # the words other coding agents use for these, so that habit does not end in "no command"; not in the menu
 ALIASES = {"/exit": "/quit", "/clear": "/new", "/branch": "/fork"}
 GATEWAY_DOC = "https://github.com/tds333/fhl/blob/main/docs/gateway.md"
 # the thread: a turn hangs off one vertical line; each step is a branch, the turn's receipt closes it
 DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "
-ELBOW = INDENT = " │    "                              # tool output and diffs, under the thread
+ELBOW = INDENT = " │    "  # tool output and diffs, under the thread
 FRAMES = tui.SPIN
-FAILED_LINES, FAILED_SHOWN = 8, 3                      # of a failed command's output; failed commands per run
-TAIL_LINES = 4                                         # of a running command's output, under the activity line
-WAIT_NOTE_S = 5.0                                      # seconds without a byte back before "Waiting for …"
-MCP_TIMEOUT_S = 30.0                                   # for a server to list its tools when /mcp asks
+FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
+TAIL_LINES = 4  # of a running command's output, under the activity line
+WAIT_NOTE_S = 5.0  # seconds without a byte back before "Waiting for …"
+MCP_TIMEOUT_S = 30.0  # for a server to list its tools when /mcp asks
 PERMISSION_KEYS = ("project_instructions",)
-DIFF_LINES = 400                                       # of /diff before it says how to narrow it
-REPLAY_STEPS = 40                                      # of a resumed session drawn at first (ctrl+o: all of them)
+DIFF_LINES = 400  # of /diff before it says how to narrow it
+REPLAY_STEPS = 40  # of a resumed session drawn at first (ctrl+o: all of them)
 IRREGULAR = {
-    "being": "was", "beginning": "began", "breaking": "broke", "bringing": "brought", "building": "built",
-    "buying": "bought", "catching": "caught", "choosing": "chose", "coming": "came", "cutting": "cut",
-    "dealing": "dealt", "digging": "dug", "doing": "did", "drawing": "drew", "feeling": "felt", "finding": "found",
-    "getting": "got", "giving": "gave", "going": "went", "having": "had", "hitting": "hit", "holding": "held",
-    "keeping": "kept", "knowing": "knew", "laying": "laid", "leading": "led", "leaving": "left", "letting": "let",
-    "losing": "lost", "making": "made", "meaning": "meant", "meeting": "met", "paying": "paid", "putting": "put",
-    "reading": "read", "running": "ran", "saying": "said", "seeing": "saw", "seeking": "sought", "selling": "sold",
-    "sending": "sent", "setting": "set", "shooting": "shot", "showing": "showed", "sitting": "sat",
-    "speaking": "spoke", "spending": "spent", "splitting": "split", "standing": "stood", "sticking": "stuck",
-    "taking": "took", "teaching": "taught", "telling": "told", "thinking": "thought", "understanding": "understood",
-    "winning": "won", "writing": "wrote",
+    "being": "was",
+    "beginning": "began",
+    "breaking": "broke",
+    "bringing": "brought",
+    "building": "built",
+    "buying": "bought",
+    "catching": "caught",
+    "choosing": "chose",
+    "coming": "came",
+    "cutting": "cut",
+    "dealing": "dealt",
+    "digging": "dug",
+    "doing": "did",
+    "drawing": "drew",
+    "feeling": "felt",
+    "finding": "found",
+    "getting": "got",
+    "giving": "gave",
+    "going": "went",
+    "having": "had",
+    "hitting": "hit",
+    "holding": "held",
+    "keeping": "kept",
+    "knowing": "knew",
+    "laying": "laid",
+    "leading": "led",
+    "leaving": "left",
+    "letting": "let",
+    "losing": "lost",
+    "making": "made",
+    "meaning": "meant",
+    "meeting": "met",
+    "paying": "paid",
+    "putting": "put",
+    "reading": "read",
+    "running": "ran",
+    "saying": "said",
+    "seeing": "saw",
+    "seeking": "sought",
+    "selling": "sold",
+    "sending": "sent",
+    "setting": "set",
+    "shooting": "shot",
+    "showing": "showed",
+    "sitting": "sat",
+    "speaking": "spoke",
+    "spending": "spent",
+    "splitting": "split",
+    "standing": "stood",
+    "sticking": "stuck",
+    "taking": "took",
+    "teaching": "taught",
+    "telling": "told",
+    "thinking": "thought",
+    "understanding": "understood",
+    "winning": "won",
+    "writing": "wrote",
 }
-NOT_VERBS = {"anything", "billing", "ceiling", "evening", "everything", "morning", "nothing", "pricing", "something",
-             "spring", "string", "thing", "things"}
+NOT_VERBS = {
+    "anything",
+    "billing",
+    "ceiling",
+    "evening",
+    "everything",
+    "morning",
+    "nothing",
+    "pricing",
+    "something",
+    "spring",
+    "string",
+    "thing",
+    "things",
+}
+
 
 def compaction_note(data: dict[str, Any]) -> str:
     if data.get("error"):
         return "Context compaction skipped: " + str(data["error"])
     head = "Context nearly full, compacted as a fallback" if data.get("fallback") else "Context compacted"
-    return (f"{head}: {int(data.get('tokens_before') or 0):,} → "
-            f"~{int(data.get('estimated_tokens_after') or 0):,} tokens; original transcript archived")
+    return (
+        f"{head}: {int(data.get('tokens_before') or 0):,} → "
+        f"~{int(data.get('estimated_tokens_after') or 0):,} tokens; original transcript archived"
+    )
+
 
 def past_tense(title: str) -> str:
-    """"Clarifying the task" -> "Clarified the task": a reasoning step's title once the step is over. Only a leading
+    """ "Clarifying the task" -> "Clarified the task": a reasoning step's title once the step is over. Only a leading
     -ing word changes (and one joined to it by "and" or "or"); anything else is left as it is."""
     words = title.split(" ")
 
@@ -145,13 +220,18 @@ def past_tense(title: str) -> str:
         if not low.endswith("ing") or len(low) < 5 or not low.isalpha() or low in NOT_VERBS:
             return None
         for prefix in ("", "re", "un", "over", "out", "mis", "under"):
-            if low.startswith(prefix) and low[len(prefix):] in IRREGULAR:
-                done = prefix + IRREGULAR[low[len(prefix):]]
+            if low.startswith(prefix) and low[len(prefix) :] in IRREGULAR:
+                done = prefix + IRREGULAR[low[len(prefix) :]]
                 break
         else:
             stem = low[:-3]
-            done = (stem[:-1] + "ied" if stem.endswith("y") and stem[-2:-1] not in "aeiou" else
-                    stem + "d" if stem.endswith("e") else stem + "ed")
+            done = (
+                stem[:-1] + "ied"
+                if stem.endswith("y") and stem[-2:-1] not in "aeiou"
+                else stem + "d"
+                if stem.endswith("e")
+                else stem + "ed"
+            )
         return done.capitalize() if word[0].isupper() else done
 
     first = past(words[0]) if words else None
@@ -163,12 +243,15 @@ def past_tense(title: str) -> str:
             words[i + 1] = joined
     return " ".join(words)
 
+
 def size_text(n: int) -> str:
     """A file's size as people read it: "512 bytes", "12 KB", "3.4 MB" (an image under a kilobyte read "0 KB")."""
     return f"{n} bytes" if n < 1024 else f"{n // 1024} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
+
 def kfmt(n: float) -> str:
     return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.1f}K" if n >= 1e3 else f"{int(n)}"
+
 
 def edit_note(data: dict[str, Any]) -> str:
     """What a context edit did, in tokens: "48.2K → ≈9.6K tokens (-80%)"; in items when no request has reported
@@ -183,11 +266,13 @@ def edit_note(data: dict[str, Any]) -> str:
         note += f" · {images:+d} image{'s' if abs(images) != 1 else ''}"
     return note
 
+
 def viewed_note(viewed: list[dict[str, Any]]) -> str:
     """The images a model put into its context to view them: "2 images · 1400×954, 1400×954"."""
     sizes = [f"{v['w']}×{v['h']}" if v.get("w") else f"{v.get('kb', 0)} KB" for v in viewed]
     shown = ", ".join(sizes[:3]) + (f", +{len(sizes) - 3}" if len(sizes) > 3 else "")
     return f"{len(viewed)} image{'s' if len(viewed) != 1 else ''} · {shown}"
+
 
 def cost_text(agent: Agent, long: bool = True) -> str:
     m = agent.meta
@@ -197,20 +282,28 @@ def cost_text(agent: Agent, long: bool = True) -> str:
         return f"≈${m['cost_usd']:.2f}" + (" at API prices" if long else "")
     return f"${m['cost_usd']:.2f}"
 
+
 def status_text(agent: Agent) -> str:
     m, cfg = agent.meta, agent.cfg
     cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
     cost = f" · {cost_text(agent)}" if cost_text(agent) else ""
     window = cfg.get("context_window")
-    used = (f"{kfmt(m['last_context_tokens'])}/{kfmt(window)} ({100 * m['last_context_tokens'] / window:.0f}%)"
-            if window else kfmt(m["last_context_tokens"]))
-    return (f"{cfg['model']} · {cfg.get('reasoning_effort')} · context {used} · "
-            f"session in {kfmt(m['input_tokens'])}{cached} out {kfmt(m['output_tokens'])}{cost}")
+    used = (
+        f"{kfmt(m['last_context_tokens'])}/{kfmt(window)} ({100 * m['last_context_tokens'] / window:.0f}%)"
+        if window
+        else kfmt(m["last_context_tokens"])
+    )
+    return (
+        f"{cfg['model']} · {cfg.get('reasoning_effort')} · context {used} · "
+        f"session in {kfmt(m['input_tokens'])}{cached} out {kfmt(m['output_tokens'])}{cost}"
+    )
+
 
 def context_share(agent: Agent) -> float | None:
     """The share of the context window the last request used, or None before the first one."""
     window, used = agent.cfg.get("context_window"), agent.meta.get("last_context_tokens") or 0
     return min(1.0, used / window) if window and used else None
+
 
 def footer_parts(agent: Agent) -> tuple[str, str]:
     """The footer around its context bar: model and effort before it, cost after."""
@@ -220,13 +313,21 @@ def footer_parts(agent: Agent) -> tuple[str, str]:
         after.append(cost_text(agent, long=False))
     return f"{cfg.get('model')} · {cfg.get('reasoning_effort')}", " · ".join(after)
 
+
 def key_text(env: str) -> str:
     """The key a session signs with, named as /status lists the credentials: "NAME saved" or "NAME in the
     environment" ("" for none)."""
-    return f"{env} in the environment" if env and os.environ.get(env) else f"{env} saved" if \
-        env and providers.api_key(env) else ""
+    return (
+        f"{env} in the environment"
+        if env and os.environ.get(env)
+        else f"{env} saved"
+        if env and providers.api_key(env)
+        else ""
+    )
 
-NAME_A_KEY = "--api-key-env names one"     # ends what plan_text says of another address that is sent no key
+
+NAME_A_KEY = "--api-key-env names one"  # ends what plan_text says of another address that is sent no key
+
 
 def plan_text(agent: Agent) -> str:
     """How this session signs its requests: which credential, and the service when it is not the provider's own
@@ -240,8 +341,13 @@ def plan_text(agent: Agent) -> str:
     unnamed = f"no API key{via}: {NAME_A_KEY}" if via and not env else ""
     if provider == "anthropic":
         key = key_text(env)
-        return (f"Anthropic API{via} · {key}" if key else f"Anthropic API · {unnamed}" if unnamed
-                else "Anthropic API · no key: fhl login anthropic")
+        return (
+            f"Anthropic API{via} · {key}"
+            if key
+            else f"Anthropic API · {unnamed}"
+            if unnamed
+            else "Anthropic API · no key: fhl login anthropic"
+        )
     if provider == "openai-chat":
         return f"{agent.cfg.get('api_base') or 'set api_base'} · {key_text(env) or 'no API key'}"
     kind = agent.meta.get("auth") or ""
@@ -253,6 +359,7 @@ def plan_text(agent: Agent) -> str:
         return f"Using an API key{via}"
     return unnamed[0].upper() + unnamed[1:] if unnamed else "Not signed in: /login, or set OPENAI_API_KEY"
 
+
 def user_item_text(item: Any) -> str:
     """The text of a message the person sent (any provider's format); "" for other items."""
     if not isinstance(item, dict) or item.get("role") != "user":
@@ -262,10 +369,12 @@ def user_item_text(item: Any) -> str:
         return content
     return " ".join(str(b.get("text", "")) for b in content or [] if isinstance(b, dict))
 
+
 def short_path(p: Path) -> str:
     home = str(Path.home())
     s = str(p)
-    return "~" + s[len(home):] if s == home or s.startswith(home + os.sep) else s
+    return "~" + s[len(home) :] if s == home or s.startswith(home + os.sep) else s
+
 
 # ---- Markdown in the terminal ------------------------------------------------------------------------------------- #
 # headings bold (the first level also italic and underlined) without their #s; code blocks unindented and unboxed;
@@ -275,6 +384,7 @@ class _Heading(Heading):
         self.text.justify = "left"
         yield self.text
 
+
 class _CodeBlock(CodeBlock):
     def __rich_console__(self, console: Console, options: Any) -> Any:
         code = str(self.text).rstrip()
@@ -282,6 +392,7 @@ class _CodeBlock(CodeBlock):
             yield Text(code, style="markdown.code")
             return
         yield Syntax(code, self.lexer_name, theme=self.theme, word_wrap=True, background_color="default")
+
 
 class _ListItem(ListItem):
     def render_bullet(self, console: Console, options: Any) -> Any:
@@ -295,10 +406,13 @@ class _ListItem(ListItem):
         width = len(str(last_number)) + 2
         lines = console.render_lines(self.elements, options.update(width=options.max_width - width), style=self.style)
         for first, line in loop_first(lines):
-            yield Segment(f"{number}.".ljust(width) if first else " " * width,
-                          console.get_style("markdown.item.number", default="none"))
+            yield Segment(
+                f"{number}.".ljust(width) if first else " " * width,
+                console.get_style("markdown.item.number", default="none"),
+            )
             yield from line
             yield Segment("\n")
+
 
 class _Table(TableElement):
     def __rich_console__(self, console: Console, options: Any) -> Any:
@@ -313,18 +427,27 @@ class _Table(TableElement):
                 table.add_row(*[cell.content for cell in row.cells])
         yield table
 
+
 class _Rule(HorizontalRule):
     def __rich_console__(self, console: Console, options: Any) -> Any:
         yield Text("---", style="markdown.hr")
 
+
 class Md(Markdown):
     elements: ClassVar[dict[str, Any]] = {
-        **Markdown.elements, "heading_open": _Heading, "fence": _CodeBlock, "code_block": _CodeBlock,
-        "list_item_open": _ListItem, "table_open": _Table, "hr": _Rule}
+        **Markdown.elements,
+        "heading_open": _Heading,
+        "fence": _CodeBlock,
+        "code_block": _CodeBlock,
+        "list_item_open": _ListItem,
+        "table_open": _Table,
+        "hr": _Rule,
+    }
 
     def __init__(self, text: str, code_theme: Any = "ansi_dark") -> None:
         # show links as text and address: terminal hyperlinks (OSC 8) came out of the full screen as "8;id=…;https://…"
         super().__init__(clean(text), code_theme=code_theme, hyperlinks=False)
+
 
 class Deferred:
     """A renderable built when it is drawn, at the width it is drawn at: the full screen draws its log again when
@@ -332,8 +455,8 @@ class Deferred:
 
     def __init__(self, build: Any, tag: str = "") -> None:
         self.build = build
-        self.redraw: Any = None              # set by the full screen's log once printed there
-        self.tag = tag                       # "user": a message of yours, which Alt-↑ and Alt-↓ move between
+        self.redraw: Any = None  # set by the full screen's log once printed there
+        self.tag = tag  # "user": a message of yours, which Alt-↑ and Alt-↓ move between
 
     def bind(self, redraw: Any) -> None:
         self.redraw = redraw
@@ -346,17 +469,21 @@ class Deferred:
     def __rich_console__(self, console: Console, options: Any) -> Any:
         yield self.build()
 
+
 # a run of shell commands is summed up by kind: what it searched, read and listed, and what else it ran
-KINDS = {"search": ("Searching for", "Searched for", "pattern", "patterns"),
-         "read": ("Reading", "Read", "file", "files"),
-         "list": ("Listing", "Listed", "directory", "directories"),
-         "run": ("Running", "Ran", "shell command", "shell commands")}
+KINDS = {
+    "search": ("Searching for", "Searched for", "pattern", "patterns"),
+    "read": ("Reading", "Read", "file", "files"),
+    "list": ("Listing", "Listed", "directory", "directories"),
+    "run": ("Running", "Ran", "shell command", "shell commands"),
+}
 SEARCH = {"grep", "rg", "ag", "ack", "find", "fd", "git grep"}
 READ = {"cat", "head", "tail", "less", "more", "nl", "wc", "bat"}
 LIST = {"ls", "tree", "du", "exa", "eza"}
 
 # writes to a file (not to /dev/null or another descriptor): `cat > f << EOF` writes, it does not read
 WRITES = re.compile(r"(?<![0-9&])>>?\s*(?!/dev/null\b|&)\S|\btee\b|\bsed\s+(?:-\w+\s+)*-i|\s-(?:delete|exec)\b")
+
 
 def command_kind(command: str) -> str:
     """search, read, list or run, from the first command that is not a cd or an export. What writes a file is run."""
@@ -369,6 +496,7 @@ def command_kind(command: str) -> str:
         first = "git grep" if words[:2] == ["git", "grep"] else words[0]
         return "search" if first in SEARCH else "read" if first in READ else "list" if first in LIST else "run"
     return "run"
+
 
 def summary_text(commands: list[str], active: bool) -> Text:
     """ "Read 2 files, ran 1 shell command", or while one runs "Reading 2 files, running 1 shell command…"."""
@@ -388,23 +516,31 @@ def summary_text(commands: list[str], active: bool) -> Text:
         t.append("…")
     return t
 
-ESCAPES = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]"
-                     r"|[\x00-\x08\x0b-\x1f\x7f]")
+
+ESCAPES = re.compile(
+    r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]"
+    r"|[\x00-\x08\x0b-\x1f\x7f]"
+)
+
 
 def plain_line(line: str) -> str:
     """A line of a command's output as text to show in a cell grid: its colours and other escapes left out."""
     return ESCAPES.sub("", line.expandtabs(4))
+
 
 def clean(text: Any) -> str:
     """Text from the model or a command with terminal control sequences removed: written raw, they act on the
     terminal (clear the screen, move the cursor, set the clipboard) instead of being read. Newlines and tabs stay."""
     return ESCAPES.sub("", str(text))
 
+
 def paste_lines(data: str) -> int:
     """Lines in pasted text as an editor counts them: a newline at the end starts no line of its own."""
     return data.rstrip("\n").count("\n") + 1
 
-STOPPED = "[stopped]"     # the result of a command the person stopped with Esc, which never sent one
+
+STOPPED = "[stopped]"  # the result of a command the person stopped with Esc, which never sent one
+
 
 def bash_parts(result: str) -> tuple[str, bool, str]:
     """A bash result as (output, succeeded, status such as "2.0s" or "exit 1 · 2.0s")."""
@@ -415,23 +551,27 @@ def bash_parts(result: str) -> tuple[str, bool, str]:
     parts = tail.strip("[]").split(", ") if tail else ["not run"]
     return body, ok, " · ".join(parts[1:] if ok else parts)
 
+
 class Commands:
     """The shell commands between two other things on the thread, shown as one summary line once they are done."""
 
     def __init__(self) -> None:
-        self.calls: list[dict[str, Any]] = []      # command, result (None while it runs)
+        self.calls: list[dict[str, Any]] = []  # command, result (None while it runs)
         self.done = False
         self.block: Deferred | None = None
         self.printed = False
+
 
 def tail_lines(body: str, limit: int, hint: str = "") -> list[str]:
     """The last *limit* lines of a command's output, where a failure says why; what is left out is counted first."""
     lines = body.rstrip("\n").splitlines()
     if len(lines) <= limit:
         return lines
-    return [f"… +{len(lines) - limit + 1} earlier lines{hint}"] + lines[-(limit - 1):]
+    return [f"… +{len(lines) - limit + 1} earlier lines{hint}"] + lines[-(limit - 1) :]
+
 
 _rich_wrap = Text.wrap
+
 
 def _wrap(self: Text, console: Console, width: int, **kwargs: Any) -> Lines:
     """Text.wrap, and on the full screen a mark at the end of each line it wrapped, which a copy joins to the next
@@ -462,7 +602,9 @@ def _wrap(self: Text, console: Console, width: int, **kwargs: Any) -> Lines:
         out.extend(lines)
     return out
 
+
 Text.wrap = _wrap  # type: ignore[method-assign]
+
 
 def gutter(console: Console, mark: Text, body: Any, rest: Text | None = None) -> Text:
     """*body* rendered beside *mark* (before its first line) and *rest* (before the others; blank by default),
@@ -470,7 +612,9 @@ def gutter(console: Console, mark: Text, body: Any, rest: Text | None = None) ->
     rest = rest if rest is not None else Text(" " * mark.cell_len)
     screen = isinstance(console.file, tui.ScreenLog)
     rows = []
-    for line in console.render_lines(body, console.options.update(width=max(console.width - mark.cell_len, 10)), pad=False):
+    for line in console.render_lines(
+        body, console.options.update(width=max(console.width - mark.cell_len, 10)), pad=False
+    ):
         segs = [seg for seg in line if not seg.control]
         while segs and not segs[-1].text.rstrip() and not _shaded(segs[-1]):
             segs.pop()
@@ -486,19 +630,22 @@ def gutter(console: Console, mark: Text, body: Any, rest: Text | None = None) ->
         if i:
             out.append("\n")
         out.append_text(mark if i == 0 else rest)
-        if screen:                         # a copy starts after it: the thread and the › are not the text
+        if screen:  # a copy starts after it: the thread and the › are not the text
             out.append(tui.TEXT_START)
         for seg in segs:
             out.append(seg.text, seg.style)
     return out
 
+
 def _shaded(seg: Segment) -> bool:
     bg = seg.style.bgcolor if seg.style else None
     return bg is not None and not bg.is_default
 
+
 def shimmer(text: str, now: float, p: dict[str, str], theme: str) -> list[tuple[str, str]]:
     """*text* with a slow band of light running along it, in the accent's own hue."""
     return [(f"fg:{c}", ch) for c, ch in zip(meter.shimmer(len(text), now, p, theme == "dark"), text)]
+
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class Spinner:
@@ -524,10 +671,12 @@ class Spinner:
         def spin() -> None:
             i = 0
             while not stop.wait(0.12):
-                self.stream.write("\r" + self.paint(FRAMES[i % len(FRAMES)],
-                                                    f"{label}… {tui.duration(time.time() - t0)}") + "\033[K")
+                self.stream.write(
+                    "\r" + self.paint(FRAMES[i % len(FRAMES)], f"{label}… {tui.duration(time.time() - t0)}") + "\033[K"
+                )
                 self.stream.flush()
                 i += 1
+
         self._stop, self._thread = stop, threading.Thread(target=spin, daemon=True)
         self._thread.start()
 
@@ -540,6 +689,7 @@ class Spinner:
             self.stream.write("\r\033[K")
             self.stream.flush()
 
+
 class Renderer:
     """Shows what the agent does. *live* (interactive): a tool call is printed once it ends, with its outcome, while
     the input area shows it running; otherwise its header is printed when it starts."""
@@ -547,47 +697,58 @@ class Renderer:
     THINKING = ("titles", "full", "off")
     TITLE = re.compile(r"^\s*\*\*(.+?)\*\*\s*", re.DOTALL)
 
-    def __init__(self, console: Console, thinking: str = "titles", draw_spinner: bool = True, *, live: bool = False,
-                 workdir: Path | None = None, theme: str | None = None) -> None:
+    def __init__(
+        self,
+        console: Console,
+        thinking: str = "titles",
+        draw_spinner: bool = True,
+        *,
+        live: bool = False,
+        workdir: Path | None = None,
+        theme: str | None = None,
+    ) -> None:
         self.c = console
         self.live = live
         self.workdir = Path(workdir) if workdir else Path.cwd()
         self.spinner = Spinner(console.file, draw=draw_spinner and not live, paint=self.paint_spinner)
-        self.open: str | None = None        # "text" or "reasoning" while streamed lines are in progress
-        self.partial = ""                    # the streamed line not yet complete
-        self.md: list[str] = []              # reply lines waiting for the end of their Markdown block
-        self.fence = False                   # inside a ``` code block
-        self.in_reply = False                # the current reply already has its bullet
+        self.open: str | None = None  # "text" or "reasoning" while streamed lines are in progress
+        self.partial = ""  # the streamed line not yet complete
+        self.md: list[str] = []  # reply lines waiting for the end of their Markdown block
+        self.fence = False  # inside a ``` code block
+        self.in_reply = False  # the current reply already has its bullet
         self.thinking = thinking if thinking in self.THINKING else "titles"
-        self.summary = ""                    # the reasoning summary part being streamed
-        self.summary_shown = 0               # where the paragraph after its title starts
-        self.printed = False                 # anything on screen yet (items are separated by a line)
-        self.in_turn = False                 # inside a turn: items hang off the thread, gaps are " │"
+        self.summary = ""  # the reasoning summary part being streamed
+        self.summary_shown = 0  # where the paragraph after its title starts
+        self.printed = False  # anything on screen yet (items are separated by a line)
+        self.in_turn = False  # inside a turn: items hang off the thread, gaps are " │"
         self.last_kind: str | None = None
-        self.phase: str | None = None        # thinking | writing | tool, for the live activity line
+        self.phase: str | None = None  # thinking | writing | tool, for the live activity line
         self.phase_t0 = 0.0
         self.tool: tuple[str, dict[str, Any]] | None = None
-        self.title: str | None = None        # the reasoning step under way, shown in the activity line until it ends
+        self.title: str | None = None  # the reasoning step under way, shown in the activity line until it ends
         self.last_output: tuple[Any, str] | None = None
-        self.group: Commands | None = None      # the shell commands under way (live)
-        self.live_blocks = False             # the console can draw a printed block again (the full screen)
-        self.expanded = False                # ctrl+o on the full screen: every command with its whole output
-        self.stream_chars = 0                # streamed this turn, for the status line's token count
-        self.retrying: str | None = None     # why the model call is being tried again, for the activity line
-        self.retry_until = 0.0               # when it is tried again, for the line's countdown
-        self.heard = False                   # a byte of this model call has come back
-        self.server = "the server"           # who is waited for, by its host name
-        self.tool_file: str | None = None    # where the running command's output is being written
+        self.group: Commands | None = None  # the shell commands under way (live)
+        self.live_blocks = False  # the console can draw a printed block again (the full screen)
+        self.expanded = False  # ctrl+o on the full screen: every command with its whole output
+        self.stream_chars = 0  # streamed this turn, for the status line's token count
+        self.retrying: str | None = None  # why the model call is being tried again, for the activity line
+        self.retry_until = 0.0  # when it is tried again, for the line's countdown
+        self.heard = False  # a byte of this model call has come back
+        self.server = "the server"  # who is waited for, by its host name
+        self.tool_file: str | None = None  # where the running command's output is being written
         self._tail: tuple[Any, list[str]] = (None, [])
-        self.logc: Any = None                # the full screen's LogConsole: lets a retry take a cut reply back
+        self.logc: Any = None  # the full screen's LogConsole: lets a retry take a cut reply back
         self.call_state: tuple[Any, ...] | None = None
         self.set_theme(style.detect(theme))
 
     def paint_spinner(self, frame: str, words: str) -> str:
         """The headless activity line in the theme's colours, as far as this terminal can show them."""
         system = COLOR_SYSTEMS.get(self.c.color_system or "")
-        return (self.c.get_style("accent").render(frame, color_system=system) + " "
-                + self.c.get_style("dim").render(words, color_system=system))
+        return (
+            self.c.get_style("accent").render(frame, color_system=system)
+            + " "
+            + self.c.get_style("dim").render(words, color_system=system)
+        )
 
     def doing(self) -> str:
         """What the model is doing right now, for the activity line: the reasoning step under way by its title,
@@ -616,7 +777,7 @@ class Renderer:
             with open(path, "rb") as f:
                 f.seek(max(st.st_size - 16384, 0))
                 text = f.read().decode("utf-8", "replace")
-            if st.st_size <= 16384 and self.tool:                  # the file starts with the "$ command" line
+            if st.st_size <= 16384 and self.tool:  # the file starts with the "$ command" line
                 prefix = f"$ {self.tool[1].get('command', '')}\n"
                 text = text.removeprefix(prefix)
             lines = [line.rsplit("\r", 1)[-1] for line in text.replace("\r\n", "\n").rstrip("\n").split("\n")]
@@ -766,9 +927,17 @@ class Renderer:
                 self.logc.drop_from(mark)
                 streamed = False
         reason = str(data.get("reason") or "")
-        status = (f"HTTP {data['status']}" if data.get("status") else "connection cut" if "cut" in reason
-                  else "connection refused" if "refused" in reason
-                  else "no answer" if "answer" in reason or "reach" in reason else reason or "failed")
+        status = (
+            f"HTTP {data['status']}"
+            if data.get("status")
+            else "connection cut"
+            if "cut" in reason
+            else "connection refused"
+            if "refused" in reason
+            else "no answer"
+            if "answer" in reason or "reach" in reason
+            else reason or "failed"
+        )
         detail = str(data.get("detail") or "")
         if "refused" in reason and not data.get("status"):
             detail = f"is the server running at {self.server}?"
@@ -777,8 +946,11 @@ class Renderer:
         if data.get("waiting_for_network"):
             self.retrying = "Waiting for network · " + self.retrying
         if not fallback:
-            self.retrying += (f" · {data.get('layer', 'stream')} retry {attempt}/{maximum}" if maximum is not None
-                              else f" · attempt {attempt + 1}")
+            self.retrying += (
+                f" · {data.get('layer', 'stream')} retry {attempt}/{maximum}"
+                if maximum is not None
+                else f" · attempt {attempt + 1}"
+            )
         self.retry_until = data.get("retry_at") or time.time() + float(data.get("wait_s") or 0)
         if fallback:
             self.notice(self.retrying, "warn")
@@ -786,7 +958,7 @@ class Renderer:
             said = f": {data['detail']}" if data.get("detail") else ""
             count = f"retry {attempt}/{maximum}" if maximum is not None else f"attempt {attempt + 1}"
             self.notice(f"⚠ {data.get('reason')}{said}; retrying in {data.get('wait_s', 0):.1f}s ({count})", "warn")
-        if streamed:                               # printed where it cannot be taken back
+        if streamed:  # printed where it cannot be taken back
             self.notice("The reply was cut off; it starts again below.", "dim")
         self.spinner.start("thinking")
 
@@ -796,8 +968,13 @@ class Renderer:
             self.in_reply = False
             self.retrying, self.heard = None, False
             self.phase, self.phase_t0 = "thinking", time.time()
-            self.call_state = (self.logc.mark() if self.logc is not None else 0, self.printed, self.last_kind,
-                               self.in_reply, self.stream_chars)
+            self.call_state = (
+                self.logc.mark() if self.logc is not None else 0,
+                self.printed,
+                self.last_kind,
+                self.in_reply,
+                self.stream_chars,
+            )
             self.spinner.start("thinking")
         elif kind == "retry":
             self.retry(data)
@@ -857,7 +1034,7 @@ class Renderer:
         adds the paragraph, off shows nothing. A step cut short keeps its -ing title. The full text stays in the
         transcript either way."""
         self.find_title(final=True)
-        title, body = self.title, self.summary[self.summary_shown:].strip()
+        title, body = self.title, self.summary[self.summary_shown :].strip()
         self.title, self.summary, self.summary_shown = None, "", 0
         # the interactive conversation leaves thinking out unless /thinking full is set
         if title is None or self.thinking == "off" or (self.live and self.thinking != "full"):
@@ -867,7 +1044,7 @@ class Renderer:
         self.c.print(Text(" ◇ " + clean(past_tense(title) if finished else title)))
         if self.thinking == "full":
             for line in body.splitlines():
-                if line.strip():                          # under its title, which starts a cell left of a reply
+                if line.strip():  # under its title, which starts a cell left of a reply
                     self.c.print(self.threaded(Text(clean(line), style="dim italic"), Text(PIPE + " ", style="rule")))
         self.spinner.start("thinking")
 
@@ -876,11 +1053,12 @@ class Renderer:
         self.close_line()
         self.gap("user")
         lines = text.splitlines() or [""]
-        if len(lines) > 12:            # the end stays in sight: a question asked after a long paste is there
+        if len(lines) > 12:  # the end stays in sight: a question asked after a long paste is there
             lines = lines[:6] + [f"… {len(lines) - 9} more lines"] + lines[-3:]
         body = Text("\n".join(clean(line) for line in lines), style="bold")
         for label in attachments or []:
             body.append("\n⎿  " + label, style="dim")
+
         # a shaded band across the full width sets what you sent apart from the thread (the input stays clear)
         def band_() -> Text:
             band = Text(style="band")
@@ -888,6 +1066,7 @@ class Renderer:
                 line.pad_right(max(self.c.width - line.cell_len, 0))
                 band.append_text(Text("\n") + line if i else line)
             return band
+
         self.c.print(Deferred(band_, tag="user"), no_wrap=True, crop=True)
         self.in_turn = True
 
@@ -905,8 +1084,12 @@ class Renderer:
         self.c.print(head)
         # your own command between turns has no thread to hang on
         # you ran it to see it: most of a screen of it stays in sight, not the model's six lines
-        self.output_lines(output, "" if rc == 0 else f"exit {rc}", INDENT if self.in_turn else " " * len(INDENT),
-                          keep=max(self.c.height - 12, 20) if self.live else 40)
+        self.output_lines(
+            output,
+            "" if rc == 0 else f"exit {rc}",
+            INDENT if self.in_turn else " " * len(INDENT),
+            keep=max(self.c.height - 12, 20) if self.live else 40,
+        )
         self.last_output = (head, output)
 
     def info(self, renderable: Any, kind: str = "info") -> None:
@@ -923,7 +1106,7 @@ class Renderer:
 
     def interrupted(self) -> None:
         if self.group and self.group.calls and self.group.calls[-1]["result"] is None:
-            self.group.calls[-1]["result"] = STOPPED      # its run reads "Ran …", not "Running …", from here on
+            self.group.calls[-1]["result"] = STOPPED  # its run reads "Ran …", not "Running …", from here on
         self.settle(finished=False)
         t = Text("Interrupted", style="err")
         t.append(" · tell the model what to do instead", style="dim")
@@ -941,15 +1124,21 @@ class Renderer:
             try:
                 if args.get("timeout_s"):
                     notes.append(("dim", f" · timeout {tui.duration(float(args['timeout_s']))}"))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
             room -= 2 + sum(len(text) for _, text in notes)
             return [("shell", "$ "), ("", tui.fit(lines[0], max(room, 12))), *notes]
         shown = tui.fit(clean(json.dumps(args, ensure_ascii=False)), max(room - len(str(name)) - 2, 12))
         return [("bold", str(name)), ("", f"({shown})")]
 
-    def header(self, name: str, args: dict[str, Any], meta: Text | None = None,
-               parts: list[tuple[str, str]] | None = None, lead: str = BRANCH) -> Text:
+    def header(
+        self,
+        name: str,
+        args: dict[str, Any],
+        meta: Text | None = None,
+        parts: list[tuple[str, str]] | None = None,
+        lead: str = BRANCH,
+    ) -> Text:
         """A branch of the thread: the tool call, and on its right what came of it. On a very wide terminal the
         right edge is taken as column 110, so the outcome stays within sight of the call."""
         edge = min(self.c.width, 110) - 1
@@ -997,8 +1186,10 @@ class Renderer:
             if running:
                 running[0]["result"] = result
             body, ok, status = bash_parts(result)
-            self.last_output = (Deferred(lambda: self.header(name, args, Text(status, style="dim" if ok else "err"))),
-                                result)
+            self.last_output = (
+                Deferred(lambda: self.header(name, args, Text(status, style="dim" if ok else "err"))),
+                result,
+            )
             g.block.changed()
         elif name == "bash":
             body, ok, status = bash_parts(result)
@@ -1112,6 +1303,7 @@ class Renderer:
                 out.append(indent, style="rule")
                 out.append(clean(status), style="err")
             return out
+
         self.c.print(Deferred(build))
 
     def expand_last(self) -> None:
@@ -1128,8 +1320,10 @@ class Renderer:
         self.close_line()
         self.gap("edit")
         t = Text(" ◆ ")
-        t.append("You edited the context" if data.get("when") == "between turns" else "The model edited its own context",
-                 style="bold")
+        t.append(
+            "You edited the context" if data.get("when") == "between turns" else "The model edited its own context",
+            style="bold",
+        )
         t.append(" · ", style="dim")
         t.append(edit_note(data))
         self.c.print(t)
@@ -1140,13 +1334,26 @@ class Renderer:
         self.close_line()
         self.gap("tool")
         t0, t1 = int(data.get("tokens_before") or 0), data.get("tokens_after_est")
-        meta = Text(f"≈{'+' if t1 >= t0 else '-'}{kfmt(abs(t1 - t0))} tokens", style="dim") if t0 and t1 is not None else None
-        self.c.print(self.header("view_image", {}, meta, parts=[("accent", "◉ "), ("", "Viewed " + viewed_note(data["viewed"]))]))
+        meta = (
+            Text(f"≈{'+' if t1 >= t0 else '-'}{kfmt(abs(t1 - t0))} tokens", style="dim")
+            if t0 and t1 is not None
+            else None
+        )
+        self.c.print(
+            self.header("view_image", {}, meta, parts=[("accent", "◉ "), ("", "Viewed " + viewed_note(data["viewed"]))])
+        )
 
     # ---- replay of a resumed session ---------------------------------------------------------------------------- #
     def cut_note(self) -> None:
-        self.c.print(self.threaded(Text("… the rest of this reply was not kept in the log (sessions before this "
-                                        "version cut long replies)", style="dim"), Text(PIPE + "  ", style="rule")))
+        self.c.print(
+            self.threaded(
+                Text(
+                    "… the rest of this reply was not kept in the log (sessions before this version cut long replies)",
+                    style="dim",
+                ),
+                Text(PIPE + "  ", style="rule"),
+            )
+        )
 
     def replay(self, entry: dict[str, Any]) -> None:
         k = entry["kind"]
@@ -1156,7 +1363,7 @@ class Renderer:
         elif k == "assistant":
             self.close_line()
             self.in_reply = False
-            self.write(entry["text"] + "\n", "text")        # the same Markdown blocks as when it streamed
+            self.write(entry["text"] + "\n", "text")  # the same Markdown blocks as when it streamed
             self.close_line()
             if entry.get("partial"):
                 self.cut_note()
@@ -1167,10 +1374,16 @@ class Renderer:
             if entry.get("partial"):
                 self.cut_note()
         elif k == "edit":
-            data = {"when": "between turns" if entry["you"] else "", "before": entry["before"], "after": entry["after"],
-                    "tokens_before": entry.get("tokens_before"), "tokens_after_est": entry.get("tokens_after_est"),
-                    "images_before": entry.get("images_before"), "images_after": entry.get("images_after"),
-                    "viewed": entry.get("viewed")}
+            data = {
+                "when": "between turns" if entry["you"] else "",
+                "before": entry["before"],
+                "after": entry["after"],
+                "tokens_before": entry.get("tokens_before"),
+                "tokens_after_est": entry.get("tokens_after_est"),
+                "images_before": entry.get("images_before"),
+                "images_after": entry.get("images_after"),
+                "viewed": entry.get("viewed"),
+            }
             self.images_viewed(data) if data["viewed"] else self.context_edit(data)
         elif k in ("compaction", "compaction_failed"):
             self.notice(compaction_note(entry), "warn" if entry.get("error") else "dim")
@@ -1179,13 +1392,16 @@ class Renderer:
         elif k == "turn_end" and entry.get("status") not in (None, "replied", "done"):
             self.close_turn(Text(f"{entry['status']}: {entry.get('summary') or ''}".rstrip(": "), style="err"))
         elif k == "bash" and entry.get("stopped") and not entry.get("result") and "_truncated" not in entry["args"]:
-            self.tool_start("bash", entry["args"])          # stopped with Esc: "Ran … · stopped", as it read live
+            self.tool_start("bash", entry["args"])  # stopped with Esc: "Ran … · stopped", as it read live
             self.tool_end("bash", entry["args"], STOPPED)
         elif k == "bash" and entry.get("result") and "_truncated" not in entry["args"]:
             # as it looked live: the call, its status, and the head and tail of the output
             r = entry["result"]
-            tail = (f"[killed after {r.get('duration_s')}s timeout]" if r.get("killed")
-                    else f"[exit {r.get('exit_code')}, {float(r.get('duration_s') or 0):.1f}s]")
+            tail = (
+                f"[killed after {r.get('duration_s')}s timeout]"
+                if r.get("killed")
+                else f"[exit {r.get('exit_code')}, {float(r.get('duration_s') or 0):.1f}s]"
+            )
             self.tool_start("bash", entry["args"])
             self.tool_end("bash", entry["args"], export.bash_output(entry).rstrip("\n") + "\n" + tail)
         elif k in ("bash", "apply_patch", "view_image"):
@@ -1194,6 +1410,7 @@ class Renderer:
             self.gap("tool")
             args = entry["args"] if "_truncated" not in entry["args"] else {"command": entry["args"]["_truncated"]}
             self.c.print(Deferred(lambda: self.header(k, args, None if ok and r else Text("failed", style="err"))))
+
 
 # ----------------------------------------------------------------------------------------------------------------- #
 def said_item(provider: str, text: str) -> dict[str, Any] | None:
@@ -1207,20 +1424,40 @@ def said_item(provider: str, text: str) -> dict[str, Any] | None:
         return {"role": "assistant", "content": [{"type": "text", "text": text}]}
     return None
 
+
 class Interactive:
     """The input stays at the bottom while the model works in a background thread. Enter while it works sends a
     message for its next step; Esc or Ctrl-C stops the turn; Ctrl-D quits when idle."""
 
-    BUSY_OK: ClassVar[set[str]] = {"/help", "/status", "/usage", "/thinking", "/theme", "/skills", "/diff",
-                                    "/copy", "/quit", "/vim", "/mouse"}
+    BUSY_OK: ClassVar[set[str]] = {
+        "/help",
+        "/status",
+        "/usage",
+        "/thinking",
+        "/theme",
+        "/skills",
+        "/diff",
+        "/copy",
+        "/quit",
+        "/vim",
+        "/mouse",
+    }
 
-    def __init__(self, session_dir: Path, cwd: Path, *, console: Console | None = None,
-                 pt_input: Any = None, pt_output: Any = None, first: str | None = None,
-                 overrides: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        session_dir: Path,
+        cwd: Path,
+        *,
+        console: Console | None = None,
+        pt_input: Any = None,
+        pt_output: Any = None,
+        first: str | None = None,
+        overrides: dict[str, Any] | None = None,
+    ) -> None:
         self.cwd = cwd
         # --model, --effort and the rest as given to this process: /new and /fork keep them, as the first one had
         self.overrides = dict(overrides or {})
-        self.hidden_steps = 0                            # of a resumed session, not drawn (ctrl+o draws them)
+        self.hidden_steps = 0  # of a resumed session, not drawn (ctrl+o draws them)
         # in a terminal the session runs on one fixed full screen: what it prints goes to a log
         # shown above the input, which stays at the bottom; scrolling moves through the log, never the terminal
         self.log: tui.ScreenLog | None = None
@@ -1228,13 +1465,24 @@ class Interactive:
         if console is None and sys.stdout.isatty() and sys.stdin.isatty():
             self.log = tui.ScreenLog(on_change=lambda: self.refresh())
             probe = Console()
-            console = Console(file=self.log, force_terminal=True, color_system=probe.color_system,  # ty: ignore[invalid-argument-type]
-                              width=probe.width, highlight=False)
-            self.logc = tui.LogConsole(console, self.log)   # keeps every print, to draw the log again
+            console = Console(
+                file=self.log,  # ty: ignore[invalid-argument-type]
+                force_terminal=True,
+                color_system=probe.color_system,  # ty: ignore[invalid-argument-type]
+                width=probe.width,
+                highlight=False,
+            )
+            self.logc = tui.LogConsole(console, self.log)  # keeps every print, to draw the log again
         self.c = console or Console(highlight=False)
         settings = fhl_config.load_settings()
-        self.renderer = Renderer(self.c, thinking=str(settings.get("show_thinking", "titles")), draw_spinner=False,
-                                 live=True, workdir=cwd, theme=settings.get("theme"))
+        self.renderer = Renderer(
+            self.c,
+            thinking=str(settings.get("show_thinking", "titles")),
+            draw_spinner=False,
+            live=True,
+            workdir=cwd,
+            theme=settings.get("theme"),
+        )
         self.theme_setting = str(settings.get("theme") or "auto")
         self.terminal_theme: TerminalTheme | None = None
         tui.mouse_capture[0] = settings.get("mouse", True) is not False
@@ -1250,24 +1498,25 @@ class Interactive:
         self.turn_t0 = 0.0
         self.queued: list[str] = []
         self.queue_lock = threading.RLock()
-        self.sent_as: dict[str, str] = {}       # a queued message as typed -> as the model gets it (@ expanded)
+        self.sent_as: dict[str, str] = {}  # a queued message as typed -> as the model gets it (@ expanded)
         self.images: dict[int, tuple[str, bytes]] = {}
-        self.image_paths: dict[int, str] = {}          # an image pasted as a file: its path, for the history
+        self.image_paths: dict[int, str] = {}  # an image pasted as a file: its path, for the history
         self.pastes: dict[int, str] = {}
         self.prefill = ""
         self.model_cache: dict[tuple[Any, Any], list[str]] = {}
         self.resumed = False
         self.context_estimate: tuple[float, Any] | None = None
         self.hold_lock = threading.RLock()
-        self.held: list[tuple[str, dict[str, Any]]] | None = None   # events printed after the stage's line
+        self.held: list[tuple[str, dict[str, Any]]] | None = None  # events printed after the stage's line
         self.stage_closed = threading.Event()
-        self.snap_lock = threading.Lock()                 # one git at a time in the snapshot repository
-        self._last_snap: threading.Event | None = None    # latest background snapshot, awaited by undo/rewind/diff
-        self.asking: str | None = None                    # the question on screen in place of the input, by its title
-        self.status_cmd = hooks.StatusLineCommand(self.status_payload, cwd, on_update=self.refresh,
-                                                   idle=lambda: not self.busy)
+        self.snap_lock = threading.Lock()  # one git at a time in the snapshot repository
+        self._last_snap: threading.Event | None = None  # latest background snapshot, awaited by undo/rewind/diff
+        self.asking: str | None = None  # the question on screen in place of the input, by its title
+        self.status_cmd = hooks.StatusLineCommand(
+            self.status_payload, cwd, on_update=self.refresh, idle=lambda: not self.busy
+        )
         self.open(session_dir)
-        self.setup_due = fhl_config.credentials_problem(self.agent.cfg) is not None   # the sign-in is offered once
+        self.setup_due = fhl_config.credentials_problem(self.agent.cfg) is not None  # the sign-in is offered once
         # `fhl "task"`: sent at once, or waiting in the input while the person signs in first
         self.first = None if self.setup_due else first
         if first and self.setup_due:
@@ -1277,9 +1526,9 @@ class Interactive:
         self.dir = session_dir
         self.agent = Agent(session_dir)
         self.agent.log_to_stderr = False
-        self.agent.login_hint = "/login"           # a failed sign-in is fixed from here, without leaving
+        self.agent.login_hint = "/login"  # a failed sign-in is fixed from here, without leaving
         self.agent.observer = self.observe
-        self.agent.steerable = True                # someone types here: a message can steer a running response
+        self.agent.steerable = True  # someone types here: a message can steer a running response
         hooks.attach(self.agent, session_dir, self.cwd)
         self.resumed = bool(self.agent.start())
         self.fresh = not self.resumed or not self.agent.items
@@ -1287,7 +1536,7 @@ class Interactive:
         self.renderer.server = urlparse_host(self.agent.cfg.get("api_base"))
         self.snaps = Snapshots(session_dir, Path(self.agent.cfg.get("workdir") or self.cwd))
         self.snap_warned = False
-        self._said, self._said_at = "", -1                # the reply being streamed, and the items before it
+        self._said, self._said_at = "", -1  # the reply being streamed, and the items before it
         self.status_cmd.trigger()
 
     def observe(self, kind: str, data: dict[str, Any]) -> None:
@@ -1300,13 +1549,13 @@ class Interactive:
         elif kind == "stream" and data.get("event") == "response.output_text.delta":
             self._said += (data.get("data") or {}).get("delta", "")
         elif kind in ("retry", "transport_fallback", "compaction_start", "compaction", "compaction_failed"):
-            self._said = ""                               # the call streams the whole reply again
+            self._said = ""  # the call streams the whole reply again
         with self.hold_lock:
             if kind == "transcript_edit" and self.held is None and self.context_edited(data):
                 return
-            if kind == "transcript_edit":                 # one stage at a time: a second edit just moves the bar
+            if kind == "transcript_edit":  # one stage at a time: a second edit just moves the bar
                 self.context_edited(data, play=False)
-            if self.held is not None:                     # the stage is up: the scrollback waits for its line
+            if self.held is not None:  # the stage is up: the scrollback waits for its line
                 self.held.append((kind, data))
                 return
         self.renderer(kind, data)
@@ -1325,8 +1574,13 @@ class Interactive:
             return False
         self.held = []
         self.stage_closed.clear()
-        self.prompt.play_slam(before, after, edit_note(data), by_model=data.get("when") != "between turns",
-                              on_done=lambda: self.release(("transcript_edit", data)))
+        self.prompt.play_slam(
+            before,
+            after,
+            edit_note(data),
+            by_model=data.get("when") != "between turns",
+            on_done=lambda: self.release(("transcript_edit", data)),
+        )
         return True
 
     def release(self, first: tuple[str, dict[str, Any]] | None = None) -> None:
@@ -1342,7 +1596,7 @@ class Interactive:
         if self.held is None:
             return
         if cut and self.prompt:
-            self.prompt.slam = None                       # its ticker stops and releases what it held
+            self.prompt.slam = None  # its ticker stops and releases what it held
         self.stage_closed.wait(meter.TOTAL / meter.FPS + 1)
 
     @property
@@ -1386,7 +1640,7 @@ class Interactive:
             parts.append("esc to interrupt")
         doing = "Stopping" if self.stopping else r.doing()
         while len(parts) > 1 and tui.get_cwidth(doing) + len("  " + " · ".join(parts)) + 5 > width:
-            parts.pop()                                   # what is being done comes before the key and the count
+            parts.pop()  # what is being done comes before the key and the count
         tail = "  " + " · ".join(parts)
         doing = tui.fit(doing, max(width - len(tail) - 6, 12))
         out += shimmer(doing if doing.endswith("…") else doing + "…", now, p, r.theme)
@@ -1395,19 +1649,28 @@ class Interactive:
         if tool and tool[0] == "bash":
             clock = " · " + tui.duration(now - started)
             first = (str(tool[1].get("command", "")).strip().splitlines() or [""])[0]
-            out += [("class:rule", "\n" + PIPE + "  "), ("class:shell", "$ "),
-                    ("", tui.fit(first, max(width - 8 - len(clock), 12))), ("class:dim", clock)]
+            out += [
+                ("class:rule", "\n" + PIPE + "  "),
+                ("class:shell", "$ "),
+                ("", tui.fit(first, max(width - 8 - len(clock), 12))),
+                ("class:dim", clock),
+            ]
             # the tail of what it has written so far (ctrl+o shows all of it, above)
             for line in [] if r.expanded and self.logc is not None else r.live_tail(TAIL_LINES):
-                out += [("class:rule", "\n" + PIPE + "    "),
-                        ("class:dim", tui.fit(plain_line(line), max(width - 8, 12)))]
+                out += [
+                    ("class:rule", "\n" + PIPE + "    "),
+                    ("class:dim", tui.fit(plain_line(line), max(width - 8, 12))),
+                ]
         for n, text in enumerate(self.queued):
             first = text.splitlines()[0] if text else ""
             note = " · at the next step"
-            if n == len(self.queued) - 1 and tui.get_cwidth(first) + len(note) + 26 <= width:   # only where it fits
+            if n == len(self.queued) - 1 and tui.get_cwidth(first) + len(note) + 26 <= width:  # only where it fits
                 note += " · ↑ takes it back"
-            out += [("class:rule", "\n" + PIPE + "  "), ("class:accent", "↳ "),
-                    ("class:dim", tui.fit(first, max(width - 8 - len(note), 12)) + note)]
+            out += [
+                ("class:rule", "\n" + PIPE + "  "),
+                ("class:accent", "↳ "),
+                ("class:dim", tui.fit(first, max(width - 8 - len(note), 12)) + note),
+            ]
         return out
 
     @property
@@ -1512,12 +1775,15 @@ class Interactive:
             return
         self.renderer.expanded = not self.renderer.expanded
         if self.renderer.expanded and self.hidden_steps and not self.busy:
-            self.redraw_conversation(every=True)          # the earlier steps of a resumed session too
+            self.redraw_conversation(every=True)  # the earlier steps of a resumed session too
             self.flash("Showing every step and command · ctrl+o to fold the commands")
             return
         self.logc.reflow(self.c.width, force=True)
-        self.flash("Showing every command and its output · ctrl+o to fold" if self.renderer.expanded
-                   else "Commands folded · ctrl+o to show them")
+        self.flash(
+            "Showing every command and its output · ctrl+o to fold"
+            if self.renderer.expanded
+            else "Commands folded · ctrl+o to show them"
+        )
 
     def flash(self, text: str) -> None:
         if self.prompt:
@@ -1527,10 +1793,18 @@ class Interactive:
     def make_prompt(self) -> tui.InputArea:
         auth.data_home().mkdir(parents=True, exist_ok=True)
         settings = fhl_config.load_settings()
-        area = tui.InputArea(self, commands=COMMANDS, files=inputs.FileIndex(self.cwd),
-                             history=inputs.ProjectHistory(str(auth.data_home() / "history"), self.cwd), style=self.style,
-                             needs_arg=NEEDS_ARG, input=self.pt_input, output=self.pt_output, log=self.log,
-                             vim=settings.get("editor_mode") == "vim")
+        area = tui.InputArea(
+            self,
+            commands=COMMANDS,
+            files=inputs.FileIndex(self.cwd),
+            history=inputs.ProjectHistory(str(auth.data_home() / "history"), self.cwd),
+            style=self.style,
+            needs_arg=NEEDS_ARG,
+            input=self.pt_input,
+            output=self.pt_output,
+            log=self.log,
+            vim=settings.get("editor_mode") == "vim",
+        )
         kind = settings.get("context_bar")
         area.bar_kind = kind if kind in meter.KINDS else "wide"
         return area
@@ -1538,7 +1812,7 @@ class Interactive:
     def banner(self) -> None:
         """The welcome at the top of a clean page, then the resumed conversation if there is one."""
         if self.log is not None:
-            pass                                   # the full screen starts empty
+            pass  # the full screen starts empty
         elif self.c.is_terminal:
             # start on a clean page: clear the screen and the scrollback, so the shell
             # commands that came before are gone and the welcome sits at the top
@@ -1557,7 +1831,7 @@ class Interactive:
         what a glance is for. A long folder keeps its end, which is what tells it apart."""
         cfg, plan = self.agent.cfg, plan_text(self.agent).split(" · Manage")[0].removeprefix("Using ")
         provider = str(cfg.get("provider") or "openai-responses")
-        drawn = not c.options.ascii_only and c.width >= brand.WIDTH + 24      # the f needs braille, and some room
+        drawn = not c.options.ascii_only and c.width >= brand.WIDTH + 24  # the f needs braille, and some room
         room = c.width - (brand.WIDTH + 5 if drawn else 2) - 1
         parts = [str(cfg.get("model")), str(cfg.get("reasoning_effort"))]
         extra = ([provider] if provider != "openai-responses" else []) + [plan]
@@ -1568,8 +1842,11 @@ class Interactive:
         if tui.get_cwidth(where) > room:
             where = "…" + tui.cells(where, tui.get_cwidth(where) - room + 1, tui.get_cwidth(where))
         lines = [about, Text(where, style="dim")]
-        c.print(Deferred(lambda: Group(*brand.banner(self.renderer.p, package_version("fhl"), lines, drawn=drawn))),
-                overflow="ellipsis", no_wrap=True)
+        c.print(
+            Deferred(lambda: Group(*brand.banner(self.renderer.p, package_version("fhl"), lines, drawn=drawn))),
+            overflow="ellipsis",
+            no_wrap=True,
+        )
 
     def replay(self, resumed: bool = True, every: bool = False) -> None:
         """The conversation so far, drawn as it looked live: each turn closed by its receipt ("Worked for …", as
@@ -1581,7 +1858,7 @@ class Interactive:
         if self.hidden_steps:
             r.notice(f"… {self.hidden_steps} earlier steps · ctrl+o shows them (/export the whole session)")
             entries = entries[-REPLAY_STEPS:]
-            while entries and entries[0]["kind"] != "user":     # from the start of a turn, not halfway into one
+            while entries and entries[0]["kind"] != "user":  # from the start of a turn, not halfway into one
                 self.hidden_steps += 1
                 entries.pop(0)
         started = last = None
@@ -1603,8 +1880,11 @@ class Interactive:
             return
         head, tail = footer_parts(self.agent)
         share = context_share(self.agent)
-        self.renderer.notice(f"Resumed · {self.agent.meta['turn']} model calls so far · {head}"
-                             + (f" · {share:.0%} context" if share else "") + (f" · {tail}" if tail else ""))
+        self.renderer.notice(
+            f"Resumed · {self.agent.meta['turn']} model calls so far · {head}"
+            + (f" · {share:.0%} context" if share else "")
+            + (f" · {tail}" if tail else "")
+        )
 
     def refresh_models_later(self) -> None:
         def work() -> None:
@@ -1616,17 +1896,19 @@ class Interactive:
                         self.set_session_config("context_window", window)
             except Exception:  # noqa: BLE001, S110  (offline or signed out: the built-in table stays in use)
                 pass
+
         threading.Thread(target=work, name="fhl-models", daemon=True).start()
 
     def run(self) -> int:
         from prompt_toolkit.patch_stdout import patch_stdout
+
         if self.log is not None:
-            sys.stdout.write("\x1b[?1049h")    # the alternate screen, left once at the end
+            sys.stdout.write("\x1b[?1049h")  # the alternate screen, left once at the end
             sys.stdout.flush()
         self.banner()
         self.refresh_models_later()
         if connections.saved_models(self.agent.cfg) is None:
-            warm_models(self.agent.cfg)              # /model and Alt-P then open at once
+            warm_models(self.agent.cfg)  # /model and Alt-P then open at once
         self.prompt = self.make_prompt()
         self.pt_input, self.pt_output = self.prompt.app.input, self.prompt.app.output
         self.terminal_theme = TerminalTheme(self.pt_input, self.pt_output, self.terminal_appearance)
@@ -1657,8 +1939,9 @@ class Interactive:
         m = self.agent.meta
         used = [f"{kfmt(m['input_tokens'])} in · {kfmt(m['output_tokens'])} out"] if m.get("input_tokens") else []
         cost = cost_text(self.agent, long=False)
-        return " · ".join(["Session saved", *used, *([cost] if cost else []),
-                           f"fhl -c resumes it here (or --resume {self.dir.name})"])
+        return " · ".join(
+            ["Session saved", *used, *([cost] if cost else []), f"fhl -c resumes it here (or --resume {self.dir.name})"]
+        )
 
     def follow_output(self) -> None:
         """With ctrl+o open, the running command's whole output grows in the log as it comes."""
@@ -1666,8 +1949,15 @@ class Interactive:
             time.sleep(0.5)
             r = self.renderer
             g = r.group
-            if r.expanded and g is not None and g.block is not None and g.printed and r.tool_file \
-                    and g.calls and g.calls[-1]["result"] is None:
+            if (
+                r.expanded
+                and g is not None
+                and g.block is not None
+                and g.printed
+                and r.tool_file
+                and g.calls
+                and g.calls[-1]["result"] is None
+            ):
                 g.block.changed()
 
     def loop(self, patch_stdout: Any) -> int:
@@ -1675,7 +1965,7 @@ class Interactive:
         # inline, output from the working thread appears above the input; on the full screen it goes to the log
         with patch_stdout(raw=True) if self.log is None else contextlib.nullcontext():
             while True:
-                if self.setup_due:                      # nothing to sign a request with: offer the ways to get it
+                if self.setup_due:  # nothing to sign a request with: offer the ways to get it
                     self.setup_due = False
                     self.login()
                     continue
@@ -1688,7 +1978,7 @@ class Interactive:
                     text, self.first = (self.first, None) if self.first else (self.prompt.read(prefill), None)
                 except KeyboardInterrupt:
                     continue
-                except EOFError:                        # (while the model works the input asked first, in a flash)
+                except EOFError:  # (while the model works the input asked first, in a flash)
                     break
                 if text == tui.REWIND:
                     self.rewind()
@@ -1696,7 +1986,7 @@ class Interactive:
                 if text == tui.HISTORY:
                     self.search_history()
                     continue
-                if text == tui.MODEL:                   # Alt-P
+                if text == tui.MODEL:  # Alt-P
                     self.prefill = self.prompt.left
                     self.handle("/model")
                     continue
@@ -1753,22 +2043,25 @@ class Interactive:
             return None
         cmd = stripped.split()[0] if stripped and not literal else ""
         if cmd in ALIASES:
-            stripped = ALIASES[cmd] + stripped[len(cmd):]
+            stripped = ALIASES[cmd] + stripped[len(cmd) :]
             cmd = ALIASES[cmd]
         if stripped.startswith("/") and cmd in COMMANDS:
             self.renderer.command(stripped)
             if self.busy and cmd not in self.BUSY_OK:
                 # it cannot run mid-turn; back in the input, Enter runs it once the model is done
                 self.prefill = stripped
-                self.renderer.info(Text(f"{cmd} runs once the model is done; it is back in the input (esc stops "
-                                        "the model)", style="dim"))
+                self.renderer.info(
+                    Text(
+                        f"{cmd} runs once the model is done; it is back in the input (esc stops the model)", style="dim"
+                    )
+                )
                 return None
             try:
                 return self.command(stripped)
-            except fhl_config.SettingsError as exc:      # config.json broke while the session was open
+            except fhl_config.SettingsError as exc:  # config.json broke while the session was open
                 self.say(f"Not saved as a default: {exc}", "err")
                 return None
-            except OSError as exc:                    # a path that is not there, an editor that is not: said, not fatal
+            except OSError as exc:  # a path that is not there, an editor that is not: said, not fatal
                 where = f": {exc.filename}" if exc.filename else ""
                 self.say(f"{cmd} failed, {exc.strerror or exc}{where}", "err")
                 return None
@@ -1781,10 +2074,10 @@ class Interactive:
             self.renderer.command(stripped)
             meant = f" Did you mean {near[0]}?" if near else ""
             self.say(f"No command {cmd}.{meant} /help lists them; a space first sends it to the model.", "warn")
-            self.prefill = stripped                   # to correct: a guess put there, Enter would run it (/quit)
+            self.prefill = stripped  # to correct: a guess put there, Enter would run it (/quit)
             return None
         if not self.busy and fhl_config.credentials_problem(self.agent.cfg):
-            self.prefill = text                       # the message waits in the input while the person signs in
+            self.prefill = text  # the message waits in the input while the person signs in
             if self.login():
                 self.say("Your message is back in the input: Enter sends it.", "dim")
             return None
@@ -1792,8 +2085,11 @@ class Interactive:
         with self.queue_lock:
             if self.busy:
                 if images:
-                    self.renderer.notice("Images go with a new message once the model is done (esc stops it); your "
-                                         "message is back in the input.", "warn")
+                    self.renderer.notice(
+                        "Images go with a new message once the model is done (esc stops it); your "
+                        "message is back in the input.",
+                        "warn",
+                    )
                     self.prefill = text
                     return None
                 self.queued.append(text)
@@ -1815,16 +2111,17 @@ class Interactive:
         limit = int(self.agent.cfg.get("tool_output_max_chars") or 40000)
         procs: list[Any] = []
         try:
-            if self.prompt is None:                       # no screen to keep alive (a test, a pipe)
+            if self.prompt is None:  # no screen to keep alive (a test, a pipe)
                 rc, output = inputs.run_shell(command, self.cwd, limit)
             else:
                 # in a thread, with a line saying it runs: the screen froze, and Esc could not stop it
                 # (it has no keyboard: an editor or a password prompt waits until Esc)
                 chunks: list[bytes] = []
-                done, got = self.wait(f"Running {command.splitlines()[0][:48]}",
-                                      lambda: inputs.run_shell(command, self.cwd, limit, started=procs.append,
-                                                               output=chunks),
-                                      tail=lambda: inputs.shown_so_far(chunks))
+                done, got = self.wait(
+                    f"Running {command.splitlines()[0][:48]}",
+                    lambda: inputs.run_shell(command, self.cwd, limit, started=procs.append, output=chunks),
+                    tail=lambda: inputs.shown_so_far(chunks),
+                )
                 if not done:
                     if procs:
                         inputs.stop_shell(procs[0])
@@ -1844,8 +2141,11 @@ class Interactive:
             try:
                 self.agent.add_user_context(shared)
             except SessionBusy:
-                self.renderer.notice("The model is working on this session in another fhl window or terminal; "
-                                     "this output was not shared.", "warn")
+                self.renderer.notice(
+                    "The model is working on this session in another fhl window or terminal; "
+                    "this output was not shared.",
+                    "warn",
+                )
                 return
         later = "at its next step" if self.busy else "with your next message"
         self.renderer.info(Text(f"The model will see this output {later} (!! runs without sharing).", style="dim"))
@@ -1856,8 +2156,10 @@ class Interactive:
 
     def menu_commands(self) -> dict[str, str]:
         """The `/` menu: fhl's internal commands and the built-in message commands /init and /review."""
-        mine = {"/" + c["name"]: c["description"]
-                for c in commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)}
+        mine = {
+            "/" + c["name"]: c["description"]
+            for c in commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)
+        }
         return {**COMMANDS, **mine}
 
     def start_turn(self, text: str, images: list[tuple[str, bytes]] | None = None) -> None:
@@ -1876,7 +2178,7 @@ class Interactive:
                         break
                     attached = []
                     with self.queue_lock:
-                        leftovers = self.agent.take_inbox()   # sent after the model's last step: the next message
+                        leftovers = self.agent.take_inbox()  # sent after the model's last step: the next message
                         if leftovers:
                             self.queued.clear()
                     message = "\n\n".join(leftovers) if leftovers else None
@@ -1905,8 +2207,12 @@ class Interactive:
                 restored.append(queued.pop(index) if index is not None else message)
             self.sent_as.clear()
             if restored:
-                self.renderer.info(Text("Not sent: " + " / ".join(t.splitlines()[0][:60] for t in restored)
-                                        + " · back in the input", style="dim"))
+                self.renderer.info(
+                    Text(
+                        "Not sent: " + " / ".join(t.splitlines()[0][:60] for t in restored) + " · back in the input",
+                        style="dim",
+                    )
+                )
                 if self.prompt is not None and self.prompt.app.is_running:
                     self.prompt.give_back("\n\n".join(restored))
                 else:
@@ -1925,7 +2231,7 @@ class Interactive:
         rows = [(t.splitlines()[0][:200], f"+{len(t.splitlines()) - 1} lines" if "\n" in t else "") for t in sent]
         pick = self.select("Search what you sent", rows, subtitle="Type to filter · Enter puts it in the input")
         if pick is not None and left.strip() and left != sent[pick]:
-            self.prompt.buffer.history.append_string(left)        # replaced, not lost: ↑ brings it back
+            self.prompt.buffer.history.append_string(left)  # replaced, not lost: ↑ brings it back
         self.prefill = sent[pick] if pick is not None else left
 
     def take_back(self) -> str | None:
@@ -1943,8 +2249,12 @@ class Interactive:
             return
         if mode == "system" and sys.platform == "darwin":
             message = "Turn finished" if status in ("replied", "done") else f"Turn ended: {status}"
-            subprocess.run(["osascript", "-e", f'display notification "{message}" with title "fhl"'],
-                           check=False, capture_output=True, timeout=5)
+            subprocess.run(
+                ["osascript", "-e", f'display notification "{message}" with title "fhl"'],
+                check=False,
+                capture_output=True,
+                timeout=5,
+            )
         else:
             sys.stdout.write("\a")
             sys.stdout.flush()
@@ -1953,20 +2263,23 @@ class Interactive:
         app = getattr(self.prompt, "app", None)
         if app is not None and app.is_running:
             app.invalidate()
-        tui.redraw_questions()                    # a picker open over the log draws it too, as it grows
+        tui.redraw_questions()  # a picker open over the log draws it too, as it grows
 
     def send(self, text: str, images: list[tuple[str, bytes]] | None = None) -> bool:
         """Run one turn (in the working thread). Returns False when the turn was interrupted or failed."""
-        self.agent.sync()                    # turns run meanwhile by another fhl on this session come first
+        self.agent.sync()  # turns run meanwhile by another fhl on this session come first
         asked, at, sent = text, len(self.agent.items), time.time()
 
         def record(commit: str | None) -> None:
             with self.snap_lock:
-                self.save_messages(self.messages()
-                                   + [{"items": at, "commit": commit, "text": asked[:4000], "time": sent}])
+                self.save_messages(
+                    self.messages() + [{"items": at, "commit": commit, "text": asked[:4000], "time": sent}]
+                )
+
         # the snapshot of the files is taken while the model is first called: commands wait for it, the model does not
-        ready = self.snaps.checkpoint_async(tui.fit((asked.strip().splitlines() or [""])[0], 80), record,
-                                            lock=self.snap_lock)
+        ready = self.snaps.checkpoint_async(
+            tui.fit((asked.strip().splitlines() or [""])[0], 80), record, lock=self.snap_lock
+        )
         self._last_snap = ready
         self.agent.tools_gate = ready
         parts = []
@@ -1994,7 +2307,7 @@ class Interactive:
 
         try:
             status, summary = self.agent.submit(text, [p for p in parts if p], clear_cancel=False, on_cancel=stopped)
-        except (Cancelled, KeyboardInterrupt):
+        except Cancelled, KeyboardInterrupt:
             self.agent.tools_gate = None
             self._said = ""
             self.wait_stage(cut=True)
@@ -2021,29 +2334,41 @@ class Interactive:
         if self.snaps.disabled and not self.snap_warned:
             self.renderer.notice(self.snaps.disabled, "warn")
             self.snap_warned = True
-        self.wait_stage()                                 # a context edit just before the end plays out first
+        self.wait_stage()  # a context edit just before the end plays out first
         self.renderer.settle()
         self.renderer.close_line()
         elapsed = time.time() - t0
-        hooks.run_event("post_turn", {"session": self.dir.name, "cwd": str(self.cwd), "status": status,
-                                      "elapsed_s": round(elapsed, 1)}, cwd=self.cwd, blocking=False)
+        hooks.run_event(
+            "post_turn",
+            {"session": self.dir.name, "cwd": str(self.cwd), "status": status, "elapsed_s": round(elapsed, 1)},
+            cwd=self.cwd,
+            blocking=False,
+        )
         self.status_cmd.trigger()
         if status == "context_full":
-            self.renderer.close_turn(Text(f"The conversation no longer fits: {summary}. /context opens the transcript so "
-                                          "you can cut it down (the model's own edits work the same way), /new starts a "
-                                          "fresh session, /model can switch to a model with a larger window.", style="err"))
+            self.renderer.close_turn(
+                Text(
+                    f"The conversation no longer fits: {summary}. /context opens the transcript so "
+                    "you can cut it down (the model's own edits work the same way), /new starts a "
+                    "fresh session, /model can switch to a model with a larger window.",
+                    style="err",
+                )
+            )
         elif status not in ("replied", "done"):
             self.renderer.close_turn(Text(f"{status}: {summary}", style="err"))
         else:
             self.renderer.close_turn(Text.assemble(("✓ ", "ok"), (f"Worked for {tui.duration(elapsed)}", "dim")))
             if not getattr(self, "titling", False) and session.auto_titles():
-                self.titling = True                       # one try per session opened: a failed one is not repeated
+                self.titling = True  # one try per session opened: a failed one is not repeated
                 threading.Thread(target=session.auto_title, args=(self.dir,), name="fhl-title", daemon=True).start()
         self.notify(elapsed, status)
         window = self.agent.cfg.get("context_window")
         if window and self.agent.meta["last_context_tokens"] >= 0.85 * window and status != "context_full":
-            self.renderer.notice(f"The context is {100 * self.agent.meta['last_context_tokens'] / window:.0f}% full. "
-                                 "The model sees this too and can trim its transcript; /context lets you do it.", "warn")
+            self.renderer.notice(
+                f"The context is {100 * self.agent.meta['last_context_tokens'] / window:.0f}% full. "
+                "The model sees this too and can trim its transcript; /context lets you do it.",
+                "warn",
+            )
         return status in ("replied", "done")
 
     # ---- commands --------------------------------------------------------------------------------------------------- #
@@ -2057,15 +2382,32 @@ class Interactive:
     def set_config(self, key: str, value: Any) -> None:
         self.set_session_config(key, value)
         fhl_config.save_session_setting(self.agent.cfg, key, value)
-        if key in self.overrides:                       # picked since --model/--effort: /new keeps the pick
+        if key in self.overrides:  # picked since --model/--effort: /new keeps the pick
             self.overrides[key] = value
 
-    def select(self, title: str, rows: list[tuple[str, str]], initial: int = 0, subtitle: str = "",
-               filterable: bool = True, **more: Any) -> Any:
+    def select(
+        self,
+        title: str,
+        rows: list[tuple[str, str]],
+        initial: int = 0,
+        subtitle: str = "",
+        filterable: bool = True,
+        **more: Any,
+    ) -> Any:
         self.asking = title
         try:
-            return tui.select(title, rows, style=self.style, subtitle=subtitle, initial=initial, filterable=filterable,
-                              input=self.pt_input, output=self.pt_output, log=self.log, **more)
+            return tui.select(
+                title,
+                rows,
+                style=self.style,
+                subtitle=subtitle,
+                initial=initial,
+                filterable=filterable,
+                input=self.pt_input,
+                output=self.pt_output,
+                log=self.log,
+                **more,
+            )
         finally:
             self.asking = None
 
@@ -2073,8 +2415,9 @@ class Interactive:
         """Something typed without being shown (an API key). It is returned to the caller and kept nowhere here."""
         self.asking = title
         try:
-            return tui.secret(title, style=self.style, subtitle=subtitle, input=self.pt_input, output=self.pt_output,
-                              log=self.log)
+            return tui.secret(
+                title, style=self.style, subtitle=subtitle, input=self.pt_input, output=self.pt_output, log=self.log
+            )
         finally:
             self.asking = None
 
@@ -2083,16 +2426,24 @@ class Interactive:
         *tail* gives what a command has written so far, shown under it."""
         self.asking = label
         try:
-            return tui.wait(label, work, style=self.style, input=self.pt_input, output=self.pt_output, log=self.log,
-                            tail=tail)
+            return tui.wait(
+                label, work, style=self.style, input=self.pt_input, output=self.pt_output, log=self.log, tail=tail
+            )
         finally:
             self.asking = None
 
     def ask(self, title: str, subtitle: str = "", default: str = "") -> str | None:
         self.asking = title
         try:
-            return tui.ask(title, style=self.style, subtitle=subtitle, default=default, input=self.pt_input,
-                           output=self.pt_output, log=self.log)
+            return tui.ask(
+                title,
+                style=self.style,
+                subtitle=subtitle,
+                default=default,
+                input=self.pt_input,
+                output=self.pt_output,
+                log=self.log,
+            )
         finally:
             self.asking = None
 
@@ -2104,7 +2455,7 @@ class Interactive:
         """Each message that started a turn: where the transcript stood before it, and the files' checkpoint."""
         try:
             return json.loads((self.dir / "messages.json").read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError, ValueError:
             return []
 
     def save_messages(self, records: list[dict[str, Any]]) -> None:
@@ -2130,12 +2481,18 @@ class Interactive:
             self.say("Nothing to rewind yet.", "dim")
             return
         records = self.messages()
-        offset = len(shown) - len(records)                 # records line up with the newest messages
+        offset = len(shown) - len(records)  # records line up with the newest messages
         firsts = [(e["text"].strip().splitlines() or [""])[0] for e in shown]
-        rows = [(first, tui.ago(records[i - offset]["time"]) if 0 <= i - offset < len(records) else "")
-                for i, first in enumerate(firsts)]
-        pick = self.select("Rewind", rows, initial=len(rows) - 1,
-                           subtitle="Go back to before one of your messages: the conversation, the files, or both")
+        rows = [
+            (first, tui.ago(records[i - offset]["time"]) if 0 <= i - offset < len(records) else "")
+            for i, first in enumerate(firsts)
+        ]
+        pick = self.select(
+            "Rewind",
+            rows,
+            initial=len(rows) - 1,
+            subtitle="Go back to before one of your messages: the conversation, the files, or both",
+        )
         if pick is None:
             return
         record = records[pick - offset] if 0 <= pick - offset < len(records) else None
@@ -2148,20 +2505,28 @@ class Interactive:
             except SnapshotError:
                 changes = []
         files = f"{len(changes)} file{'s' * (len(changes) != 1)}"
-        options = ([("Restore code and conversation", f"{files} and everything from this message on")]
-                   if changes and cut is not None else [])
+        options = (
+            [("Restore code and conversation", f"{files} and everything from this message on")]
+            if changes and cut is not None
+            else []
+        )
         options += [("Restore conversation", "keep the files as they are")] if cut is not None else []
         options += [("Restore code", f"{files}; keep the conversation")] if changes else []
         if not options:
-            self.say("Nothing to restore: the files have not changed since, and a context edit took this message "
-                     "out of the transcript.", "dim")
+            self.say(
+                "Nothing to restore: the files have not changed since, and a context edit took this message "
+                "out of the transcript.",
+                "dim",
+            )
             return
         options.append(("Never mind", ""))
         choice = self.select(f"Rewind to before “{tui.fit(firsts[pick], 50)}”", options, filterable=False)
         if choice is None or options[choice][0] == "Never mind":
             return
         what = options[choice][0]
-        listing = ", ".join(p for _, p in changes[:20]) + (f" and {len(changes) - 20} more" if len(changes) > 20 else "")
+        listing = ", ".join(p for _, p in changes[:20]) + (
+            f" and {len(changes) - 20} more" if len(changes) > 20 else ""
+        )
         if "code" in what and record:
             try:
                 try:
@@ -2178,21 +2543,31 @@ class Interactive:
             self.agent.save_transcript()
             self.agent.journal("rewind", users=pick)
             self.agent.save_meta()
-            self.save_messages(records[:max(pick - offset, 0)])
+            self.save_messages(records[: max(pick - offset, 0)])
             self.fresh = self.fresh or cut == 0
             self.context_estimate = None
             if "code" not in what and changes:
-                self.agent.notes.append("[harness] the user rewound the conversation to before one of their messages; "
-                                        f"the files kept the changes made after it: {listing}.")
+                self.agent.notes.append(
+                    "[harness] the user rewound the conversation to before one of their messages; "
+                    f"the files kept the changes made after it: {listing}."
+                )
             self.prefill = text
             self.redraw_conversation()
         elif "code" in what:
-            self.agent.notes.append(f"[harness] the user put the files back as they were before their message "
-                                    f"“{firsts[pick][:80]}”: {listing}.")
-        self.say(f"Rewound to before “{tui.fit(firsts[pick], 60)}”: " + {
-            "Restore code and conversation": f"the conversation and {files}",
-            "Restore conversation": "the conversation; the files stay as they are",
-            "Restore code": f"{files}; the conversation stays"}[what] + ".", "ok")
+            self.agent.notes.append(
+                f"[harness] the user put the files back as they were before their message "
+                f"“{firsts[pick][:80]}”: {listing}."
+            )
+        self.say(
+            f"Rewound to before “{tui.fit(firsts[pick], 60)}”: "
+            + {
+                "Restore code and conversation": f"the conversation and {files}",
+                "Restore conversation": "the conversation; the files stay as they are",
+                "Restore code": f"{files}; the conversation stays",
+            }[what]
+            + ".",
+            "ok",
+        )
 
     def redraw_conversation(self, every: bool = False) -> None:
         """After a rewind, the full screen shows the conversation as it now is (*every*: all of its steps)."""
@@ -2219,18 +2594,32 @@ class Interactive:
     def overwrite_ok(self, exc: SnapshotConflict) -> bool:
         self.say(str(exc), "warn")
         # No first: Enter by habit must not overwrite the person's own work
-        return self.select("Overwrite those changes too?", [("No, keep my changes", "nothing is restored"),
-                                                           ("Yes, overwrite them", "/undo right after puts them back")],
-                           filterable=False) == 1
+        return (
+            self.select(
+                "Overwrite those changes too?",
+                [
+                    ("No, keep my changes", "nothing is restored"),
+                    ("Yes, overwrite them", "/undo right after puts them back"),
+                ],
+                filterable=False,
+            )
+            == 1
+        )
 
     def put_back(self) -> bool:
         """After a forced rewind: offer the person's overwritten changes back. True when that was the undo."""
         before, paths = self.snaps.overwritten or ("", [])
         self.snaps.overwritten = None
         listing = ", ".join(paths[:20]) + (f" and {len(paths) - 20} more" if len(paths) > 20 else "")
-        if not paths or self.select(f"Put back your changes to {tui.fit(listing, 60)} that the rewind replaced?",
-                                    [("No, undo the last turn instead", ""), ("Yes, put them back", "")],
-                                    filterable=False) != 1:
+        if (
+            not paths
+            or self.select(
+                f"Put back your changes to {tui.fit(listing, 60)} that the rewind replaced?",
+                [("No, undo the last turn instead", ""), ("Yes, put them back", "")],
+                filterable=False,
+            )
+            != 1
+        ):
             return False
         try:
             done = self.snaps.restore_paths(before, paths)
@@ -2269,8 +2658,12 @@ class Interactive:
             listing.append(f"\n  … {len(changes) - 30} more", style="dim")
         self.renderer.info(listing)
         # No first: Enter by habit must not put files back
-        if self.select("Undo these changes?", [("No, keep them", ""), ("Yes, restore these files", "")],
-                       filterable=False) != 1:
+        if (
+            self.select(
+                "Undo these changes?", [("No, keep them", ""), ("Yes, restore these files", "")], filterable=False
+            )
+            != 1
+        ):
             self.say("Kept.", "dim")
             return
         try:
@@ -2284,15 +2677,18 @@ class Interactive:
             self.say(f"The files could not be restored: {exc}", "err")
             return
         files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
-        self.agent.notes.append(f"[harness] the user undid the file changes made since their message "
-                                f"“{last['label']}”; these files are back to their earlier state: {files}.")
+        self.agent.notes.append(
+            f"[harness] the user undid the file changes made since their message "
+            f"“{last['label']}”; these files are back to their earlier state: {files}."
+        )
         files = f"{len(done)} file{'s' * (len(done) != 1)}"
         self.say(f"Undone: {files} restored. The model will be told with your next message.", "ok")
 
     def help(self) -> None:
         """The commands by what they are for, then the keys in as many columns as the width takes."""
+
         def build() -> Any:
-            room = self.c.width - 4                      # beside the margin and the keys' own indent
+            room = self.c.width - 4  # beside the margin and the keys' own indent
             table = Table.grid(padding=(0, 2))
             table.add_column(no_wrap=True)
             table.add_column(style="dim")
@@ -2310,13 +2706,14 @@ class Interactive:
             for _ in range(cols):
                 grid.add_column(style="accent", no_wrap=True, min_width=key_w)
                 grid.add_column(style="dim", no_wrap=True, min_width=what_w)
-            for r in range(rows):                        # down the columns, as the footer's `?` lists them
+            for r in range(rows):  # down the columns, as the footer's `?` lists them
                 cells: list[str] = []
                 for c in range(cols):
                     i = c * rows + r
                     cells += list(keys[i]) if i < len(keys) else ["", ""]
                 grid.add_row(*cells)
             return Group(table, Text(""), Text("Keys", style="title"), Padding(grid, (0, 0, 0, 2)))
+
         self.renderer.info(Deferred(build))
 
     def credentials(self) -> list[str]:
@@ -2328,8 +2725,11 @@ class Interactive:
         chatgpt = self.agent.meta.get("auth") == "chatgpt" or plan_signs(self.agent.cfg)
         env = str(self.agent.cfg.get("api_key_env") or "")
         if acct and acct.get("refresh_token"):
-            found.append(f"ChatGPT sign-in ({acct.get('email') or acct.get('subject')})"
-                         + ("" if acct.get("plan_usage") else ", plan usage not enabled") + (" (in use)" * chatgpt))
+            found.append(
+                f"ChatGPT sign-in ({acct.get('email') or acct.get('subject')})"
+                + ("" if acct.get("plan_usage") else ", plan usage not enabled")
+                + (" (in use)" * chatgpt)
+            )
         saved = store.api_keys()
         for name in sorted({v[2] for v in cli.KEY_SERVICES.values()} | set(saved)):
             used = " (in use)" if name == env and not chatgpt else ""
@@ -2341,6 +2741,7 @@ class Interactive:
 
     def status(self) -> None:
         from fhl import mcp
+
         m, cfg = self.agent.meta, self.agent.cfg
         grid = Table.grid(padding=(0, 3))
         grid.add_column(style="dim", no_wrap=True)
@@ -2348,18 +2749,27 @@ class Interactive:
         window = cfg.get("context_window")
         used = m["last_context_tokens"]
         cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
-        grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {cfg.get('provider') or 'openai-responses'}")
+        grid.add_row(
+            "Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {cfg.get('provider') or 'openai-responses'}"
+        )
         grid.add_row("Account", plan_text(self.agent))
         grid.add_row("Credentials", " · ".join(self.credentials()) or Text("none: /login", style="warn"))
         grid.add_row("Context", f"{used:,} tokens" + (f" of {window:,} ({100 * used / window:.0f}%)" if window else ""))
-        grid.add_row("This session", f"model calls {m['model_calls']} · tool calls {m['tool_calls']} · context edits "
-                                     f"{m['transcript_edits']}")
-        grid.add_row("Tokens", f"in {m['input_tokens']:,}{cached} · out {m['output_tokens']:,}" +
-                     (f" · {cost_text(self.agent)}" if cost_text(self.agent) else ""))
+        grid.add_row(
+            "This session",
+            f"model calls {m['model_calls']} · tool calls {m['tool_calls']} · context edits {m['transcript_edits']}",
+        )
+        grid.add_row(
+            "Tokens",
+            f"in {m['input_tokens']:,}{cached} · out {m['output_tokens']:,}"
+            + (f" · {cost_text(self.agent)}" if cost_text(self.agent) else ""),
+        )
         servers = len(mcp.servers(fhl_config.load_settings()))
         skills = len(session.skills(self.cwd, cfg.get("project_instructions", True) is not False))
-        grid.add_row("Extras", f"{servers} MCP server{'s' * (servers != 1)} (/mcp) · "
-                               f"{skills} skill{'s' * (skills != 1)} (/skills)")
+        grid.add_row(
+            "Extras",
+            f"{servers} MCP server{'s' * (servers != 1)} (/mcp) · {skills} skill{'s' * (skills != 1)} (/skills)",
+        )
         grid.add_row("Session", short_path(self.dir))
         self.renderer.info(grid)
 
@@ -2380,15 +2790,19 @@ class Interactive:
                 current = str(self.agent.cfg["model"])
                 if models:
                     rows = [(m, "current" if m == current else "") for m in models]
-                    pick = self.select("Model", rows, initial=models.index(current) if current in models else 0,
-                                       subtitle="Used for this session and new ones · type a name the list "
-                                                "does not have to use it",
-                                       typed=("Use “{}”", "a name the service did not list"))
+                    pick = self.select(
+                        "Model",
+                        rows,
+                        initial=models.index(current) if current in models else 0,
+                        subtitle="Used for this session and new ones · type a name the list does not have to use it",
+                        typed=("Use “{}”", "a name the service did not list"),
+                    )
                     # a typed name was asked for as it is: not asked about again
                     arg = pick if isinstance(pick, str) else models[pick] if pick is not None else ""
                     if isinstance(pick, str):
                         self.model_cache.setdefault(
-                            (self.agent.cfg.get("provider"), self.agent.cfg.get("api_base")), []).append(pick)
+                            (self.agent.cfg.get("provider"), self.agent.cfg.get("api_base")), []
+                        ).append(pick)
                 else:
                     self.say("/model NAME switches to another model.", "dim")
             elif arg != self.agent.cfg.get("model"):
@@ -2396,17 +2810,21 @@ class Interactive:
                 known = self.models()
                 if known and arg not in known:
                     close = difflib.get_close_matches(arg, known, n=3, cutoff=0.4)
-                    rows = [(m, "") for m in close] + [(f"Use {arg} anyway", "the service did not list it"),
-                                                       ("Keep " + str(self.agent.cfg["model"]), "")]
-                    pick = self.select(f"{arg} is not a model this service lists", rows,
-                                       subtitle="Did you mean one of these?" if close else "")
-                    arg = (close[pick] if pick is not None and pick < len(close)
-                           else arg if pick == len(close) else "")
+                    rows = [(m, "") for m in close] + [
+                        (f"Use {arg} anyway", "the service did not list it"),
+                        ("Keep " + str(self.agent.cfg["model"]), ""),
+                    ]
+                    pick = self.select(
+                        f"{arg} is not a model this service lists",
+                        rows,
+                        subtitle="Did you mean one of these?" if close else "",
+                    )
+                    arg = close[pick] if pick is not None and pick < len(close) else arg if pick == len(close) else ""
             gw = self.agent.cfg.get("gateway")
             route = fhl_config.gateway_route(arg, gw) if arg and gw else None
             if route and route["provider"] != self.agent.provider.name:
                 had_items = bool(self.agent.items)
-                try:                                     # e.g. GPT -> Claude: the transcript changes format
+                try:  # e.g. GPT -> Claude: the transcript changes format
                     self.agent.switch_api(arg, **route)
                 except ValueError as exc:
                     self.say(str(exc), "err")
@@ -2415,8 +2833,11 @@ class Interactive:
                     for k, v in route.items():
                         self.set_session_config(k, v)
                     if had_items:
-                        self.say(f"Switched to the {providers.FORMAT_NAMES[route['provider']]} API; the transcript "
-                                 "was converted and earlier reasoning left out.", "dim")
+                        self.say(
+                            f"Switched to the {providers.FORMAT_NAMES[route['provider']]} API; the transcript "
+                            "was converted and earlier reasoning left out.",
+                            "dim",
+                        )
             if arg:
                 effort = self.agent.cfg.get("reasoning_effort")
                 self.set_config("model", arg)
@@ -2426,9 +2847,12 @@ class Interactive:
                 self.set_session_config("context_window", self.agent.cfg["context_window"])
                 offered = fhl_config.model_efforts(self.agent.cfg)
                 if self.agent.cfg.get("reasoning_effort") != effort and offered:
-                    self.say(f"Reasoning effort: {effort_label(effort, offered)} → "
-                             f"{effort_label(self.agent.cfg.get('reasoning_effort'), offered)} "
-                             f"({arg} takes {efforts_text(offered)})", "dim")
+                    self.say(
+                        f"Reasoning effort: {effort_label(effort, offered)} → "
+                        f"{effort_label(self.agent.cfg.get('reasoning_effort'), offered)} "
+                        f"({arg} takes {efforts_text(offered)})",
+                        "dim",
+                    )
             self.say(f"Model: {self.agent.cfg['model']}")
             self.status_cmd.trigger()
         elif cmd == "/effort":
@@ -2437,13 +2861,16 @@ class Interactive:
             if not offered:
                 self.say(f"The reasoning effort of {model} cannot be set.", "dim")
                 return None
-            if arg == "off" or (arg == "on" and offered == ["none", "high"]):    # the names the picker shows
+            if arg == "off" or (arg == "on" and offered == ["none", "high"]):  # the names the picker shows
                 arg = "none" if arg == "off" else "high"
             if not arg:
                 current = str(self.agent.cfg.get("reasoning_effort"))
-                pick = self.select("Reasoning effort", [(effort_label(e, offered), "current" if e == current else "")
-                                                        for e in offered],
-                                   initial=offered.index(current) if current in offered else 0, filterable=False)
+                pick = self.select(
+                    "Reasoning effort",
+                    [(effort_label(e, offered), "current" if e == current else "") for e in offered],
+                    initial=offered.index(current) if current in offered else 0,
+                    filterable=False,
+                )
                 arg = offered[pick] if pick is not None else ""
             if arg in offered:
                 self.set_config("reasoning_effort", arg)
@@ -2454,10 +2881,17 @@ class Interactive:
         elif cmd == "/thinking":
             modes = Renderer.THINKING
             if not arg:
-                about = {"titles": "not in the conversation (the default; -p prints one line per step)",
-                         "full": "each step's whole summary in the conversation", "off": "nothing anywhere"}
-                pick = self.select("Reasoning summaries", [(m, about[m]) for m in modes],
-                                   initial=modes.index(self.renderer.thinking), filterable=False)
+                about = {
+                    "titles": "not in the conversation (the default; -p prints one line per step)",
+                    "full": "each step's whole summary in the conversation",
+                    "off": "nothing anywhere",
+                }
+                pick = self.select(
+                    "Reasoning summaries",
+                    [(m, about[m]) for m in modes],
+                    initial=modes.index(self.renderer.thinking),
+                    filterable=False,
+                )
                 arg = modes[pick] if pick is not None else self.renderer.thinking
             if arg not in modes:
                 self.say(f"use one of: {', '.join(modes)}", "err")
@@ -2470,9 +2904,15 @@ class Interactive:
             about = {"auto": "follow terminal appearance; /theme auto refreshes the background"}
             current = self.theme_setting if self.theme_setting in names else "auto"
             if not arg:
-                pick = self.select("Theme", [(n, " · ".join(t for t in ("current" if n == current else "",
-                                                                         about.get(n, "")) if t))
-                                             for n in names], initial=names.index(current), filterable=False)
+                pick = self.select(
+                    "Theme",
+                    [
+                        (n, " · ".join(t for t in ("current" if n == current else "", about.get(n, "")) if t))
+                        for n in names
+                    ],
+                    initial=names.index(current),
+                    filterable=False,
+                )
                 arg = names[pick] if pick is not None else ""
             if arg in names:
                 self.theme_setting = arg
@@ -2492,17 +2932,25 @@ class Interactive:
             if self.prompt is not None:
                 self.prompt.set_vim(on)
             fhl_config.save_setting("editor_mode", "vim" if on else "emacs")
-            self.say("Vim keys in the input: Esc for normal mode (Esc there stops the model), i to type again. "
-                     "/vim turns them off." if on else "The usual keys in the input again.", "dim")
+            self.say(
+                "Vim keys in the input: Esc for normal mode (Esc there stops the model), i to type again. "
+                "/vim turns them off."
+                if on
+                else "The usual keys in the input again.",
+                "dim",
+            )
         elif cmd == "/mouse":
             on = (arg == "on") if arg in ("on", "off") else not tui.mouse_capture[0]
             tui.mouse_capture[0] = on
             fhl_config.save_setting("mouse", on)
             self.refresh()
-            self.say("Mouse on: the wheel scrolls the conversation and a drag copies (Option-drag selects as the "
-                     "terminal does). /mouse turns it off." if on else
-                     "Mouse off: select and copy as the terminal does; PgUp and PgDn scroll. /mouse turns it on.",
-                     "dim")
+            self.say(
+                "Mouse on: the wheel scrolls the conversation and a drag copies (Option-drag selects as the "
+                "terminal does). /mouse turns it off."
+                if on
+                else "Mouse off: select and copy as the terminal does; PgUp and PgDn scroll. /mouse turns it on.",
+                "dim",
+            )
         elif cmd == "/fork":
             self.fork()
         elif cmd == "/status":
@@ -2512,7 +2960,7 @@ class Interactive:
             path = self.dir / "transcript.json"
             before = path.read_bytes() if path.exists() else b""
             subprocess.call(shlex.split(editor) + [str(path)])
-            if self.log is not None:              # the editor may have left the alternate screen
+            if self.log is not None:  # the editor may have left the alternate screen
                 sys.stdout.write("\x1b[?1049h")
                 sys.stdout.flush()
             if (path.read_bytes() if path.exists() else b"") == before:
@@ -2542,7 +2990,11 @@ class Interactive:
                 self.say("Usage: /rename <title>", "dim")
         elif cmd == "/export":
             target = Path(arg).expanduser() if arg else self.cwd / f"fhl-{self.dir.name}.html"
-            text = session.export_markdown(self.dir) if target.suffix.lower() in (".md", ".markdown") else export.export_html(self.dir)
+            text = (
+                session.export_markdown(self.dir)
+                if target.suffix.lower() in (".md", ".markdown")
+                else export.export_html(self.dir)
+            )
             target.write_text(text, encoding="utf-8")
             link = Text("Saved ")
             link.append(short_path(target), style=f"accent link file://{target.resolve()}")
@@ -2552,9 +3004,11 @@ class Interactive:
             cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
             cost = f" · {cost_text(self.agent)}" if cost_text(self.agent) else ""
             calls = m["model_calls"]
-            self.say(f"This session: {calls} model call{'s' * (calls != 1)} · in {m['input_tokens']:,}{cached} · "
-                     f"out {m['output_tokens']:,}{cost}")
-            if m.get("auth") == "chatgpt":           # the plan's limits are ChatGPT's to show
+            self.say(
+                f"This session: {calls} model call{'s' * (calls != 1)} · in {m['input_tokens']:,}{cached} · "
+                f"out {m['output_tokens']:,}{cost}"
+            )
+            if m.get("auth") == "chatgpt":  # the plan's limits are ChatGPT's to show
                 self.say(f"Your ChatGPT plan's usage: {auth.USAGE_URL}", "dim")
         elif cmd == "/login":
             self.login()
@@ -2575,6 +3029,7 @@ class Interactive:
     def choose_provider(self, arg: str = "") -> None:
         """Switch this session and new sessions to another saved connection (its provider, address, key and model)."""
         from fhl.workbench import WorkbenchError
+
         data = connections.overview()
         items, active = data["items"], data["active"]
         if not items:
@@ -2589,22 +3044,32 @@ class Interactive:
             return f"{model} · {base}" + (" · current" if p["id"] == active else "")
 
         if arg:
-            matches = [p for p in items if p["id"] == arg] or \
-                      [p for p in items if p["name"] == arg] or \
-                      [p for p in items if p["name"].casefold() == arg.casefold()]
+            matches = (
+                [p for p in items if p["id"] == arg]
+                or [p for p in items if p["name"] == arg]
+                or [p for p in items if p["name"].casefold() == arg.casefold()]
+            )
             if not matches:
-                self.say(f"No saved connection named {arg!r}. Saved: "
-                         + ", ".join(repr(p["name"]) for p in items) + ".", "err")
+                self.say(
+                    f"No saved connection named {arg!r}. Saved: " + ", ".join(repr(p["name"]) for p in items) + ".",
+                    "err",
+                )
                 return
             if len(matches) > 1:
-                self.say(f"More than one connection matches {arg!r}; use its ID: "
-                         + ", ".join(f"{p['id']} ({p['name']})" for p in matches), "err")
+                self.say(
+                    f"More than one connection matches {arg!r}; use its ID: "
+                    + ", ".join(f"{p['id']} ({p['name']})" for p in matches),
+                    "err",
+                )
                 return
             item = matches[0]
         else:
-            pick = self.select("Provider", [(p["name"], describe(p)) for p in items],
-                               initial=next((i for i, p in enumerate(items) if p["id"] == active), 0),
-                               subtitle="New sessions use it, and this conversation switches with it")
+            pick = self.select(
+                "Provider",
+                [(p["name"], describe(p)) for p in items],
+                initial=next((i for i, p in enumerate(items) if p["id"] == active), 0),
+                subtitle="New sessions use it, and this conversation switches with it",
+            )
             if pick is None:
                 return
             item = items[pick]
@@ -2618,14 +3083,17 @@ class Interactive:
         old_provider, new_provider = self.agent.provider.name, target.get("provider") or fhl_config.default_provider()
         had_items = bool(self.agent.items)
         if new_provider != old_provider:
-            try:                                     # e.g. GPT -> Claude: the transcript changes format
+            try:  # e.g. GPT -> Claude: the transcript changes format
                 self.agent.switch_api(str(target.get("model") or ""), new_provider)
             except ValueError as exc:
                 self.say(f"{exc}: new sessions now use {item['name']}.", "err")
                 return
             if had_items:
-                self.say(f"Switched to the {providers.FORMAT_NAMES.get(new_provider, new_provider)} API; the "
-                         "transcript was converted and earlier reasoning left out.", "dim")
+                self.say(
+                    f"Switched to the {providers.FORMAT_NAMES.get(new_provider, new_provider)} API; the "
+                    "transcript was converted and earlier reasoning left out.",
+                    "dim",
+                )
         keys = (*fhl_config.CONNECTION_SETTINGS, "model_defaults", "connection_id")
         for key in (*fhl_config.CONNECTION_SETTINGS, "model_defaults"):
             self.agent.cfg.pop(key, None)
@@ -2666,9 +3134,11 @@ class Interactive:
         rows.append(("ChatGPT sign-in", "use your Plus or Pro plan; opens the browser"))
         rows.append(("A gateway or a local server", "LiteLLM, Ollama, vLLM: how to set one up"))
         pick = self.select(
-            "Set up fhl" if missing else "Sign in", rows,
+            "Set up fhl" if missing else "Sign in",
+            rows,
             subtitle=("Nothing to sign requests with yet. " if missing else "")
-            + "Pick how the model is reached; /login brings this list back.")
+            + "Pick how the model is reached; /login brings this list back.",
+        )
         if pick is None:
             ready = not missing
         elif pick < len(services):
@@ -2682,9 +3152,10 @@ class Interactive:
         else:
             self.say(
                 "A gateway (LiteLLM, OpenRouter) or a local server (Ollama, vLLM) is named in "
-                f"{short_path(fhl_config.settings_path())}: \"api_base\" and \"provider\", or \"gateway\" for one "
+                f'{short_path(fhl_config.settings_path())}: "api_base" and "provider", or "gateway" for one '
                 "that serves several model families. `fhl login --key-env NAME` saves its key.\n"
-                f"How to: docs/gateway.md · {GATEWAY_DOC}")
+                f"How to: docs/gateway.md · {GATEWAY_DOC}"
+            )
             ready = not missing
         if missing and not ready:
             self.say("Nothing to sign requests with yet: /login brings the choices back.", "warn")
@@ -2706,9 +3177,10 @@ class Interactive:
                 self.say(hint, "warn")
 
         try:
-            done, got = self.wait("Waiting for the sign-in in your browser",
-                                  lambda: auth.login(store, notify=notify,
-                                                     open_browser=(lambda url: None) if hint else None))
+            done, got = self.wait(
+                "Waiting for the sign-in in your browser",
+                lambda: auth.login(store, notify=notify, open_browser=(lambda url: None) if hint else None),
+            )
         except auth.AuthError as exc:
             self.say(f"Sign-in failed: {exc}", "err")
             return
@@ -2717,23 +3189,31 @@ class Interactive:
             return
         acct, first = got
         if not acct.get("plan_usage"):
-            self.say("Plan usage was not granted, so fhl cannot use your ChatGPT plan with this sign-in. "
-                     "/login again and allow it, or save an API key.", "warn")
+            self.say(
+                "Plan usage was not granted, so fhl cannot use your ChatGPT plan with this sign-in. "
+                "/login again and allow it, or save an API key.",
+                "warn",
+            )
             return
         self.say(f"Signed in with ChatGPT as {acct.get('email') or acct.get('subject')}.", "ok")
         if first:
-            self.say("You're using your ChatGPT plan — fhl's requests count toward your ChatGPT plan "
-                     f"usage. Manage usage: {auth.USAGE_URL}", "bold")
+            self.say(
+                "You're using your ChatGPT plan — fhl's requests count toward your ChatGPT plan "
+                f"usage. Manage usage: {auth.USAGE_URL}",
+                "bold",
+            )
 
     def ask_places(self, service: str, label: str) -> dict[str, str] | None:
         """What the service's address leaves open (a region, a resource); None when the person stops or gives one
         that cannot be, and then nothing is saved."""
-        hints = {"region": "Where its models are called, like us-east-1 or eu-west-1.",
-                 "resource": "Your resource's name, as it appears in its endpoint address."}
+        hints = {
+            "region": "Where its models are called, like us-east-1 or eu-west-1.",
+            "resource": "Your resource's name, as it appears in its endpoint address.",
+        }
         places: dict[str, str] = {}
         for place, offered in fhl_config.service_places(service).items():
             answer = self.ask(f"{label} {place}", hints.get(place, ""), default=offered)
-            if answer is None:                                       # Esc: nothing asked for is saved
+            if answer is None:  # Esc: nothing asked for is saved
                 return None
             places[place] = answer.strip()
             problem = fhl_config.place_problem(place, places[place])
@@ -2753,8 +3233,11 @@ class Interactive:
         preset = fhl_config.SERVICES.get(service) or {}
         model = None
         if preset.get("deployment"):
-            model = self.ask(f"{label} deployment name", "The name the model was given when it was deployed.",
-                             default=str(preset.get("model") or ""))
+            model = self.ask(
+                f"{label} deployment name",
+                "The name the model was given when it was deployed.",
+                default=str(preset.get("model") or ""),
+            )
             if not (model or "").strip():
                 return
             assert isinstance(model, str)
@@ -2764,32 +3247,47 @@ class Interactive:
         shared = fhl_config.shared_key(service)
         if shared:
             other_label, other_env, existing = shared
-            pick = self.select(f"Use the {other_label} key for {label}?", [
-                ("Yes", f"copy the key from {other_env}; it is not shown"),
-                ("No", f"enter a different {label} key")], filterable=False)
+            pick = self.select(
+                f"Use the {other_label} key for {label}?",
+                [("Yes", f"copy the key from {other_env}; it is not shown"), ("No", f"enter a different {label} key")],
+                filterable=False,
+            )
             if pick is None:
                 return
             if pick == 0:
                 key = existing
         if not key:
-            key = self.secret(f"{label} API key", f"Paste or type it; it is not shown. It is saved in {where}, which "
-                                                  "only your account can read.")
+            key = self.secret(
+                f"{label} API key",
+                f"Paste or type it; it is not shown. It is saved in {where}, which only your account can read.",
+            )
         if not key:
             self.say("No key given; nothing was saved.", "dim")
             return
-        said, other_default = cli.save_key(label, provider, name, key, default=default, service=service,
-                                           places=places, model=model)
+        said, other_default = cli.save_key(
+            label, provider, name, key, default=default, service=service, places=places, model=model
+        )
         del key
         self.say(f"{label} API key saved in {where}.", "ok")
         for line in said[1:]:
             self.say(line, "dim")
         if os.environ.get(name):
             self.say(f"{name} is set in the environment and comes first; the saved key is used when it is not.", "dim")
-        if other_default and self.select(f"Use {label} for new sessions?", [
-                ("Yes", f"new sessions use {label} and its models"),
-                ("No", f"keep the provider you have; `fhl --provider {provider}` uses this key")],
-                filterable=False) == 0:
-            dropped = fhl_config.set_default_provider(str(provider), fhl_config.service_settings(service, places, model))
+        if (
+            other_default
+            and self.select(
+                f"Use {label} for new sessions?",
+                [
+                    ("Yes", f"new sessions use {label} and its models"),
+                    ("No", f"keep the provider you have; `fhl --provider {provider}` uses this key"),
+                ],
+                filterable=False,
+            )
+            == 0
+        ):
+            dropped = fhl_config.set_default_provider(
+                str(provider), fhl_config.service_settings(service, places, model)
+            )
             where = short_path(fhl_config.settings_path())
             gone = f" (removed the previous provider's {', '.join(dropped)} from {where})" if dropped else ""
             self.say(f"New sessions use {label}{gone}.", "dim")
@@ -2815,35 +3313,48 @@ class Interactive:
         """Remove a credential: the one there is, or the one picked when there are several."""
         store = auth.Store()
         acct = store.active()
-        found: list[tuple[str, str, str]] = []            # (what to remove, label, detail)
+        found: list[tuple[str, str, str]] = []  # (what to remove, label, detail)
         if acct and acct.get("refresh_token"):
             found.append(("chatgpt", "ChatGPT sign-in", str(acct.get("email") or "")))
         for name in sorted(store.api_keys()):
             service = next((v[0] for v in cli.KEY_SERVICES.values() if v[2] == name), None)
             found.append((name, f"{service} API key" if service else f"API key {name}", f"saved as {name}"))
         if not found:
-            self.say("Nothing to remove: no ChatGPT sign-in and no saved API key."
-                     + (" A key in the environment is not fhl's to remove." if self.credentials() else ""), "dim")
+            self.say(
+                "Nothing to remove: no ChatGPT sign-in and no saved API key."
+                + (" A key in the environment is not fhl's to remove." if self.credentials() else ""),
+                "dim",
+            )
             return
         chosen = found
         if len(found) > 1:
             rows = [(label, detail) for _, label, detail in found]
             rows.append(("All of them", "the sign-in and every saved key"))
-            pick = self.select("Remove which credential?", rows, filterable=False,
-                               subtitle="It is removed from auth.json; a key in the environment is not touched.")
+            pick = self.select(
+                "Remove which credential?",
+                rows,
+                filterable=False,
+                subtitle="It is removed from auth.json; a key in the environment is not touched.",
+            )
             if pick is None:
                 return
             chosen = found if pick == len(found) else [found[pick]]
         for what, label, _ in chosen:
             if what == "chatgpt":
                 done, revoked = self.wait("Revoking the ChatGPT sign-in", lambda: auth.logout(store))
-                self.say("Signed out of ChatGPT." if done and revoked else
-                         "Signed out of ChatGPT here; revocation was not confirmed." if done else
-                         "Still revoking the ChatGPT sign-in in the background.")
+                self.say(
+                    "Signed out of ChatGPT."
+                    if done and revoked
+                    else "Signed out of ChatGPT here; revocation was not confirmed."
+                    if done
+                    else "Still revoking the ChatGPT sign-in in the background."
+                )
             else:
                 store.set_api_key(what, None)
-                self.say(f"Removed the saved {label}." + (f" {what} is still set in the environment and stays in use."
-                                                           if os.environ.get(what) else ""))
+                self.say(
+                    f"Removed the saved {label}."
+                    + (f" {what} is still set in the environment and stays in use." if os.environ.get(what) else "")
+                )
         if fhl_config.credentials_problem(self.agent.cfg):
             self.say("This session has nothing to sign requests with now: /login.", "warn")
 
@@ -2852,19 +3363,26 @@ class Interactive:
         """The person's MCP servers; one of them, asked for its tools. Looking only: the model reaches a server from
         bash, and servers are added and removed with `fhl mcp`."""
         from fhl import mcp
+
         known = mcp.servers(fhl_config.load_settings())
         if not known:
-            self.say("No MCP servers. Add one from a shell: `fhl mcp add NAME -- COMMAND [ARGS...]` or "
-                     "`fhl mcp add NAME --url URL`.", "dim")
+            self.say(
+                "No MCP servers. Add one from a shell: `fhl mcp add NAME -- COMMAND [ARGS...]` or "
+                "`fhl mcp add NAME --url URL`.",
+                "dim",
+            )
             return
         names = list(known)
         if arg and arg not in known:
             self.say(f"No MCP server is called {arg!r}; there are: {', '.join(names)}.", "err")
             return
         if not arg:
-            pick = self.select("MCP servers", [(n, mcp.describe(known[n])) for n in names],
-                               subtitle="Enter asks a server for its tools. The model reaches them from bash "
-                                        "(fhl mcp tools, fhl mcp call).")
+            pick = self.select(
+                "MCP servers",
+                [(n, mcp.describe(known[n])) for n in names],
+                subtitle="Enter asks a server for its tools. The model reaches them from bash "
+                "(fhl mcp tools, fhl mcp call).",
+            )
             if pick is None:
                 return
             arg = names[pick]
@@ -2873,6 +3391,7 @@ class Interactive:
         def ask() -> list[dict[str, Any]]:
             with mcp.open_client(arg, spec, timeout=MCP_TIMEOUT_S) as client:
                 return client.tools()
+
         try:
             done, tools = self.wait(f"Asking {arg} for its tools", ask)
         except mcp.McpError as exc:
@@ -2943,8 +3462,11 @@ class Interactive:
             self.say("No reply to copy yet.", "dim")
             return
         if not 1 <= n <= len(replies):
-            self.say(f"There {'is' if len(replies) == 1 else 'are'} {len(replies)} "
-                     f"repl{'y' if len(replies) == 1 else 'ies'} to copy from.", "dim")
+            self.say(
+                f"There {'is' if len(replies) == 1 else 'are'} {len(replies)} "
+                f"repl{'y' if len(replies) == 1 else 'ies'} to copy from.",
+                "dim",
+            )
             return
         text, which = replies[-n], "last reply" if n == 1 else f"reply {n} from the end"
         if code:
@@ -2954,8 +3476,13 @@ class Interactive:
                 return
             pick = 0
             if len(blocks) > 1:
-                rows = [(tui.fit((b.strip().splitlines() or [""])[0], 70),
-                         f"{lang or 'text'} · {b.count(chr(10)) + 1} lines") for lang, b in blocks]
+                rows = [
+                    (
+                        tui.fit((b.strip().splitlines() or [""])[0], 70),
+                        f"{lang or 'text'} · {b.count(chr(10)) + 1} lines",
+                    )
+                    for lang, b in blocks
+                ]
                 pick = self.select("Copy which code block?", rows, subtitle=f"From the model's {which}")
                 if pick is None:
                     return
@@ -3002,24 +3529,33 @@ class Interactive:
         self.open(d)
         self.forget_inputs()
         self.start_over()
-        self.say(f"Forked into {d.name}; the conversation goes on here. {before} is kept as it was: "
-                 f"/resume or fhl --resume {before}.", "dim")
+        self.say(
+            f"Forked into {d.name}; the conversation goes on here. {before} is kept as it was: "
+            f"/resume or fhl --resume {before}.",
+            "dim",
+        )
 
     def resume(self) -> None:
         """This folder's sessions to switch to; ctrl+a every folder's. ctrl+r renames the one marked, ctrl+d moves
         it to the trash (asked first)."""
         everywhere = False
         while True:
-            found = [s for s in (session.all_sessions() if everywhere else session.for_cwd(self.cwd))
-                     if s["path"] != self.dir]
+            found = [
+                s
+                for s in (session.all_sessions() if everywhere else session.for_cwd(self.cwd))
+                if s["path"] != self.dir
+            ]
             if not found and not everywhere and not [s for s in session.all_sessions() if s["path"] != self.dir]:
                 self.say("No earlier sessions.", "dim")
                 return
             keys = ("ctrl+a this folder" if everywhere else "ctrl+a every folder") + " · ctrl+r rename · ctrl+d delete"
-            pick = self.select("Resume a session" + (" · every folder" if everywhere else ""),
-                               session_rows(found, folders=everywhere),
-                               subtitle="" if found else "None in this folder: ctrl+a shows every folder's.",
-                               actions={"c-a": "all", "c-r": "rename", "c-d": "delete"}, keys=keys)
+            pick = self.select(
+                "Resume a session" + (" · every folder" if everywhere else ""),
+                session_rows(found, folders=everywhere),
+                subtitle="" if found else "None in this folder: ctrl+a shows every folder's.",
+                actions={"c-a": "all", "c-r": "rename", "c-d": "delete"},
+                keys=keys,
+            )
             if pick is None:
                 return
             if isinstance(pick, tuple):
@@ -3033,8 +3569,11 @@ class Interactive:
                 elif at is not None and what == "delete":
                     title = tui.fit(str(found[at].get("title") or found[at]["path"].name), 50)
                     trash = short_path(auth.data_home() / "trash")
-                    sure = self.select(f"Delete “{title}”?", [("No, keep it", ""), (
-                        "Yes, delete it", f"moved to {trash}, from where it can come back")], filterable=False)
+                    sure = self.select(
+                        f"Delete “{title}”?",
+                        [("No, keep it", ""), ("Yes, delete it", f"moved to {trash}, from where it can come back")],
+                        filterable=False,
+                    )
                     if sure == 1:
                         try:
                             session.trash(found[at]["path"])
@@ -3046,7 +3585,7 @@ class Interactive:
             self.forget_inputs()
             where = Path(str(chosen.get("cwd") or self.cwd))
             moved = where != self.cwd and where.is_dir()
-            if moved:                                        # its folder: commands and @ files are there
+            if moved:  # its folder: commands and @ files are there
                 self.cwd = where
                 if self.prompt is not None:
                     self.prompt.files = inputs.FileIndex(where)
@@ -3055,8 +3594,7 @@ class Interactive:
                         history.cwd = str(where)
             self.start_over()
             if moved:
-                self.say(f"This session works in {short_path(where)}: commands and @ files are from there now.",
-                         "dim")
+                self.say(f"This session works in {short_path(where)}: commands and @ files are from there now.", "dim")
             return
 
     def models(self) -> list[str]:
@@ -3069,7 +3607,7 @@ class Interactive:
         key = (self.agent.cfg.get("provider"), self.agent.cfg.get("api_base"))
         if self.model_cache.get(key):
             return self.model_cache[key]
-        if models_key(self.agent.cfg) in _models_seen:           # fetched at the start, in the background
+        if models_key(self.agent.cfg) in _models_seen:  # fetched at the start, in the background
             self.model_cache[key] = models_now(self.agent.cfg)
             return list(self.model_cache[key])
         try:
@@ -3083,31 +3621,45 @@ class Interactive:
         self.model_cache[key] = list(got)
         return list(got)
 
+
 def label_text(entry: dict[str, Any]) -> str:
     """A checkpoint's label (the start of the message it was taken for), with … where it was cut: labels written
     before they were cut that way stopped at 80 characters, mid-word."""
     label = str(entry.get("label") or "")
     return label + "…" if len(label) >= 80 and not label.endswith("…") else label
 
+
 def urlparse_host(api_base: Any) -> str:
     from urllib.parse import urlparse
+
     return urlparse(str(api_base or "")).netloc or "the server"
+
 
 # A gateway's model list takes seconds to fetch, and a picker that waits for it feels broken: what was fetched is
 # kept for the process (per service, not per key value) and shown at once, and fetched again behind it when old.
 MODELS_FRESH_S = 600
-WARM = True                                          # off in tests: a fetch nobody asked for would reach fake servers
+WARM = True  # off in tests: a fetch nobody asked for would reach fake servers
 _models_seen: dict[tuple[str, ...], tuple[float, list[str]]] = {}
 _models_warming: set[tuple[str, ...]] = set()
 _models_lock = threading.Lock()
 
+
 def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
     gw = cfg.get("gateway")
     if gw:
-        return ("gateway", str(gw.get("api_base") or ""), str(gw.get("api_key_env") or ""),
-                json.dumps(gw, sort_keys=True))
-    return (str(cfg.get("provider") or "openai-responses"), str(cfg.get("api_base") or ""),
-            str(cfg.get("api_key_env") or ""), str(cfg.get("auth") or "auto"))
+        return (
+            "gateway",
+            str(gw.get("api_base") or ""),
+            str(gw.get("api_key_env") or ""),
+            json.dumps(gw, sort_keys=True),
+        )
+    return (
+        str(cfg.get("provider") or "openai-responses"),
+        str(cfg.get("api_base") or ""),
+        str(cfg.get("api_key_env") or ""),
+        str(cfg.get("auth") or "auto"),
+    )
+
 
 def list_models(cfg: dict[str, Any]) -> list[str]:
     """The models a session with this config can switch to, fetched now (and kept for models_now). Raises
@@ -3117,15 +3669,18 @@ def list_models(cfg: dict[str, Any]) -> list[str]:
         _models_seen[models_key(cfg)] = (time.time(), list(got))
     return got
 
+
 def effort_label(effort: Any, offered: list[str]) -> str:
     """How a level is called: "none" is thinking off, and a model that only turns thinking on or off has on/off."""
     if effort == "none":
         return "off"
     return "on" if offered == ["none", "high"] and effort == "high" else str(effort)
 
+
 def efforts_text(offered: list[str]) -> str:
     names = [effort_label(e, offered) for e in offered]
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
 
 def models_now(cfg: dict[str, Any]) -> list[str]:
     """The list at once when it was fetched before (fetched again in the background when old), else fetched now."""
@@ -3134,6 +3689,7 @@ def models_now(cfg: dict[str, Any]) -> list[str]:
         return list_models(cfg)
     warm_models(cfg)
     return list(hit[1])
+
 
 def warm_models(cfg: dict[str, Any]) -> None:
     """Fetch the list in the background unless it is fresh or on its way, so a picker opens without waiting."""
@@ -3152,14 +3708,18 @@ def warm_models(cfg: dict[str, Any]) -> None:
         finally:
             with _models_lock:
                 _models_warming.discard(key)
+
     threading.Thread(target=fetch, name="fhl-models", daemon=True).start()
+
 
 def _fetch_models(cfg: dict[str, Any]) -> list[str]:
     provider = str(cfg.get("provider") or "openai-responses")
     gw = cfg.get("gateway")
-    if gw:                                           # every model the gateway serves, whichever API it takes
-        return [m["slug"] for m in auth.list_models(providers.request_key(str(gw.get("api_key_env") or "")),
-                                                    str(gw["api_base"]))]
+    if gw:  # every model the gateway serves, whichever API it takes
+        return [
+            m["slug"]
+            for m in auth.list_models(providers.request_key(str(gw.get("api_key_env") or "")), str(gw["api_base"]))
+        ]
     official = str(cfg.get("api_base") or "").rstrip("/") == providers.get(providers.RESPONSES).api_base
     if provider == "openai-responses" and official and plan_signs(cfg):
         # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s leaves a
@@ -3170,19 +3730,23 @@ def _fetch_models(cfg: dict[str, Any]) -> list[str]:
     key = None if cfg.get("auth") == "none" else providers.request_key(str(cfg.get("api_key_env") or ""))
     if provider == "anthropic":
         if not key:
-            raise connections.DiscoveryGuidance("No Anthropic API key: `fhl login anthropic` saves one "
-                                                f"(or set ${cfg.get('api_key_env')}).")
+            raise connections.DiscoveryGuidance(
+                f"No Anthropic API key: `fhl login anthropic` saves one (or set ${cfg.get('api_key_env')})."
+            )
         return [m["slug"] for m in fhl_config.refresh_models(key, cfg["api_base"], provider, timeout=5)]
     can_list = key or provider == "openai-chat" or cfg.get("auth") == "none"
     return [m["slug"] for m in auth.list_models(key, cfg["api_base"])] if can_list else []
+
 
 def discard(d: Path) -> None:
     """Remove a session that was never used, with its call trace."""
     import shutil
 
     from fhl.runtime import calltrace
+
     shutil.rmtree(d, ignore_errors=True)
     shutil.rmtree(calltrace.trace_dir(d), ignore_errors=True)
+
 
 def file_changes(snaps: Snapshots, commit: str, path: str = "") -> tuple[list[tuple[str, str, str, str]], str]:
     """The files that differ between the checkpoint *commit* and now, as (status, path, lines added, lines removed;
@@ -3190,6 +3754,7 @@ def file_changes(snaps: Snapshots, commit: str, path: str = "") -> tuple[list[tu
     found = snaps.diff(commit, max_chars=10_000_000, path=path)
     count = lambda f, key: "-" if f["binary"] else str(f[key])
     return [(f["status"], f["path"], count(f, "added"), count(f, "deleted")) for f in found["files"]], found["patch"]
+
 
 def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, width: int) -> Any:
     """The answer to /diff: a line of totals, a row per file, then the diff with added and removed lines shaded."""
@@ -3207,8 +3772,12 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
     for status, name, added, removed in files:
         mark, colour = marks.get(status, (status, "warn"))
         binary = not added.isdigit()
-        grid.add_row(Text(mark, style=colour), name, "binary" if binary else f"+{added}" if added != "0" else "",
-                     "" if binary or removed == "0" else f"−{removed}")
+        grid.add_row(
+            Text(mark, style=colour),
+            name,
+            "binary" if binary else f"+{added}" if added != "0" else "",
+            "" if binary or removed == "0" else f"−{removed}",
+        )
     body = Text()
     shown = 0
     lines = text.splitlines()
@@ -3216,8 +3785,9 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
         if line.startswith("diff --git "):
             body.append("\n" + line.split(" b/", 1)[-1] + "\n", style="diff.file")
             continue
-        if line.startswith(("index ", "--- ", "+++ ", "new file mode", "deleted file mode", "old mode", "new mode",
-                            "similarity index")):
+        if line.startswith(
+            ("index ", "--- ", "+++ ", "new file mode", "deleted file mode", "old mode", "new mode", "similarity index")
+        ):
             continue
         shown += 1
         if shown > DIFF_LINES:
@@ -3231,19 +3801,23 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
             kind = "diff.add" if line[0] == "+" else "diff.del"
             row = Text(cut[0], style=kind + ".sign")
             row.append(cut[1:], style=kind)
-            row.pad_right(max(width - row.cell_len, 0))          # the shading runs to the edge, as one block
+            row.pad_right(max(width - row.cell_len, 0))  # the shading runs to the edge, as one block
             row.stylize(kind, len(cut))
             body.append_text(row)
             body.append("\n")
         else:
             body.append(cut + "\n", style="dim" if line.startswith(("\\", "Binary")) else "")
-    body.right_crop(1)                                           # the last line's break, not its shading
+    body.right_crop(1)  # the last line's break, not its shading
     return Group(head, grid, body)
+
 
 def code_blocks(text: str) -> list[tuple[str, str]]:
     """The fenced code blocks of a reply, as (language, code)."""
-    return [(m.group(2).strip(), m.group(3).rstrip("\n"))
-            for m in re.finditer(r"^ {0,3}(```|~~~)[ \t]*([^\n`]*)\n(.*?)^ {0,3}\1[ \t]*$", text, re.MULTILINE | re.DOTALL)]
+    return [
+        (m.group(2).strip(), m.group(3).rstrip("\n"))
+        for m in re.finditer(r"^ {0,3}(```|~~~)[ \t]*([^\n`]*)\n(.*?)^ {0,3}\1[ \t]*$", text, re.MULTILINE | re.DOTALL)
+    ]
+
 
 def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tuple[str, str]]:
     rows = []
@@ -3254,19 +3828,22 @@ def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tup
             cost = f" · {'≈' if m.get('auth') == 'chatgpt' else ''}${float(m.get('cost_usd') or 0):.2f}"
         calls = f"{s['turns']} call{'s' * (s['turns'] != 1)}"
         title = s["title"] or "(no title)"
-        if folders:                                  # the folder first, and a title short enough to leave it room
+        if folders:  # the folder first, and a title short enough to leave it room
             where = short_path(Path(str(s.get("cwd") or "?")))
-            where = where if len(where) <= 40 else "…" + where[-39:]          # its end tells folders apart
+            where = where if len(where) <= 40 else "…" + where[-39:]  # its end tells folders apart
             rows.append((tui.fit(title, 44), f"{where} · {tui.ago(s['updated'])} · {calls}{cost}"))
         else:
             rows.append((title, f"{tui.ago(s['updated'])} · {calls}{cost}"))
     return rows
 
+
 class JsonEvents:
     """`fhl -p --json`: one JSON object per line on stdout for what the agent does."""
 
-    STREAM: ClassVar[dict[str, str]] = {"response.output_text.delta": "text",
-                                        "response.reasoning_summary_text.delta": "reasoning"}
+    STREAM: ClassVar[dict[str, str]] = {
+        "response.output_text.delta": "text",
+        "response.reasoning_summary_text.delta": "reasoning",
+    }
 
     def __init__(self, out: Any) -> None:
         self.out = out
@@ -3297,10 +3874,18 @@ class JsonEvents:
     def settle(self, finished: bool = True) -> None:
         pass
 
-JSON_SCHEMA = 1          # of the events `-p --json` prints; raised when an event changes its meaning or loses a field
 
-def run_headless(session_dir: Path, *, console: Console, json_out: Any = None, message: str | None = None,
-                 overrides: dict[str, Any] | None = None) -> tuple[int, str]:
+JSON_SCHEMA = 1  # of the events `-p --json` prints; raised when an event changes its meaning or loses a field
+
+
+def run_headless(
+    session_dir: Path,
+    *,
+    console: Console,
+    json_out: Any = None,
+    message: str | None = None,
+    overrides: dict[str, Any] | None = None,
+) -> tuple[int, str]:
     """Run a session without the interface. A new one works on its task.md; with *message* an earlier one gets that
     as its next message (*overrides*: the model and effort for this run) and ends when the model replies."""
     agent = Agent(session_dir)
@@ -3308,17 +3893,27 @@ def run_headless(session_dir: Path, *, console: Console, json_out: Any = None, m
     # Agent.__init__ keeps DEFAULT_CONFIG["workdir"] ("/app") until start()/run() reads config.json.
     try:
         saved_cfg = json.loads((session_dir / "config.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         saved_cfg = {}
     workdir = Path((saved_cfg.get("workdir") if isinstance(saved_cfg, dict) else None) or Path.cwd())
     hooks.attach(agent, session_dir, workdir)
-    renderer: Any = (JsonEvents(json_out) if json_out is not None else
-                     Renderer(console, workdir=workdir,
-                              theme=fhl_config.load_settings().get("theme")))
+    renderer: Any = (
+        JsonEvents(json_out)
+        if json_out is not None
+        else Renderer(console, workdir=workdir, theme=fhl_config.load_settings().get("theme"))
+    )
     agent.observer = renderer
     if json_out is not None:
-        renderer.emit({"type": "session", "schema": JSON_SCHEMA, "id": session_dir.name, "path": str(session_dir),
-                       "version": package_version("fhl"), "resumed": message is not None})
+        renderer.emit(
+            {
+                "type": "session",
+                "schema": JSON_SCHEMA,
+                "id": session_dir.name,
+                "path": str(session_dir),
+                "version": package_version("fhl"),
+                "resumed": message is not None,
+            }
+        )
     tidied: list[bool] = []
 
     def stopped() -> None:
@@ -3341,8 +3936,9 @@ def run_headless(session_dir: Path, *, console: Console, json_out: Any = None, m
             if problem:
                 console.print(Text(problem))
                 if json_out is not None:
-                    renderer.emit({"type": "result", "status": "error", "summary": problem,
-                                   "session": str(session_dir)})
+                    renderer.emit(
+                        {"type": "result", "status": "error", "summary": problem, "session": str(session_dir)}
+                    )
                 return 2, ""
             # a slash command that is a message is sent as the text it stands for, as the terminal sends it
             trusted = agent.cfg.get("project_instructions", True) is not False
@@ -3358,10 +3954,27 @@ def run_headless(session_dir: Path, *, console: Console, json_out: Any = None, m
     renderer.close_line()
     meta = agent.meta
     if json_out is not None:
-        renderer.emit({"type": "result", "status": status, "summary": summary,
-                       "session": str(session_dir), "model": agent.cfg.get("model"),
-                       "usage": {k: meta.get(k) for k in ("model_calls", "tool_calls", "input_tokens", "cached_tokens",
-                                                          "cache_write_tokens", "output_tokens", "cost_usd")}})
+        renderer.emit(
+            {
+                "type": "result",
+                "status": status,
+                "summary": summary,
+                "session": str(session_dir),
+                "model": agent.cfg.get("model"),
+                "usage": {
+                    k: meta.get(k)
+                    for k in (
+                        "model_calls",
+                        "tool_calls",
+                        "input_tokens",
+                        "cached_tokens",
+                        "cache_write_tokens",
+                        "output_tokens",
+                        "cost_usd",
+                    )
+                },
+            }
+        )
         return rc, ""
     renderer.gap("done")
     # one line, which the terminal wraps if it must: rich broke it before "session", leaving a " ·" at the end

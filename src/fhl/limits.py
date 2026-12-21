@@ -29,12 +29,13 @@ from fhl.runtime import auth
 
 CODEX_TIMEOUT_S = 15
 INSTALL_TIMEOUT_S = 300
-CACHE_S = 60                    # shown often; the service is asked at most this often
+CACHE_S = 60  # shown often; the service is asked at most this often
 CODEX_INSTALL = "npm install -g @openai/codex"
 CODEX_LOGIN = "codex login"
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _lock = threading.Lock()
+
 
 def find_codex() -> str | None:
     """The Codex CLI: on PATH, or where npm puts global programs, which a server started from a GUI (with the
@@ -51,6 +52,7 @@ def find_codex() -> str | None:
             return str(place / "codex")
     return None
 
+
 def find_npm() -> str | None:
     found = shutil.which("npm")
     if found:
@@ -59,6 +61,7 @@ def find_npm() -> str | None:
     beside = Path(os.path.realpath(node)).parent / "npm" if node else None
     return str(beside) if beside and os.access(beside, os.X_OK) else None
 
+
 def install_codex() -> dict[str, Any]:
     """Install the Codex CLI with npm, as the person asked. The command is fixed: nothing the interface sends
     becomes part of it."""
@@ -66,9 +69,16 @@ def install_codex() -> dict[str, Any]:
     if not npm:
         return {"ok": False, "detail": "npm was not found. Install Node.js first, then try again."}
     try:
-        done = subprocess.run([npm, *CODEX_INSTALL.split()[1:]], check=False, capture_output=True, text=True,
-                              encoding="utf-8",
-                              errors="replace", timeout=INSTALL_TIMEOUT_S, stdin=subprocess.DEVNULL)
+        done = subprocess.run(
+            [npm, *CODEX_INSTALL.split()[1:]],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=INSTALL_TIMEOUT_S,
+            stdin=subprocess.DEVNULL,
+        )
     except subprocess.TimeoutExpired:
         return {"ok": False, "detail": "The installation did not finish in time."}
     except OSError as exc:
@@ -76,13 +86,16 @@ def install_codex() -> dict[str, Any]:
     tail = "\n".join((done.stderr or done.stdout or "").strip().splitlines()[-6:])[:600]
     return {"ok": done.returncode == 0 and find_codex() is not None, "detail": tail}
 
+
 def _rpc(command: list[str], calls: list[tuple[str, dict[str, Any] | None]], timeout: float) -> list[dict[str, Any]]:
     """Run an app server over standard input and output (a JSON object a line) and return the reply to each call."""
-    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            text=True, encoding="utf-8")
-    timer = threading.Timer(timeout, proc.kill)         # a server that never answers must not hold the request
+    proc = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8"
+    )
+    timer = threading.Timer(timeout, proc.kill)  # a server that never answers must not hold the request
     timer.start()
     try:
+
         def send(obj: dict[str, Any]) -> None:
             assert proc.stdin is not None
             proc.stdin.write(json.dumps(obj) + "\n")
@@ -99,8 +112,13 @@ def _rpc(command: list[str], calls: list[tuple[str, dict[str, Any] | None]], tim
                     return data
             raise OSError("the app server closed before it answered")
 
-        send({"id": 0, "method": "initialize", "params": {"clientInfo": {
-            "name": "fhl", "title": "fhl", "version": package_version("fhl")}}})
+        send(
+            {
+                "id": 0,
+                "method": "initialize",
+                "params": {"clientInfo": {"name": "fhl", "title": "fhl", "version": package_version("fhl")}},
+            }
+        )
         reply(0)
         send({"method": "initialized"})
         out = []
@@ -113,6 +131,7 @@ def _rpc(command: list[str], calls: list[tuple[str, dict[str, Any] | None]], tim
         proc.kill()
         proc.wait()
 
+
 def _codex_windows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     windows = []
     for key in ("primary", "secondary"):
@@ -120,29 +139,47 @@ def _codex_windows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(w, dict) or not isinstance(w.get("usedPercent"), (int, float)):
             continue
         resets, minutes = w.get("resetsAt"), w.get("windowDurationMins")
-        windows.append({"id": key, "used_percent": max(0.0, min(100.0, float(w["usedPercent"]))),
-                        "minutes": int(minutes) if isinstance(minutes, (int, float)) and minutes > 0 else None,
-                        "resets_at": float(resets) if isinstance(resets, (int, float)) and resets > 0 else None})
+        windows.append(
+            {
+                "id": key,
+                "used_percent": max(0.0, min(100.0, float(w["usedPercent"]))),
+                "minutes": int(minutes) if isinstance(minutes, (int, float)) and minutes > 0 else None,
+                "resets_at": float(resets) if isinstance(resets, (int, float)) and resets > 0 else None,
+            }
+        )
     return windows
+
 
 def chatgpt() -> dict[str, Any]:
     """The ChatGPT plan's limits as the Codex CLI reports them."""
     base = {"source": "Codex CLI", "manage": auth.USAGE_URL, "service": "ChatGPT plan"}
     codex = find_codex()
     if not codex:
-        return {**base, "state": "missing", "install": CODEX_INSTALL, "login": CODEX_LOGIN,
-                "can_install": find_npm() is not None}
+        return {
+            **base,
+            "state": "missing",
+            "install": CODEX_INSTALL,
+            "login": CODEX_LOGIN,
+            "can_install": find_npm() is not None,
+        }
     try:
         # account/read first: it refreshes a token that has expired since Codex was last used
-        _, limits = _rpc([codex, "app-server"], [("account/read", {"refreshToken": True}),
-                                                 ("account/rateLimits/read", None)], CODEX_TIMEOUT_S)
+        _, limits = _rpc(
+            [codex, "app-server"],
+            [("account/read", {"refreshToken": True}), ("account/rateLimits/read", None)],
+            CODEX_TIMEOUT_S,
+        )
     except (OSError, ValueError) as exc:
         return {**base, "state": "error", "detail": str(exc)[:200]}
     if "error" in limits:
         message = str((limits["error"] or {}).get("message") or "")
         signed_out = any(word in message.lower() for word in ("401", "unauthorized", "not logged in", "auth"))
-        return {**base, "state": "signed_out" if signed_out else "error", "login": CODEX_LOGIN,
-                "detail": message.splitlines()[0][:200] if message else ""}
+        return {
+            **base,
+            "state": "signed_out" if signed_out else "error",
+            "login": CODEX_LOGIN,
+            "detail": message.splitlines()[0][:200] if message else "",
+        }
     result = limits.get("result") or {}
     snapshot = (result.get("rateLimitsByLimitId") or {}).get("codex") or result.get("rateLimits") or {}
     windows = _codex_windows(snapshot)
@@ -150,9 +187,11 @@ def chatgpt() -> dict[str, Any]:
         return {**base, "state": "error", "detail": "Codex returned no limits for this account."}
     return {**base, "state": "ok", "plan": str(snapshot.get("planType") or ""), "windows": windows}
 
+
 READERS: dict[str, Callable[[], dict[str, Any]]] = {"chatgpt": chatgpt}
 
 INSTALLERS: dict[str, Callable[[], dict[str, Any]]] = {"chatgpt": install_codex}
+
 
 def install(service: str) -> dict[str, Any]:
     """Install the program that reports *service*'s limits, then forget what was read before it was there."""
@@ -163,6 +202,7 @@ def install(service: str) -> dict[str, Any]:
     with _lock:
         _cache.pop(service, None)
     return result
+
 
 def read(service: str, fresh: bool = False) -> dict[str, Any] | None:
     """The limits of one service, or None when nothing can report them. Cached for a minute unless *fresh*."""

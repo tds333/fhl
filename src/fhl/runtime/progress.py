@@ -14,13 +14,16 @@ Before a lengthy operation, briefly say what you are doing and why. If work rema
 next tool call in the same response: a reply without a tool call ends your turn. Finish with the result, not a promise
 to keep working.
 """
-REMINDER = ("[harness] The user hasn't heard from you in a while. As you continue, keep them updated when there's "
-            "something to tell: a finding, a change of plan, or a blocker. One short sentence is enough; don't "
-            "narrate internal deliberation or invent progress. If work remains, include the update with your next "
-            "tool call in the same response.")
+REMINDER = (
+    "[harness] The user hasn't heard from you in a while. As you continue, keep them updated when there's "
+    "something to tell: a finding, a change of plan, or a blocker. One short sentence is enough; don't "
+    "narrate internal deliberation or invent progress. If work remains, include the update with your next "
+    "tool call in the same response."
+)
 SILENT_RESPONSES = 5
 SILENT_SECONDS = 60
 MAX_REMINDERS = 3
+
 
 class Reminder:
     """One user turn's silence budget. Tool output and reasoning are not user-facing progress reports."""

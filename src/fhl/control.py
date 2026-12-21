@@ -27,10 +27,11 @@ try:
 except ImportError:  # Windows: no session lock to look at, and so no turn of another process to follow
     fcntl = None  # type: ignore[assignment]
 
-OUTPUT_MAX = 20000            # characters of a command's output sent to an interface; the whole is in the session
-TAIL_EVERY_S = 0.2            # how often a running command's output file is read for the interface
-WATCH_EVERY_S = 0.5           # how often the journal is looked at for what another fhl process does
+OUTPUT_MAX = 20000  # characters of a command's output sent to an interface; the whole is in the session
+TAIL_EVERY_S = 0.2  # how often a running command's output file is read for the interface
+WATCH_EVERY_S = 0.5  # how often the journal is looked at for what another fhl process does
 IMAGES_MAX = attachments.IMAGES_MAX
+
 
 def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] | None:
     """What a turn is at after *event*: thinking, writing, running a command (its first line) or another tool,
@@ -52,8 +53,11 @@ def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] |
         line = description or next((ln.strip() for ln in str(args.get("command") or "").splitlines() if ln.strip()), "")
         if description:
             label = {"label": description}
-        return ({"kind": "command", "text": line[:160], **label} if event.get("name") == "bash"
-                else {"kind": "tool", "text": str(event.get("name") or ""), **label})
+        return (
+            {"kind": "command", "text": line[:160], **label}
+            if event.get("name") == "bash"
+            else {"kind": "tool", "text": str(event.get("name") or ""), **label}
+        )
     if kind == "retry":
         return {"kind": "retrying", **label}
     if kind == "compaction_start":
@@ -62,26 +66,36 @@ def doing(event: dict[str, Any], was: dict[str, Any] | None) -> dict[str, Any] |
         return None
     return was
 
+
 class ControlError(Exception):
     """Something the person has to know about before a turn can start."""
 
     def __init__(self, message: str = "") -> None:
         super().__init__(message)
 
+
 def clip(text: str, limit: int = OUTPUT_MAX) -> str:
     if len(text) <= limit:
         return text
-    return text[: limit // 2] + f"\n… {len(text) - limit:,} characters …\n" + text[-limit // 2:]
+    return text[: limit // 2] + f"\n… {len(text) - limit:,} characters …\n" + text[-limit // 2 :]
+
 
 def edit_event(data: dict[str, Any], you: bool) -> dict[str, Any]:
     if data.get("viewed"):
         return {"type": "context_edit", "viewed": True, "note": ui.viewed_note(data["viewed"])}
     before, after = data.get("tokens_before"), data.get("tokens_after_est")
-    return {"type": "context_edit", "you": you, "note": ui.edit_note(data),
-            "tokens_before": before, "tokens_after": after}
+    return {
+        "type": "context_edit",
+        "you": you,
+        "note": ui.edit_note(data),
+        "tokens_before": before,
+        "tokens_after": after,
+    }
 
-def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0,
-            image_offset: int = 0) -> list[dict[str, Any]]:
+
+def history(
+    d: Path, records: list[dict[str, Any]] | None = None, first: int = 0, image_offset: int = 0
+) -> list[dict[str, Any]]:
     """The session so far as the events an interface shows, from its journal. "at" is when each happened, where the
     journal says: how long a turn took is read from it."""
     out: list[dict[str, Any]] = []
@@ -98,10 +112,16 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
     for e in export.timeline(d, records, first):
         k = e["kind"]
         if k == "user":
-            entry = {"type": "user", "text": e["text"], "queued": bool(e.get("queued")), "images": e.get("images", 0),
-                     "at": e.get("ts"), "pictures": pictures.get(e.get("ts"), [])}
+            entry = {
+                "type": "user",
+                "text": e["text"],
+                "queued": bool(e.get("queued")),
+                "images": e.get("images", 0),
+                "at": e.get("ts"),
+                "pictures": pictures.get(e.get("ts"), []),
+            }
             if not e.get("queued"):
-                entry["n"] = asked               # which of the person's messages this is: what a rewind names
+                entry["n"] = asked  # which of the person's messages this is: what a rewind names
                 asked += 1
             out.append(entry)
         elif k == "shared":
@@ -119,7 +139,7 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
             out.append({"type": "compaction", "note": ui.compaction_note(e)})
         elif k == "interrupt":
             if out and out[-1]["type"] == "assistant":
-                out[-1]["cut"] = True                    # what the model was writing when it was stopped
+                out[-1]["cut"] = True  # what the model was writing when it was stopped
             out.append({"type": "interrupt", "at": e.get("ts")})
         elif k == "refusal":
             out.append({"type": "turn_end", "status": "stopped_refusal", "summary": ""})
@@ -130,20 +150,37 @@ def history(d: Path, records: list[dict[str, Any]] | None = None, first: int = 0
         elif k in ("bash", "apply_patch", "view_image"):
             r = e.get("result") or {}
             args = e["args"] if "_truncated" not in e["args"] else {"command": e["args"]["_truncated"]}
-            entry = {"type": "tool", "name": k, "args": args, "done": bool(r), "ok": True, "status": "",
-                     "at": r.get("ts")}
+            entry = {
+                "type": "tool",
+                "name": k,
+                "args": args,
+                "done": bool(r),
+                "ok": True,
+                "status": "",
+                "at": r.get("ts"),
+            }
             if k == "bash" and r:
                 took = f"{float(r.get('duration_s') or 0):.1f}s"
                 ok = r.get("exit_code") == 0 and not r.get("killed")
-                entry.update(output=clip(export.bash_output(e).rstrip("\n")), ok=ok,
-                             status=(f"killed after {took}" if r.get("killed") else took if ok
-                                     else f"exit {r.get('exit_code')} · {took}"))
+                entry.update(
+                    output=clip(export.bash_output(e).rstrip("\n")),
+                    ok=ok,
+                    status=(
+                        f"killed after {took}"
+                        if r.get("killed")
+                        else took
+                        if ok
+                        else f"exit {r.get('exit_code')} · {took}"
+                    ),
+                )
             elif not r:
                 entry.update(ok=False, status="stopped" if e.get("stopped") else "no result")
             out.append(entry)
     return out
 
+
 said_item = ui.said_item
+
 
 class Controller:
     def __init__(self, session_dir: Path, cwd: Path) -> None:
@@ -151,7 +188,7 @@ class Controller:
         self.agent = Agent(session_dir)
         self.agent.log_to_stderr = False
         self.agent.observer = self.observe
-        self.agent.steerable = True                # someone types here: a message can steer a running response
+        self.agent.steerable = True  # someone types here: a message can steer a running response
         hooks.attach(self.agent, session_dir, cwd)
         resumed = bool(self.agent.start())
         self.fresh = not resumed or not self.agent.items
@@ -165,14 +202,14 @@ class Controller:
         self.queued: list[str] = []
         self.waiting: list[dict[str, Any]] = []
         self.deferred: list[tuple[str, list[tuple[str, bytes]]]] = []
-        self.tail: threading.Event | None = None          # set to stop reading the running command's output
-        self._last_snap: threading.Event | None = None    # latest background snapshot, awaited by undo/rewind/branch
+        self.tail: threading.Event | None = None  # set to stop reading the running command's output
+        self._last_snap: threading.Event | None = None  # latest background snapshot, awaited by undo/rewind/branch
         self.titling = False
-        self._said, self._said_at = "", -1                # the reply being streamed, and the items before it
+        self._said, self._said_at = "", -1  # the reply being streamed, and the items before it
         # Another fhl process (the terminal, a second server) may run a turn of this session: it holds the
         # session's lock, and what it does goes into the journal. A watcher follows it for an interface.
         self.elsewhere = self.locked_elsewhere()
-        self.journal_size = self._journal_size()          # how much of the journal this process has accounted for
+        self.journal_size = self._journal_size()  # how much of the journal this process has accounted for
         self.closed = False
         self.mcp_names: list[str] | None = None
         self.mcp_refresh: str | None = None
@@ -239,7 +276,7 @@ class Controller:
                     continue
                 try:
                     shown = history(self.dir)
-                except (OSError, ValueError):      # a line half written as it was read: looked at again next time
+                except OSError, ValueError:  # a line half written as it was read: looked at again next time
                     continue
                 self.journal_size = size
                 self.elsewhere = now
@@ -282,12 +319,22 @@ class Controller:
             text = str(data.get("text", ""))
             with self.lock:
                 entry = self.forget_waiting(text, "steer")
-                pictures = [export.store_image(self.dir, base64.b64decode(p["image_url"].split(",", 1)[1])).name
-                            for p in data.get("images", [])]
-            self.emit({"type": "user", "text": text, "queued": True,
-                       "queue_id": entry.get("id") if entry else None, "images": len(pictures), "pictures": pictures})
+                pictures = [
+                    export.store_image(self.dir, base64.b64decode(p["image_url"].split(",", 1)[1])).name
+                    for p in data.get("images", [])
+                ]
+            self.emit(
+                {
+                    "type": "user",
+                    "text": text,
+                    "queued": True,
+                    "queue_id": entry.get("id") if entry else None,
+                    "images": len(pictures),
+                    "pictures": pictures,
+                }
+            )
         elif kind == "retry":
-            self._said = ""                               # the call streams the whole reply again
+            self._said = ""  # the call streams the whole reply again
             self.emit({"type": "retry", **data})
         elif kind == "transport_fallback":
             self._said = ""
@@ -323,7 +370,7 @@ class Controller:
                         raw = b""
                     decoder_pos[0] += len(raw)
                     text = decoder.decode(raw)
-                    if not skipped and "\n" in text:       # the file's first line is the command itself
+                    if not skipped and "\n" in text:  # the file's first line is the command itself
                         text, skipped = text.split("\n", 1)[1], True
                     elif not skipped:
                         text = ""
@@ -349,8 +396,10 @@ class Controller:
         with self.lock:
             if self.busy:
                 parts = [image_part(data) for _, data in images or []]
-                attachments = [{"name": name, "picture": export.store_image(self.dir / ".state" / "queue", data).name}
-                               for name, data in images or []]
+                attachments = [
+                    {"name": name, "picture": export.store_image(self.dir / ".state" / "queue", data).name}
+                    for name, data in images or []
+                ]
                 self.queued.append(text)
                 self.waiting.append({"id": uuid.uuid4().hex, "text": text, "mode": mode, "images": attachments})
                 if mode == "queue":
@@ -361,8 +410,10 @@ class Controller:
                 return "queued"
             if self.locked_elsewhere():
                 self.elsewhere = True
-                raise ControlError("The model is working on this session in another fhl window or terminal. "
-                                   "Your message stays in the input: send it once that turn is done.")
+                raise ControlError(
+                    "The model is working on this session in another fhl window or terminal. "
+                    "Your message stays in the input: send it once that turn is done."
+                )
             problem = fhl_config.credentials_problem(self.agent.cfg)
             if problem:
                 raise ControlError(problem)
@@ -377,8 +428,14 @@ class Controller:
     def forget_waiting(self, text: str, mode: str, latest: bool = False) -> dict[str, Any] | None:
         """Delivery and withdrawal must not consume an identical message queued in the other mode."""
         indices = range(len(self.waiting) - 1, -1, -1) if latest else range(len(self.waiting))
-        entry = next((self.waiting.pop(i) for i in indices
-                      if self.waiting[i]["text"] == text and self.waiting[i]["mode"] == mode), None)
+        entry = next(
+            (
+                self.waiting.pop(i)
+                for i in indices
+                if self.waiting[i]["text"] == text and self.waiting[i]["mode"] == mode
+            ),
+            None,
+        )
         if entry is not None and text in self.queued:
             self.queued.remove(text)
         return entry
@@ -393,8 +450,14 @@ class Controller:
                 text = entry["text"]
             if entry is None or entry["mode"] == "queue":
                 deferred = [e for e in self.waiting if e["mode"] == "queue"]
-                index = next((i for i in range(len(self.deferred) - 1, -1, -1)
-                              if (deferred[i]["id"] == queue_id if queue_id else self.deferred[i][0] == text)), None)
+                index = next(
+                    (
+                        i
+                        for i in range(len(self.deferred) - 1, -1, -1)
+                        if (deferred[i]["id"] == queue_id if queue_id else self.deferred[i][0] == text)
+                    ),
+                    None,
+                )
                 if index is not None:
                     del self.deferred[index]
                     removed = deferred[index] if index < len(deferred) else None
@@ -444,9 +507,16 @@ class Controller:
                         parts = [p for p in parts if p]
                     if message:
                         entry = self.forget_waiting(message, mode)
-                        self.emit({"type": "user", "text": message, "images": len(images),
-                                   "queue_id": entry.get("id") if entry else None,
-                                   "pics": [p["image_url"] for p in parts], "n": self.asked_count()})
+                        self.emit(
+                            {
+                                "type": "user",
+                                "text": message,
+                                "images": len(images),
+                                "queue_id": entry.get("id") if entry else None,
+                                "pics": [p["image_url"] for p in parts],
+                                "n": self.asked_count(),
+                            }
+                        )
                     else:
                         break
         finally:
@@ -458,10 +528,21 @@ class Controller:
                 self.stopping = False
                 if self.deferred:
                     # A failed turn must not silently discard the follow-ups it never started.
-                    self.emit({"type": "returned", "texts": [text for text, _ in self.deferred],
-                               "images": [{"name": name, "data": base64.b64encode(data).decode("ascii"),
-                                           "url": (image_part(data) or {}).get("image_url")}
-                                          for _, images in self.deferred for name, data in images]})
+                    self.emit(
+                        {
+                            "type": "returned",
+                            "texts": [text for text, _ in self.deferred],
+                            "images": [
+                                {
+                                    "name": name,
+                                    "data": base64.b64encode(data).decode("ascii"),
+                                    "url": (image_part(data) or {}).get("image_url"),
+                                }
+                                for _, images in self.deferred
+                                for name, data in images
+                            ],
+                        }
+                    )
                 self.queued.clear()
                 self.waiting.clear()
                 self.deferred.clear()
@@ -472,7 +553,7 @@ class Controller:
                 self.emit({"type": "idle"})
 
     def turn(self, text: str, images: list[tuple[str, bytes]]) -> bool:
-        self.agent.sync()                    # turns run meanwhile by another fhl on this session come first
+        self.agent.sync()  # turns run meanwhile by another fhl on this session come first
         asked, at, sent = text, len(self.agent.items), time.time()
         tools_before = self.agent.meta["tool_calls"]
         entry = {"items": at, "commit": None, "text": asked[:4000], "time": sent}
@@ -543,32 +624,48 @@ class Controller:
 
         try:
             status, summary = self.agent.submit(text, [p for p in parts if p], clear_cancel=False, on_cancel=stopped)
-        except (Cancelled, KeyboardInterrupt):
+        except Cancelled, KeyboardInterrupt:
             self._said = ""
             pending = self.agent.take_pending()
             with self.lock:
                 deferred, self.deferred = self.deferred, []
             pending += [(text, [p for _, data in images if (p := image_part(data))]) for text, images in deferred]
             dropped = [text for text, _ in pending]
-            returned_images = [{"name": "image", "data": p["image_url"].split(",", 1)[1], "url": p["image_url"]}
-                               for _, parts in pending for p in parts]
+            returned_images = [
+                {"name": "image", "data": p["image_url"].split(",", 1)[1], "url": p["image_url"]}
+                for _, parts in pending
+                for p in parts
+            ]
             # Never block stop on an unfinished initial snapshot, and skip diffing when no tool ran in this turn.
             if ready.is_set() and self.agent.meta["tool_calls"] > tools_before:
                 self.report_changes(snap.get("commit"))
             else:
                 finish_text()
             # the person's own messages as typed go back to the input (not_sent also holds shared `!` output)
-            self._interrupted_event = {"type": "turn_end", "status": "interrupted", "summary": "",
-                                       "not_sent": dropped, "give_back": list(self.queued),
-                                       "returned_images": returned_images, "kept": bool(kept)}
+            self._interrupted_event = {
+                "type": "turn_end",
+                "status": "interrupted",
+                "summary": "",
+                "not_sent": dropped,
+                "give_back": list(self.queued),
+                "returned_images": returned_images,
+                "kept": bool(kept),
+            }
             return False
         except SessionBusy:
             ready.wait()
             # taken by another process just now: the message was not sent, and goes back to the input
             self.elsewhere = True
-            self.emit({"type": "turn_end", "status": "error", "not_sent": [asked], "give_back": [asked],
-                       "summary": "The model is working on this session in another fhl window or terminal; "
-                                  "your message was not sent."})
+            self.emit(
+                {
+                    "type": "turn_end",
+                    "status": "error",
+                    "not_sent": [asked],
+                    "give_back": [asked],
+                    "summary": "The model is working on this session in another fhl window or terminal; "
+                    "your message was not sent.",
+                }
+            )
             return False
         except Exception as exc:  # noqa: BLE001
             ready.wait()
@@ -583,12 +680,22 @@ class Controller:
         else:
             finish_text()
         elapsed_s = round(time.time() - t0, 1)
-        self.emit({"type": "turn_end", "status": status, "summary": summary if status != "replied" else "",
-                   "elapsed_s": elapsed_s})
-        hooks.run_event("post_turn", {"session": self.dir.name, "cwd": str(self.cwd), "status": status,
-                                      "elapsed_s": elapsed_s}, cwd=self.cwd, blocking=False)
+        self.emit(
+            {
+                "type": "turn_end",
+                "status": status,
+                "summary": summary if status != "replied" else "",
+                "elapsed_s": elapsed_s,
+            }
+        )
+        hooks.run_event(
+            "post_turn",
+            {"session": self.dir.name, "cwd": str(self.cwd), "status": status, "elapsed_s": elapsed_s},
+            cwd=self.cwd,
+            blocking=False,
+        )
         if status in ("replied", "done") and not self.titling and session.auto_titles():
-            self.titling = True                           # one try per session opened: a failed one is not repeated
+            self.titling = True  # one try per session opened: a failed one is not repeated
             threading.Thread(target=self.name, name="fhl-title", daemon=True).start()
         return status in ("replied", "done")
 
@@ -608,7 +715,7 @@ class Controller:
     def messages(self) -> list[dict[str, Any]]:
         try:
             return json.loads((self.dir / "messages.json").read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError, ValueError:
             return []
 
     def save_messages(self, records: list[dict[str, Any]]) -> None:
@@ -636,12 +743,14 @@ class Controller:
 
         from fhl import workbench
         from fhl.runtime.agent import image_mime
+
         workdir = Path(self.agent.cfg.get("workdir") or self.cwd).expanduser().resolve()
         path = Path(raw.removeprefix("file://")).expanduser()
         path = (path if path.is_absolute() else workdir / path).resolve()
         roots = {workdir.resolve(), self.dir.resolve(), Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
-        if (not path.is_file() or (not any(path == r or r in path.parents for r in roots)
-                                  and not workbench.in_related_worktree(workdir, path))):
+        if not path.is_file() or (
+            not any(path == r or r in path.parents for r in roots) and not workbench.in_related_worktree(workdir, path)
+        ):
             raise ControlError("No such image here.")
         if path.stat().st_size > self.IMAGE_FILE_MAX:
             raise ControlError("The image is too large to show.")

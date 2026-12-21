@@ -15,6 +15,7 @@ PREFIX = "fhl-image:"
 DIRECTORY = "image-blobs"
 MAX_BYTES = 20_000_000
 
+
 def image_mime(data: bytes) -> str:
     """Identify the format by its signature, not whether the file finished writing."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -27,6 +28,7 @@ def image_mime(data: bytes) -> str:
         return "image/webp"
     return ""
 
+
 def _complete_png(data: bytes) -> bool:
     # Check chunk boundaries and checksums without decompressing untrusted pixel data.
     if data[8:16] != b"\x00\x00\x00\x0dIHDR":
@@ -35,10 +37,10 @@ def _complete_png(data: bytes) -> bool:
     pos = 8
     has_pixels = False
     while pos + 12 <= len(data):
-        size = int.from_bytes(data[pos:pos + 4], "big")
-        kind = data[pos + 4:pos + 8]
+        size = int.from_bytes(data[pos : pos + 4], "big")
+        kind = data[pos + 4 : pos + 8]
         end = pos + 8 + size
-        if end + 4 > len(data) or binascii.crc32(view[pos + 4:end]) != int.from_bytes(data[end:end + 4], "big"):
+        if end + 4 > len(data) or binascii.crc32(view[pos + 4 : end]) != int.from_bytes(data[end : end + 4], "big"):
             return False
         if kind == b"IDAT" and size:
             has_pixels = True
@@ -46,6 +48,7 @@ def _complete_png(data: bytes) -> bool:
             return has_pixels and size == 0
         pos = end + 4
     return False
+
 
 def _looks_complete(data: bytes) -> bool:
     # A screenshot can have a valid signature while still being written. Check framing, not pixel decoding.
@@ -63,6 +66,7 @@ def _looks_complete(data: bytes) -> bool:
         return 20 < end <= len(data) and data[12:16] in (b"VP8 ", b"VP8L", b"VP8X")
     return False
 
+
 def _read(path: Path, limit: int) -> bytes:
     if not path.is_file():
         raise ValueError("image does not exist or is not a regular file.")
@@ -73,6 +77,7 @@ def _read(path: Path, limit: int) -> bytes:
     if not _looks_complete(data):
         raise ValueError("not a supported PNG, JPEG, GIF or WEBP image.")
     return data
+
 
 def local_data(raw: str, workdir: Path, home: Path | None = None, limit: int = MAX_BYTES) -> bytes:
     if raw.lower().startswith("file:"):
@@ -89,6 +94,7 @@ def local_data(raw: str, workdir: Path, home: Path | None = None, limit: int = M
     if not any(root.resolve() in path.parents for root in roots):
         raise ValueError("image is outside the working, attachment and temporary directories.")
     return _read(path, limit)
+
 
 def _store(home: Path, data: bytes) -> str:
     folder = home / DIRECTORY
@@ -108,6 +114,7 @@ def _store(home: Path, data: bytes) -> str:
             Path(file.name).unlink(missing_ok=True)
     return PREFIX + digest
 
+
 def _url(block: dict[str, Any]) -> str | None:
     kind = block.get("type")
     if kind == "image":
@@ -124,6 +131,7 @@ def _url(block: dict[str, Any]) -> str | None:
             raw = raw.get("url") or raw.get("image_url")
         return raw or block.get("path")
     return None
+
 
 def _replace(items: list[dict[str, Any]], provider: str, convert: Callable[[str], str | None]) -> list[dict[str, Any]]:
     def part(block: Any) -> Any:
@@ -165,9 +173,12 @@ def _replace(items: list[dict[str, Any]], provider: str, convert: Callable[[str]
         return item if all(a is b for a, b in zip(old, new)) else {**item, "content": new}
 
     # Never interpret a path in free text, an assistant response, or a tool's arguments as an attachment.
-    result = [message(m) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), list)
-              else m for m in items]
+    result = [
+        message(m) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), list) else m
+        for m in items
+    ]
     return items if all(a is b for a, b in zip(items, result)) else result
+
 
 def capture(agent: Any) -> list[dict[str, Any]]:
     def freeze(url: str) -> str | None:
@@ -180,6 +191,7 @@ def capture(agent: Any) -> list[dict[str, Any]]:
 
     return _replace(agent.items, agent.provider.name, freeze)
 
+
 def outgoing(agent: Any, provider: str) -> list[dict[str, Any]]:
     encoded: dict[str, str] = {}
 
@@ -188,7 +200,7 @@ def outgoing(agent: Any, provider: str) -> list[dict[str, Any]]:
             return None
         if url in encoded:
             return encoded[url]
-        digest = url[len(PREFIX):]
+        digest = url[len(PREFIX) :]
         folder = agent.h / DIRECTORY
         if not re.fullmatch("[0-9a-f]{64}", digest) or folder.is_symlink() or (folder / digest).is_symlink():
             raise ValueError("invalid image snapshot.")

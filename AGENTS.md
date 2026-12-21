@@ -15,8 +15,8 @@ uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run th
 uv run --no-sync pytest -q
 ```
 
-While iterating locally, run `ruff check src` and only the directly affected test file(s); leave the full
-cross-OS suite to GitHub CI rather than running single-threaded `uv run pytest -q` after every edit.
+While iterating locally, run `uvx ruff check src` and only the directly affected test file(s); leave the full
+parallel suite to GitHub CI rather than running `uv run pytest -q` after every edit.
 
 ## Layout
 
@@ -37,8 +37,8 @@ cross-OS suite to GitHub CI rather than running single-threaded `uv run pytest -
   compaction or approval prompt.
 - A change in behaviour comes with a test. Never call a real model API from a test.
 - The version comes from the Git tag and is recorded in the package metadata.
-- New and changed lines should stay within 88 characters where practical; the existing tree is not uniformly
-  formatted. Comments say why, not what.
+- Format `src` with `uvx ruff format src` (line length 120, configured in `pyproject.toml`). Keep formatting-only
+  changes separate from behavioural changes when practical. Comments say why, not what.
 - Never write credentials, tokens or the contents of `~/.config/fhl/auth.json` to a log, transcript or test fixture.
 - Do not commit temporary debugging or reproduction artifacts (such as local `reproductions/` scripts or screenshots).
 - After implementing a feature, verify that the tests pass and that type checks and lint are clean.

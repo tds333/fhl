@@ -52,18 +52,28 @@ SCOPE = f"openid profile email offline_access resource.invoke {PLAN_SCOPE}"
 CALLBACK_PATH = "/auth/callback"
 DEFAULT_PORT = 1455
 USAGE_URL = "https://chatgpt.com/settings/usage"
-REFRESH_MARGIN_S = 300           # refresh this close to expiry so no request starts with a token about to lapse
+REFRESH_MARGIN_S = 300  # refresh this close to expiry so no request starts with a token about to lapse
 # Refresh errors after which the token set is unusable: clear it and sign in again with the issued client ID.
-TERMINAL_REFRESH_ERRORS = {"invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
-                           "refresh_token_invalidated", "refresh_token_reused"}
+TERMINAL_REFRESH_ERRORS = {
+    "invalid_grant",
+    "invalid_refresh_token",
+    "token_expired",
+    "refresh_token_expired",
+    "refresh_token_invalidated",
+    "refresh_token_reused",
+}
+
 
 class AuthError(Exception):
     """A sign-in or refresh problem; temporary unless it is a NeedLogin."""
 
+
 class NeedLogin(AuthError):
     """No usable credentials: the user has to run `fhl login`."""
 
+
 _PRIVATE_HOMES: set[str] = set()
+
 
 def _private(path: Path) -> Path:
     """Keep fhl's home private to its owner (0700) like ~/.ssh.
@@ -79,6 +89,7 @@ def _private(path: Path) -> Path:
                 path.chmod(0o700)
     return path
 
+
 def config_home() -> Path:
     """$FHL_CONFIG_HOME, else $XDG_CONFIG_HOME/fhl (~/.config/fhl), private (0700)."""
     raw = os.environ.get("FHL_CONFIG_HOME")
@@ -86,6 +97,7 @@ def config_home() -> Path:
         base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
+
 
 def data_home() -> Path:
     """$FHL_DATA_HOME, else $XDG_DATA_HOME/fhl (~/.local/share/fhl), private (0700)."""
@@ -95,6 +107,7 @@ def data_home() -> Path:
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
 
+
 def cache_home() -> Path:
     """$FHL_CACHE_HOME, else $XDG_CACHE_HOME/fhl (~/.cache/fhl), private (0700)."""
     raw = os.environ.get("FHL_CACHE_HOME")
@@ -103,11 +116,14 @@ def cache_home() -> Path:
         raw = str(Path(base) / "fhl")
     return _private(Path(raw))
 
+
 def auth_base() -> str:
     return (os.environ.get("FHL_AUTH_BASE") or "https://auth.openai.com").rstrip("/")
 
+
 def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
 
 def jwt_claims(token: str) -> dict[str, Any]:
     try:
@@ -116,10 +132,11 @@ def jwt_claims(token: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise AuthError(f"malformed ID token ({exc})") from None
 
+
 def error_code(body: str) -> str | None:
     try:
         data = json.loads(body)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     if not isinstance(data, dict):
         return None
@@ -128,13 +145,17 @@ def error_code(body: str) -> str | None:
         return err.get("code") or err.get("type")
     return err if isinstance(err, str) else data.get("code")
 
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
-def api_opener(*, track: Callable[[Any], Any] | None = None,
-               check_cancel: Callable[[], None] | None = None) -> urllib.request.OpenerDirector:
+
+def api_opener(
+    *, track: Callable[[Any], Any] | None = None, check_cancel: Callable[[], None] | None = None
+) -> urllib.request.OpenerDirector:
     """Only the configured endpoint may receive an API request, including its headers and body."""
+
     def create(*args: Any, **kwargs: Any) -> Any:
         sock = connect_tcp(*args, **kwargs, check_cancel=check_cancel)
         return track(sock) if track else sock
@@ -162,13 +183,22 @@ def api_opener(*, track: Callable[[Any], Any] | None = None,
 
     return urllib.request.build_opener(_NoRedirect, _HTTPHandler(), _HTTPSHandler())
 
+
 def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str, Any]:
-    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST", headers={
-        "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json",
-        "User-Agent": USER_AGENT})
+    req = urllib.request.Request(
+        url,
+        data=urllib.parse.urlencode(fields).encode(),
+        method="POST",
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        },
+    )
     with api_opener().open(req, timeout=timeout) as resp:
         raw = resp.read()
     return json.loads(raw) if raw.strip() else {}
+
 
 def get_json(url: str, token: str | None = None, timeout: float = 60) -> Any:
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
@@ -176,6 +206,7 @@ def get_json(url: str, token: str | None = None, timeout: float = 60) -> Any:
         headers["Authorization"] = f"Bearer {token}"
     with api_opener().open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
         return json.loads(resp.read())
+
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class Store:
@@ -234,7 +265,7 @@ class Store:
         stands in for (OPENAI_API_KEY, ANTHROPIC_API_KEY, ...)."""
         try:
             keys = self.load().get("api_keys")
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {}
         return {k: v for k, v in keys.items() if isinstance(v, str) and v} if isinstance(keys, dict) else {}
 
@@ -276,7 +307,7 @@ class Store:
             return acct["access_token"]
         seen = acct.get("access_token")
         with self._locked():
-            data = self.load()                       # another process may have refreshed while we waited
+            data = self.load()  # another process may have refreshed while we waited
             acct = data["accounts"].get(data["active"]) if data["active"] else None
             if not acct or not acct.get("refresh_token"):
                 raise NeedLogin("not signed in with ChatGPT; run `fhl login`")
@@ -284,10 +315,16 @@ class Store:
             if fresh and (not force_refresh or acct.get("access_token") != seen):
                 return acct["access_token"]
             try:
-                token = post_form(f"{auth_base()}/api/accounts/oauth/token", {
-                    "grant_type": "refresh_token", "client_id": acct["client_id"],
-                    "refresh_token": acct["refresh_token"], "resource": RESOURCE},
-                    timeout=timeout)                # no scope: keep the grant
+                token = post_form(
+                    f"{auth_base()}/api/accounts/oauth/token",
+                    {
+                        "grant_type": "refresh_token",
+                        "client_id": acct["client_id"],
+                        "refresh_token": acct["refresh_token"],
+                        "resource": RESOURCE,
+                    },
+                    timeout=timeout,
+                )  # no scope: keep the grant
             except urllib.error.HTTPError as exc:
                 code = error_code(exc.read().decode("utf-8", "replace"))
                 if code in TERMINAL_REFRESH_ERRORS:
@@ -301,9 +338,11 @@ class Store:
             self.save(data)
             return acct["access_token"]
 
+
 def _clear_tokens(acct: dict[str, Any]) -> None:
     for key in ("access_token", "refresh_token", "id_token", "expires_at"):
         acct.pop(key, None)
+
 
 def _apply_token_response(acct: dict[str, Any], token: dict[str, Any]) -> None:
     """Replace access token, expiry, scopes and (rotated) refresh token together."""
@@ -311,11 +350,18 @@ def _apply_token_response(acct: dict[str, Any], token: dict[str, Any]) -> None:
         if not token.get(field):
             raise AuthError(f"token response is missing {field}")
     scopes = str(token.get("scope") or "").split() or acct.get("scopes") or []
-    acct.update(access_token=token["access_token"], refresh_token=token["refresh_token"],
-                token_type=token.get("token_type") or "Bearer", expires_at=time.time() + float(token["expires_in"]),
-                scopes=scopes, plan_usage=PLAN_SCOPE in scopes, saved_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    acct.update(
+        access_token=token["access_token"],
+        refresh_token=token["refresh_token"],
+        token_type=token.get("token_type") or "Bearer",
+        expires_at=time.time() + float(token["expires_in"]),
+        scopes=scopes,
+        plan_usage=PLAN_SCOPE in scopes,
+        saved_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    )
     if token.get("id_token"):
         acct["id_token"] = token["id_token"]
+
 
 # ----------------------------------------------------------------------------------------------------------------- #
 class _Callback:
@@ -332,8 +378,10 @@ class _Callback:
                 pass
 
             def _page(self, status: int, text: str) -> None:
-                body = (f"<!doctype html><meta charset=utf-8><title>fhl</title>"
-                        f"<body style='font-family:system-ui;padding:3em'><p>{text}</p></body>").encode()
+                body = (
+                    f"<!doctype html><meta charset=utf-8><title>fhl</title>"
+                    f"<body style='font-family:system-ui;padding:3em'><p>{text}</p></body>"
+                ).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -346,7 +394,7 @@ class _Callback:
                     self._page(404, "Not found.")
                     return
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
-                if q.get("state") != cb.state:              # validate state before anything else
+                if q.get("state") != cb.state:  # validate state before anything else
                     self._page(400, "This sign-in link does not match the pending fhl sign-in.")
                     return
                 if q.get("error"):
@@ -364,18 +412,19 @@ class _Callback:
         except OSError:
             if port == 0:
                 raise
-            self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)   # only the port may vary
+            self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # only the port may vary
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     @property
     def redirect_uri(self) -> str:
-        return f"http://127.0.0.1:{self.port}{CALLBACK_PATH}"   # 127.0.0.1, never localhost
+        return f"http://127.0.0.1:{self.port}{CALLBACK_PATH}"  # 127.0.0.1, never localhost
 
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+
 
 def check_id_token(id_token: str, client_id: str, nonce: str) -> dict[str, Any]:
     """Validate the ID token's claims. It comes straight from the token endpoint over TLS, which OpenID Connect Core
@@ -394,9 +443,16 @@ def check_id_token(id_token: str, client_id: str, nonce: str) -> dict[str, Any]:
         raise AuthError("ID token has no subject")
     return claims
 
-def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
-          open_browser: Callable[[str], Any] | None = None, notify: Callable[[str], Any] = print,
-          timeout: float = 600) -> tuple[dict[str, Any], bool]:
+
+def login(
+    store: Store,
+    *,
+    new_account: bool = False,
+    port: int = DEFAULT_PORT,
+    open_browser: Callable[[str], Any] | None = None,
+    notify: Callable[[str], Any] = print,
+    timeout: float = 600,
+) -> tuple[dict[str, Any], bool]:
     """Run the browser sign-in. Returns (account record, first_sign_in)."""
     host_id = store.host_id()
     existing = None if new_account else store.active()
@@ -406,19 +462,28 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     cb = _Callback(state, port)
     try:
-        params = {"client_id": client_id, "response_type": "code", "redirect_uri": cb.redirect_uri,
-                  "scope": SCOPE, "resource": RESOURCE, "state": state, "nonce": nonce,
-                  "code_challenge": b64url(hashlib.sha256(verifier.encode()).digest()),
-                  "code_challenge_method": "S256", "ext_agent_host_id": host_id}
+        params = {
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": cb.redirect_uri,
+            "scope": SCOPE,
+            "resource": RESOURCE,
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": b64url(hashlib.sha256(verifier.encode()).digest()),
+            "code_challenge_method": "S256",
+            "ext_agent_host_id": host_id,
+        }
         if reauth:
             if existing.get("email"):
                 params["login_hint"] = existing["email"]
         else:
-            params["agent_name_hint"] = AGENT_NAME          # first registration only
+            params["agent_name_hint"] = AGENT_NAME  # first registration only
         url = f"{auth_base()}/api/accounts/authorize?{urllib.parse.urlencode(params)}"
         notify(f"Continue with ChatGPT in your browser. If it does not open, visit:\n{url}")
         if open_browser is None:
             import webbrowser
+
             open_browser = webbrowser.open
         open_browser(url)
         if not cb.done.wait(timeout):
@@ -436,12 +501,22 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
     elif not issued or issued == DYNAMIC_CLIENT_ID:
         raise AuthError("registration incomplete: the callback did not contain an issued client ID")
     try:
-        token = post_form(f"{auth_base()}/api/accounts/oauth/token", {
-            "grant_type": "authorization_code", "client_id": issued, "code": result["code"],
-            "code_verifier": verifier, "redirect_uri": cb.redirect_uri, "resource": RESOURCE})
+        token = post_form(
+            f"{auth_base()}/api/accounts/oauth/token",
+            {
+                "grant_type": "authorization_code",
+                "client_id": issued,
+                "code": result["code"],
+                "code_verifier": verifier,
+                "redirect_uri": cb.redirect_uri,
+                "resource": RESOURCE,
+            },
+        )
     except urllib.error.HTTPError as exc:
         code = error_code(exc.read().decode("utf-8", "replace"))
-        raise AuthError(f"code exchange failed (HTTP {exc.code}, {code or 'no error code'}); run `fhl login` again") from None
+        raise AuthError(
+            f"code exchange failed (HTTP {exc.code}, {code or 'no error code'}); run `fhl login` again"
+        ) from None
     if not token.get("id_token"):
         raise AuthError("token response did not contain an ID token")
     claims = check_id_token(token["id_token"], issued, nonce)
@@ -450,13 +525,19 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
     data = store.load()
     acct = data["accounts"].get(claims["sub"]) or {}
     first = not acct.get("client_id")
-    acct.update(subject=claims["sub"], email=claims.get("email"), issuer=claims.get("iss"),
-                client_id=issued, ext_agent_host_id=host_id)
+    acct.update(
+        subject=claims["sub"],
+        email=claims.get("email"),
+        issuer=claims.get("iss"),
+        client_id=issued,
+        ext_agent_host_id=host_id,
+    )
     _apply_token_response(acct, token)
     data["accounts"][claims["sub"]] = acct
     data["active"] = claims["sub"]
     store.save(data)
     return acct, first
+
 
 def logout(store: Store) -> bool:
     """Revoke the refresh token, then clear the tokens. Keeps the issued client ID and the host ID.
@@ -469,19 +550,22 @@ def logout(store: Store) -> bool:
     for attempt in range(3):
         try:
             endpoint = get_json(f"{auth_base()}/.well-known/openid-configuration")["revocation_endpoint"]
-            post_form(endpoint, {"token": acct["refresh_token"], "token_type_hint": "refresh_token",
-                                 "client_id": acct["client_id"]})
+            post_form(
+                endpoint,
+                {"token": acct["refresh_token"], "token_type_hint": "refresh_token", "client_id": acct["client_id"]},
+            )
             revoked = True
             break
         except urllib.error.HTTPError as exc:
             if exc.code < 500:
                 break
-        except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError, KeyError):
+        except urllib.error.URLError, TimeoutError, ConnectionError, ValueError, KeyError:
             pass
         time.sleep(1.0 * (attempt + 1))
     _clear_tokens(acct)
     store.save(data)
     return revoked
+
 
 def list_models(token: str | None, api_base: str = RESOURCE, timeout: float = 5) -> list[dict[str, Any]]:
     """Models this credential may use, in the server's order. Plan sign-in returns {"models": [...]} with slug,
@@ -489,7 +573,13 @@ def list_models(token: str | None, api_base: str = RESOURCE, timeout: float = 5)
     embedding and decision models omitted because a chat session cannot use them."""
     data = get_json(f"{api_base.rstrip('/')}/models", token, timeout=timeout)
     if isinstance(data.get("models"), list):
-        return [{"slug": m.get("slug"), "name": m.get("display_name") or m.get("slug")}
-                for m in data["models"] if m.get("visibility", "list") == "list" and m.get("slug")]
-    return [{"slug": m.get("id"), "name": m.get("id")} for m in data.get("data") or []
-            if m.get("id") and m.get("type") not in ("embedding", "decision")]
+        return [
+            {"slug": m.get("slug"), "name": m.get("display_name") or m.get("slug")}
+            for m in data["models"]
+            if m.get("visibility", "list") == "list" and m.get("slug")
+        ]
+    return [
+        {"slug": m.get("id"), "name": m.get("id")}
+        for m in data.get("data") or []
+        if m.get("id") and m.get("type") not in ("embedding", "decision")
+    ]

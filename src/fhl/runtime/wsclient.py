@@ -19,6 +19,7 @@ from .tcp import connect_tcp
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+
 class HandshakeError(Exception):
     """The server did not switch protocols: *status* and *body* are its HTTP answer."""
 
@@ -26,8 +27,10 @@ class HandshakeError(Exception):
         super().__init__(f"HTTP {status}")
         self.status, self.body, self.headers = status, body, headers
 
+
 class Closed(Exception):
     """The connection ended (a close frame, or the socket went away)."""
+
 
 def _proxy_for(scheme: str, host: str) -> str | None:
     """Return an HTTP(S) proxy URL for *host* when configured and not bypassed by NO_PROXY."""
@@ -38,9 +41,15 @@ def _proxy_for(scheme: str, host: str) -> str | None:
     proxy = proxies.get(http_scheme) or proxies.get("http")
     return proxy if proxy and proxy.startswith(("http://", "https://")) else None
 
-def _connect(host: str, port: int, scheme: str, timeout: float,
-             on_socket: Callable[[socket.socket], Any] | None = None,
-             check_cancel: Callable[[], None] | None = None) -> socket.socket:
+
+def _connect(
+    host: str,
+    port: int,
+    scheme: str,
+    timeout: float,
+    on_socket: Callable[[socket.socket], Any] | None = None,
+    check_cancel: Callable[[], None] | None = None,
+) -> socket.socket:
     proxy_url = _proxy_for(scheme, host)
     if not proxy_url:
         raw = connect_tcp((host, port), timeout, check_cancel=check_cancel)
@@ -81,11 +90,17 @@ def _connect(host: str, port: int, scheme: str, timeout: float,
         raise HandshakeError(code or 502, first, {})
     return raw
 
+
 class WebSocket:
-    def __init__(self, url: str, headers: dict[str, str], timeout: float = 1800.0,
-                 handshake_timeout: float = 15.0,
-                 on_socket: Callable[[socket.socket], Any] | None = None,
-                 check_cancel: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        url: str,
+        headers: dict[str, str],
+        timeout: float = 1800.0,
+        handshake_timeout: float = 15.0,
+        on_socket: Callable[[socket.socket], Any] | None = None,
+        check_cancel: Callable[[], None] | None = None,
+    ) -> None:
         u = urllib.parse.urlparse(url)
         secure = u.scheme in ("wss", "https")
         host, port = u.hostname or "", u.port or (443 if secure else 80)
@@ -101,8 +116,14 @@ class WebSocket:
         try:
             key = base64.b64encode(os.urandom(16)).decode()
             path = (u.path or "/") + (f"?{u.query}" if u.query else "")
-            lines = [f"GET {path} HTTP/1.1", f"Host: {u.netloc}", "Upgrade: websocket", "Connection: Upgrade",
-                     f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13"]
+            lines = [
+                f"GET {path} HTTP/1.1",
+                f"Host: {u.netloc}",
+                "Upgrade: websocket",
+                "Connection: Upgrade",
+                f"Sec-WebSocket-Key: {key}",
+                "Sec-WebSocket-Version: 13",
+            ]
             lines += [f"{k}: {v}" for k, v in headers.items()]
             self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("utf-8"))
             while b"\r\n\r\n" not in self._buf:
@@ -145,7 +166,7 @@ class WebSocket:
         else:
             head = struct.pack("!BBQ", 0x80 | opcode, 0x80 | 127, n)
         masked = bytes(b ^ mask[i % 4] for i, b in enumerate(data)) if n < 4096 else _mask(data, mask)
-        with self._send_lock:                     # a steer is sent from another thread than the one reading
+        with self._send_lock:  # a steer is sent from another thread than the one reading
             if self.closed:
                 raise Closed("the connection is closed")
             self.sock.sendall(head + mask + masked)
@@ -173,7 +194,7 @@ class WebSocket:
             if mask:
                 payload = _mask(payload, mask)
             op = b1 & 0x0F
-            if op == 0x9:                         # ping: answer, keep reading
+            if op == 0x9:  # ping: answer, keep reading
                 self._send(0xA, payload)
                 continue
             if op == 0xA:
@@ -193,13 +214,14 @@ class WebSocket:
                 return
             self.closed = True
         try:
-            self.sock.shutdown(socket.SHUT_RDWR)      # unblocks a read waiting in another thread
+            self.sock.shutdown(socket.SHUT_RDWR)  # unblocks a read waiting in another thread
         except OSError:
             pass
         try:
             self.sock.close()
         except OSError:
             pass
+
 
 def _mask(data: bytes, mask: bytes) -> bytes:
     """XOR with the 4-byte mask, a word at a time (a request carries the whole transcript)."""

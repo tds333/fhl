@@ -29,6 +29,7 @@ from fhl.runtime import pylaunch
 MAX_BYTES = 16 * 1024 * 1024
 MARKER = ".state/acp-mcp.json"
 
+
 def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, list) or len(raw) > 64:
         raise ValueError("mcpServers must be a list of at most 64 servers.")
@@ -37,7 +38,8 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
     for item in raw:
         if not isinstance(item, dict):
             raise ValueError(  # noqa: TRY004  (config validation)
-                "Each MCP server must be an object.")
+                "Each MCP server must be an object."
+            )
         name = item.get("name")
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name):
             raise ValueError("MCP names must use letters, digits, underscore, dot or hyphen.")
@@ -48,15 +50,23 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
         pairs = item.get(field)
         if not isinstance(pairs, list):
             raise ValueError(  # noqa: TRY004  (config validation)
-                "MCP env/headers must be lists of name/value pairs.")
+                "MCP env/headers must be lists of name/value pairs."
+            )
         values = {}
         for pair in pairs:
-            if (not isinstance(pair, dict) or not isinstance(pair.get("name"), str) or not pair["name"]
-                    or not isinstance(pair.get("value"), str) or pair["name"] in values
-                    or "\x00" in pair["name"] + pair["value"]):
+            if (
+                not isinstance(pair, dict)
+                or not isinstance(pair.get("name"), str)
+                or not pair["name"]
+                or not isinstance(pair.get("value"), str)
+                or pair["name"] in values
+                or "\x00" in pair["name"] + pair["value"]
+            ):
                 raise ValueError("Invalid MCP env/header pair.")
-            if kind == "http" and (not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", pair["name"])
-                                   or any(c in pair["value"] for c in "\r\n")):
+            if kind == "http" and (
+                not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", pair["name"])
+                or any(c in pair["value"] for c in "\r\n")
+            ):
                 raise ValueError("Invalid MCP HTTP header.")
             values[pair["name"]] = pair["value"]
         if kind == "http":
@@ -74,15 +84,21 @@ def validate(raw: Any, cwd: Path) -> dict[str, dict[str, Any]]:
             spec = {"url": url, "headers": values}
         elif kind == "stdio":
             command, args = item.get("command"), item.get("args")
-            if (not isinstance(command, str) or not command or "\x00" in command
-                    or not isinstance(args, list) or any(not isinstance(a, str) or "\x00" in a for a in args)
-                    or any("=" in key for key in values)):
+            if (
+                not isinstance(command, str)
+                or not command
+                or "\x00" in command
+                or not isinstance(args, list)
+                or any(not isinstance(a, str) or "\x00" in a for a in args)
+                or any("=" in key for key in values)
+            ):
                 raise ValueError("MCP stdio servers require command, args and env.")
             spec = {"command": command, "args": args, "env": values, "cwd": str(cwd)}
         else:
             raise ValueError("Only MCP stdio and Streamable HTTP are supported, not legacy SSE.")
         out[name] = {**spec, "_literal": True}
     return out
+
 
 def metadata(directory: Path) -> dict[str, Any]:
     try:
@@ -92,6 +108,7 @@ def metadata(directory: Path) -> dict[str, Any]:
         return data
     except FileNotFoundError:
         return {}
+
 
 def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | None:
     try:
@@ -108,16 +125,16 @@ def binding(directory: Path, *, reconnect: bool = False) -> dict[str, Any] | Non
         if not isinstance(data, dict):
             raise ValueError  # noqa: TRY004  (invalid config)
         names_list, removed = data.get("names"), data.get("removed", [])
-        if (not isinstance(names_list, list) or not isinstance(removed, list)
-                or not isinstance(data["socket"], str)):
+        if not isinstance(names_list, list) or not isinstance(removed, list) or not isinstance(data["socket"], str):
             raise ValueError  # noqa: TRY004  (invalid config)
         names = names_list + removed + historic
         if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", n) for n in names):
             raise ValueError
         data["removed"] = sorted(set(names) - set(data["names"]))
         return data
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         raise mcp.McpError("The session MCP binding is unreadable; reconnect the ACP client.") from None
+
 
 def servers(settings: dict[str, Any], directory: Path) -> dict[str, dict[str, Any]]:
     known = mcp.servers(settings)
@@ -127,6 +144,7 @@ def servers(settings: dict[str, Any], directory: Path) -> dict[str, dict[str, An
         for name in set(bound["names"] + bound.get("removed", [])):
             known[name] = {"_acp_socket": bound["socket"], "_acp_removed": name not in bound["names"]}
     return known
+
 
 class Remote:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float):
@@ -142,10 +160,12 @@ class Remote:
         if self.spec.get("_acp_removed"):
             raise mcp.McpError("This MCP server is no longer supplied by the ACP client.")
         try:
-            return mcp._sock_call(Path(self.spec["_acp_socket"]),
-                                  {"name": self.name, "method": method, "timeout": self.timeout, **params},
-                                  self.timeout + 2)["result"]
-        except (OSError, ValueError, KeyError, mcp.McpError):
+            return mcp._sock_call(
+                Path(self.spec["_acp_socket"]),
+                {"name": self.name, "method": method, "timeout": self.timeout, **params},
+                self.timeout + 2,
+            )["result"]
+        except OSError, ValueError, KeyError, mcp.McpError:
             raise mcp.McpError("Session MCP request failed or disconnected; reconnect the ACP client.") from None
 
     def tools(self) -> list[dict[str, Any]]:
@@ -153,6 +173,7 @@ class Remote:
 
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.request("call", tool=tool, arguments=arguments)
+
 
 class Slot:
     def __init__(self, name: str, spec: dict[str, Any]):
@@ -187,11 +208,19 @@ class Slot:
                 if self.proc is None:
                     self.replies = queue.Queue(maxsize=1)
                     # a frozen CLI has no -m: its entry point (packaging/bundle_entry.py) runs the worker
-                    command = ([sys.executable, "__acp_mcp__"] if getattr(sys, "frozen", False)
-                               else pylaunch.module_command("fhl.acp_mcp"))
-                    self.proc = subprocess.Popen(command, env=pylaunch.child_env(),
-                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                 stderr=subprocess.DEVNULL, start_new_session=True)
+                    command = (
+                        [sys.executable, "__acp_mcp__"]
+                        if getattr(sys, "frozen", False)
+                        else pylaunch.module_command("fhl.acp_mcp")
+                    )
+                    self.proc = subprocess.Popen(
+                        command,
+                        env=pylaunch.child_env(),
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
                     proc, replies = self.proc, self.replies
                     assert proc.stdin is not None and proc.stdout is not None
                     proc.stdin.write((json.dumps({"name": self.name, "spec": self.spec}) + "\n").encode())
@@ -201,7 +230,7 @@ class Slot:
                         try:
                             while line := stdout.readline(MAX_BYTES + 1):
                                 replies.put(line)
-                        except (OSError, ValueError):
+                        except OSError, ValueError:
                             pass
                         finally:
                             with contextlib.suppress(queue.Full):
@@ -212,7 +241,7 @@ class Slot:
                 assert proc is not None and proc.stdin is not None
                 proc.stdin.write((json.dumps(msg) + "\n").encode())
                 proc.stdin.flush()
-            raw = self.replies.get(timeout=max(.1, min(float(msg.get("timeout", 120)), 120)))
+            raw = self.replies.get(timeout=max(0.1, min(float(msg.get("timeout", 120)), 120)))
             result = json.loads(raw)
             if "error" in result:
                 raise mcp.McpError("Session MCP request failed.")
@@ -223,6 +252,7 @@ class Slot:
         finally:
             self.active = False
             self.lock.release()
+
 
 class Broker:
     def __init__(self, directory: Path, specs: dict[str, dict[str, Any]]):
@@ -248,14 +278,15 @@ class Broker:
             self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             self.sock.bind(str(self.path))
             self.sock.listen(16)
-            self.sock.settimeout(.1)
+            self.sock.settimeout(0.1)
             removed = sorted(set(old.get("names", []) + old.get("removed", [])) - specs.keys())
             # Keep names outside transient state too: losing the socket marker must not enable global fallback.
             info = metadata(directory)
             info["acp_mcp_names"] = sorted(set(removed) | specs.keys())
             fhl_config._atomic_write_json(directory / "session.json", info)
-            fhl_config._atomic_write_json(directory / MARKER, {"socket": str(self.path), "names": list(specs),
-                                                           "removed": removed})
+            fhl_config._atomic_write_json(
+                directory / MARKER, {"socket": str(self.path), "names": list(specs), "removed": removed}
+            )
             self.thread = threading.Thread(target=self.serve, name="fhl-acp-mcp", daemon=True)
             self.thread.start()
         except Exception:
@@ -290,7 +321,8 @@ class Broker:
                     if self.closed.is_set():
                         return
                     result = self.slots[msg["name"]].request(
-                        msg, lambda: not self.closed.is_set() and self.epoch == epoch)
+                        msg, lambda: not self.closed.is_set() and self.epoch == epoch
+                    )
                     answer = {"result": result}
                 except Exception:  # noqa: BLE001  (server errors may carry secrets)
                     # Servers can put authorization headers or URLs in their errors. Never echo those to the model.
@@ -316,25 +348,27 @@ class Broker:
         shutil.rmtree(self.root)
         self.lease.close()
 
+
 def worker() -> None:
     hello = json.loads(sys.stdin.buffer.readline(MAX_BYTES + 1))
     with mcp.Client(hello["name"], hello["spec"]) as client:
         for raw in sys.stdin.buffer:
             try:
                 msg = json.loads(raw)
-                result = (client.tools() if msg["method"] == "tools"
-                          else client.call(msg["tool"], msg["arguments"]))
+                result = client.tools() if msg["method"] == "tools" else client.call(msg["tool"], msg["arguments"])
                 reply = {"result": result}
             except Exception:  # noqa: BLE001  (never echo server secrets)
                 reply = {"error": "Session MCP request failed."}
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()
 
+
 def main() -> None:
     try:
         worker()
     except Exception:  # noqa: BLE001  (a failed worker exits non-zero)
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

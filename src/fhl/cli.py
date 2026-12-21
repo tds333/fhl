@@ -20,9 +20,9 @@ from fhl.runtime import agent as runtime
 from fhl.runtime import auth, providers
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
-DIST = "fhl"                 # the distribution name; the command and the package are called fhl
-SOURCE = "git+https://github.com/tds333/fhl"     # what install.sh and the pip fallback in cmd_update use
-CHECK_MODEL = "gpt-6.1-sol"          # live checks use this model by default, not the benchmark model (gpt-6-astra)
+DIST = "fhl"  # the distribution name; the command and the package are called fhl
+SOURCE = "git+https://github.com/tds333/fhl"  # what install.sh and the pip fallback in cmd_update use
+CHECK_MODEL = "gpt-6.1-sol"  # live checks use this model by default, not the benchmark model (gpt-6-astra)
 # `fhl login <service>` saves an API key under the variable the provider reads it from.
 KEY_SERVICES = {
     "openai": ("OpenAI", providers.RESPONSES, "OPENAI_API_KEY"),
@@ -49,51 +49,84 @@ KEY_SERVICES = {
     "azure": ("Azure OpenAI", providers.RESPONSES, "AZURE_OPENAI_API_KEY"),
     "azure-claude": ("Azure Foundry Claude", providers.ANTHROPIC, "ANTHROPIC_FOUNDRY_API_KEY"),
 }
-UNTRUSTED_HEADLESS = ("This folder is not trusted, so its AGENTS.md and project skills are left out. To load them, "
-                      "run `fhl` here once and trust the folder.")
-CHECK_TASK = ("This is a connectivity check of the fhl harness. Call the bash tool with command "
-              "'echo fhl-check && cat check_token.txt' right now, then reply with its output.")
+UNTRUSTED_HEADLESS = (
+    "This folder is not trusted, so its AGENTS.md and project skills are left out. To load them, "
+    "run `fhl` here once and trust the folder."
+)
+CHECK_TASK = (
+    "This is a connectivity check of the fhl harness. Call the bash tool with command "
+    "'echo fhl-check && cat check_token.txt' right now, then reply with its output."
+)
 
 # ACP stays implemented but is not exposed until the feature is re-enabled.
 ACP_ENABLED = False
+
 
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
     import urllib.request
 
     def call(items: list[dict[str, Any]]) -> dict[str, Any]:
-        body = {"model": model, "instructions": "You are a careful assistant.", "store": False, "stream": True,
-                "reasoning": {"effort": "high"}, "include": ["reasoning.encrypted_content"], "input": items}
-        req = urllib.request.Request(f"{api_base.rstrip('/')}/responses", data=json.dumps(body).encode(), method="POST",
-                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}",
-                                              "User-Agent": runtime.Agent.user_agent})
+        body = {
+            "model": model,
+            "instructions": "You are a careful assistant.",
+            "store": False,
+            "stream": True,
+            "reasoning": {"effort": "high"},
+            "include": ["reasoning.encrypted_content"],
+            "input": items,
+        }
+        req = urllib.request.Request(
+            f"{api_base.rstrip('/')}/responses",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": runtime.Agent.user_agent,
+            },
+        )
         with urllib.request.urlopen(req, timeout=300) as resp:
             return runtime.read_stream(resp)
 
     def user(text: str) -> dict[str, Any]:
         return {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}
 
-    items = [user("A train leaves at 09:47 and arrives at 14:12; a second leg takes 2h55m after a 38-minute wait. "
-                  "At what time does the trip end? Answer with the time only.")]
+    items = [
+        user(
+            "A train leaves at 09:47 and arrives at 14:12; a second leg takes 2h55m after a 38-minute wait. "
+            "At what time does the trip end? Answer with the time only."
+        )
+    ]
     first = call(items)
-    kept = [{k: it[k] for k in ("type", "id", "summary", "encrypted_content") if k in it}
-            for it in first.get("output", []) if it.get("type") == "reasoning" and it.get("encrypted_content")]
+    kept = [
+        {k: it[k] for k in ("type", "id", "summary", "encrypted_content") if k in it}
+        for it in first.get("output", [])
+        if it.get("type") == "reasoning" and it.get("encrypted_content")
+    ]
     if not kept:
         return False, "no encrypted reasoning item was returned"
-    answer = [{"type": "message", "role": "assistant", "content": it.get("content", [])}
-              for it in first["output"] if it.get("type") == "message"]
+    answer = [
+        {"type": "message", "role": "assistant", "content": it.get("content", [])}
+        for it in first["output"]
+        if it.get("type") == "message"
+    ]
     second = call(items + kept + answer + [user("Add 1 hour 5 minutes to that. Time only.")])
     return second.get("status") == "completed", f"{len(kept)} item(s) returned and accepted on the next request"
 
+
 def plan_line() -> str:
     return f"Using ChatGPT plan · Manage usage: {auth.USAGE_URL}"
+
 
 def read_secret(prompt: str) -> str:
     """A key typed without echo, or the first line of a pipe; never an argument, which the shell would record."""
     if sys.stdin.isatty():
         import getpass
+
         return getpass.getpass(prompt).strip()
     return sys.stdin.readline().strip()
+
 
 def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
     """What `login`/`logout` act on when it is an API key: (label, provider or None, variable name)."""
@@ -101,29 +134,48 @@ def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
         return args.key_env, None, args.key_env
     return KEY_SERVICES.get(args.service)
 
-def save_key(label: str, provider: str | None, name: str, key: str, default: bool = False,
-             service: str | None = None, places: dict[str, str] | None = None,
-             model: str | None = None) -> tuple[list[str], bool]:
+
+def save_key(
+    label: str,
+    provider: str | None,
+    name: str,
+    key: str,
+    default: bool = False,
+    service: str | None = None,
+    places: dict[str, str] | None = None,
+    model: str | None = None,
+) -> tuple[list[str], bool]:
     """Save an API key under *name* in auth.json (nowhere else) and, when it is the only credential there is or
     *default* is set, make its provider (and service preset) the one new sessions use. Returns what to tell the
     person, and whether another provider/service is still the default."""
     store = auth.Store()
     others = store.has_login() or any(providers.api_key(v[2]) for v in KEY_SERVICES.values())
     store.set_api_key(name, key)
-    said = [(f"Saved in {store.path} (only your account can read it). It is used when "
-             f"{name} is not set in the environment.")]
+    said = [
+        (
+            f"Saved in {store.path} (only your account can read it). It is used when "
+            f"{name} is not set in the environment."
+        )
+    ]
     if provider is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = fhl_config.service_settings(service or "", places, model)
     settings = fhl_config.load_settings()
     current = settings.get("provider") or fhl_config.default_provider()
     same_service = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
-    if default or (not same_service and not others):                # the only credential there is: use it
+    if default or (not same_service and not others):  # the only credential there is: use it
         dropped = fhl_config.set_default_provider(provider, extra)
-        said.append(f"New sessions use {label}" + (f" (removed the previous provider's {', '.join(dropped)} from "
-                                                   f"{fhl_config.settings_path()})." if dropped else "."))
+        said.append(
+            f"New sessions use {label}"
+            + (
+                f" (removed the previous provider's {', '.join(dropped)} from {fhl_config.settings_path()})."
+                if dropped
+                else "."
+            )
+        )
         return said, False
     return said, not same_service
+
 
 def read_line(prompt: str, offered: str = "") -> str:
     """A line typed at a terminal, or *offered* when nothing is typed or nobody is there to type it."""
@@ -131,6 +183,7 @@ def read_line(prompt: str, offered: str = "") -> str:
         return offered
     print(f"{prompt} [{offered}]: " if offered else f"{prompt}: ", end="", flush=True)
     return sys.stdin.readline().strip() or offered
+
 
 def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
     """The places the service's address leaves open, from the flags or typed at a terminal; None (said why) when one
@@ -143,6 +196,7 @@ def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
             print(problem + (f" Pass --{place}." if not places[place] else ""), file=sys.stderr)
             return None
     return places
+
 
 def login_key(args: argparse.Namespace, label: str, provider: str | None, name: str) -> int:
     preset = {} if args.key_env else fhl_config.SERVICES.get(args.service) or {}
@@ -169,33 +223,42 @@ def login_key(args: argparse.Namespace, label: str, provider: str | None, name: 
                 key = sys.stdin.readline().strip() or existing
         if not key:
             key = read_secret(f"{label} API key (not shown): ")
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         print()
         return 1
     if not key:
         print("No key given; nothing was saved.", file=sys.stderr)
         return 1
-    said, other_default = save_key(label, provider, name, key, default=args.default, service=args.service,
-                                   places=places, model=model)
+    said, other_default = save_key(
+        label, provider, name, key, default=args.default, service=args.service, places=places, model=model
+    )
     print("\n".join(said))
     if other_default:
         extra = fhl_config.service_settings(args.service or "", places, model)
-        flags = f"--provider {provider}" + (
-            f" --api-base {extra['api_base']} --api-key-env {name}" if extra.get("api_base") else "") + (
-            f" --model {extra['model']}" if preset.get("deployment") else "")
+        flags = (
+            f"--provider {provider}"
+            + (f" --api-base {extra['api_base']} --api-key-env {name}" if extra.get("api_base") else "")
+            + (f" --model {extra['model']}" if preset.get("deployment") else "")
+        )
         print(f"Use it with `fhl {flags}`, or make it the default: `fhl login {args.service} --default`.")
     return 0
+
 
 def remote_sign_in(port: int = auth.DEFAULT_PORT) -> str | None:
     """On a machine reached over SSH, or in a container, the browser that signs in is on another computer, and the
     sign-in ends at 127.0.0.1 on this one, which that browser cannot reach. What to do about it, or None here."""
     if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
-        return (f"This is a remote machine: the sign-in ends at 127.0.0.1:{port} here. Forward that port from "
-                f"your own computer first (ssh -L {port}:127.0.0.1:{port} <this host>), then open the link there.")
+        return (
+            f"This is a remote machine: the sign-in ends at 127.0.0.1:{port} here. Forward that port from "
+            f"your own computer first (ssh -L {port}:127.0.0.1:{port} <this host>), then open the link there."
+        )
     if Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
-        return (f"This is a container: the sign-in ends at 127.0.0.1:{port} inside it, which your browser cannot "
-                "reach. Sign in on your own machine instead (see docs/container.md), or publish the port.")
+        return (
+            f"This is a container: the sign-in ends at 127.0.0.1:{port} inside it, which your browser cannot "
+            "reach. Sign in on your own machine instead (see docs/container.md), or publish the port."
+        )
     return None
+
 
 def cmd_login(args: argparse.Namespace) -> int:
     target = key_target(args)
@@ -206,31 +269,43 @@ def cmd_login(args: argparse.Namespace) -> int:
     if hint:
         print(hint, file=sys.stderr)
     try:
-        acct, first = auth.login(store, new_account=args.new_account, port=args.port,
-                                 open_browser=(lambda url: None) if args.no_browser or hint else None)
+        acct, first = auth.login(
+            store,
+            new_account=args.new_account,
+            port=args.port,
+            open_browser=(lambda url: None) if args.no_browser or hint else None,
+        )
     except auth.AuthError as exc:
         print(f"Sign-in failed: {exc}", file=sys.stderr)
         return 1
     print(f"Signed in with ChatGPT as {acct.get('email') or acct['subject']}.")
     if not acct.get("plan_usage"):
-        print("Plan usage was not granted, so fhl cannot use your ChatGPT plan with this sign-in. Run "
-              "`fhl login` again and allow it, or use your own API key (`fhl login openai`).")
+        print(
+            "Plan usage was not granted, so fhl cannot use your ChatGPT plan with this sign-in. Run "
+            "`fhl login` again and allow it, or use your own API key (`fhl login openai`)."
+        )
         return 1
     if first:
-        print("\nYou're using your ChatGPT plan\n"
-              "fhl's requests count toward your ChatGPT plan usage. You can cap fhl's weekly share or check "
-              f"your usage at {auth.USAGE_URL}\n")
+        print(
+            "\nYou're using your ChatGPT plan\n"
+            "fhl's requests count toward your ChatGPT plan usage. You can cap fhl's weekly share or check "
+            f"your usage at {auth.USAGE_URL}\n"
+        )
     print(plan_line())
     if args.default:
         fhl_config.set_default_provider(providers.RESPONSES)
     return 0
 
+
 def cmd_logout(args: argparse.Namespace) -> int:
     store = auth.Store()
     target = key_target(args)
     if target:
-        print(f"Removed the saved {target[0]} API key." if store.set_api_key(target[2], None)
-              else f"No {target[0]} API key is saved.")
+        print(
+            f"Removed the saved {target[0]} API key."
+            if store.set_api_key(target[2], None)
+            else f"No {target[0]} API key is saved."
+        )
         return 0
     active = store.active()
     if not active or not active.get("refresh_token"):
@@ -239,15 +314,19 @@ def cmd_logout(args: argparse.Namespace) -> int:
     if auth.logout(store):
         print("Signed out; the refresh token was revoked.")
     else:
-        print("Signed out locally, but revocation could not be confirmed. To be sure, disconnect fhl in ChatGPT "
-              "Settings > Security and login > Sign in with ChatGPT.")
+        print(
+            "Signed out locally, but revocation could not be confirmed. To be sure, disconnect fhl in ChatGPT "
+            "Settings > Security and login > Sign in with ChatGPT."
+        )
     return 0
+
 
 def new_session_provider(settings: dict[str, Any]) -> str:
     """What new sessions use, in words: the active connection's name, or the service or host at its address."""
     from urllib.parse import urlsplit
 
     from fhl import connections
+
     gw = settings.get("gateway")
     if isinstance(gw, dict) and gw.get("api_base"):
         model = str(settings.get("model") or fhl_config.DEFAULT_MODEL)
@@ -260,11 +339,7 @@ def new_session_provider(settings: dict[str, Any]) -> str:
         prov = providers.get(name)
     except ValueError:
         return name
-    default_base = (
-        fhl_config.service_settings(fhl_config.default_service()).get("api_base")
-        if not raw_name
-        else None
-    )
+    default_base = fhl_config.service_settings(fhl_config.default_service()).get("api_base") if not raw_name else None
     base = str(settings.get("api_base") or default_base or prov.api_base).rstrip("/")
     profiles = settings.get("connections")
     profile = profiles.get(settings.get("active_connection")) if isinstance(profiles, dict) else None
@@ -282,6 +357,7 @@ def new_session_provider(settings: dict[str, Any]) -> str:
     if base and base != str(prov.api_base or "").rstrip("/"):
         return urlsplit(base).netloc or base
     return providers.FORMAT_NAMES.get(name, name)
+
 
 def cmd_status(args: argparse.Namespace) -> int:
     """Every credential fhl could use, without showing any of them."""
@@ -313,9 +389,11 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"Credentials: {store.path}")
     return 0 if signed_in or found else 1
 
+
 def cmd_models(args: argparse.Namespace) -> int:
     """The models of the provider new sessions use (or --provider), with whatever credential a session would."""
     from fhl import connections
+
     if getattr(args, "sync", False):
         try:
             count = fhl_config.sync_catalog(url=args.catalog_url or None)
@@ -339,10 +417,18 @@ def cmd_models(args: argparse.Namespace) -> int:
     else:
         name = args.provider or settings.get("provider") or providers.RESPONSES
         prov = providers.get(name)
-        mine = (settings.get("provider") or providers.RESPONSES) == name   # api_base and the key variable are its own
+        mine = (settings.get("provider") or providers.RESPONSES) == name  # api_base and the key variable are its own
         base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
-        env = str(providers.key_env({"api_base": base, "api_key_env": (gw or {}).get("api_key_env")
-                                     or (mine and settings.get("api_key_env"))}, prov) or "")
+        env = str(
+            providers.key_env(
+                {
+                    "api_base": base,
+                    "api_key_env": (gw or {}).get("api_key_env") or (mine and settings.get("api_key_env")),
+                },
+                prov,
+            )
+            or ""
+        )
     if not base:
         print('This provider has no address of its own: set "api_base" in config.json.', file=sys.stderr)
         return 1
@@ -359,8 +445,10 @@ def cmd_models(args: argparse.Namespace) -> int:
                 print(fhl_config.credentials_problem({"provider": name}) or f"Set {env}.", file=sys.stderr)
                 return 1
             if name == providers.ANTHROPIC:
-                models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
-                          for m in fhl_config.refresh_models(key, base, name, timeout=5)]
+                models = [
+                    {"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
+                    for m in fhl_config.refresh_models(key, base, name, timeout=5)
+                ]
             else:
                 models = auth.list_models(key, base)
     except Exception as exc:  # noqa: BLE001  (a sign-in problem, the network, a service without a model list)
@@ -371,19 +459,26 @@ def cmd_models(args: argparse.Namespace) -> int:
         print(m["slug"] if m["name"] == m["slug"] else f"{m['slug']}  ({m['name']})")
     return 0
 
+
 def _tool_outputs(items: list[dict[str, Any]], prov_name: str) -> list[str]:
     if prov_name == providers.RESPONSES:
         return [str(i.get("output") or "") for i in items if i.get("type") == "function_call_output"]
     if prov_name == providers.ANTHROPIC:
-        return [str(b.get("content") or "") for i in items
-                if i.get("role") == "user" and isinstance(i.get("content"), list)
-                for b in i["content"] if isinstance(b, dict) and b.get("type") == "tool_result"]
+        return [
+            str(b.get("content") or "")
+            for i in items
+            if i.get("role") == "user" and isinstance(i.get("content"), list)
+            for b in i["content"]
+            if isinstance(b, dict) and b.get("type") == "tool_result"
+        ]
     return [str(i.get("content") or "") for i in items if i.get("role") == "tool"]
+
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Live check of a provider or the ChatGPT sign-in: model list, then a tiny agent run that streams, calls bash,
     carries reasoning and harness status messages across requests, and finishes."""
     from fhl import session as sess
+
     ok = True
 
     def report(passed: bool, text: str) -> None:
@@ -394,28 +489,35 @@ def cmd_check(args: argparse.Namespace) -> int:
     service = getattr(args, "service", None) or ""
     try:
         preset = {**(fhl_config.SERVICES.get(service) or {}), **fhl_config.service_settings(service)}
-    except ValueError as exc:                               # an Azure resource: only the person can name it
+    except ValueError as exc:  # an Azure resource: only the person can name it
         if not getattr(args, "api_base", None):
             print(f"{exc} Pass --api-base with the service's address.", file=sys.stderr)
             return 2
         preset = {k: v for k, v in (fhl_config.SERVICES.get(service) or {}).items() if k != "api_base"}
     model_arg = getattr(args, "model", None) or getattr(args, "session_model", None)
-    overrides = {k: v for k, v in (
-        ("provider", getattr(args, "provider", None) or preset.get("provider")),
-        ("api_base", getattr(args, "api_base", None) or preset.get("api_base")),
-        ("api_key_env", getattr(args, "api_key_env", None) or preset.get("api_key_env")),
-        ("model", model_arg or preset.get("model")),
-    ) if v}
+    overrides = {
+        k: v
+        for k, v in (
+            ("provider", getattr(args, "provider", None) or preset.get("provider")),
+            ("api_base", getattr(args, "api_base", None) or preset.get("api_base")),
+            ("api_key_env", getattr(args, "api_key_env", None) or preset.get("api_key_env")),
+            ("model", model_arg or preset.get("model")),
+        )
+        if v
+    }
     cfg = fhl_config.new_config(Path.cwd(), interactive=False, overrides=overrides)
     prov_name = str(cfg.get("provider") or providers.RESPONSES)
     store = auth.Store()
     acct = store.active()
-    use_chatgpt = (prov_name == providers.RESPONSES
-                   and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
-                   and bool(acct and acct.get("refresh_token")) and not overrides.get("api_key_env"))
+    use_chatgpt = (
+        prov_name == providers.RESPONSES
+        and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
+        and bool(acct and acct.get("refresh_token"))
+        and not overrides.get("api_key_env")
+    )
     if use_chatgpt:
         assert acct is not None
-        print(f"fhl {package_version("fhl")} check: Sign in with ChatGPT as {acct.get('email') or acct['subject']}")
+        print(f"fhl {package_version('fhl')} check: Sign in with ChatGPT as {acct.get('email') or acct['subject']}")
         print(f"  {plan_line()}")
         print("  This sends a few small requests on your ChatGPT plan.")
         try:
@@ -442,7 +544,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         except auth.NeedLogin as exc:
             print(exc, file=sys.stderr)
             return 1
-        print(f"fhl {package_version("fhl")} check: {prov_name} at {base}")
+        print(f"fhl {package_version('fhl')} check: {prov_name} at {base}")
         slugs = []
         try:
             listed = fhl_config.refresh_models(key or "", base, prov_name)
@@ -474,10 +576,15 @@ def cmd_check(args: argparse.Namespace) -> int:
         items = json.loads((sdir / "transcript.json").read_text(encoding="utf-8"))["items"]
 
     done = meta["status"] == "done"
-    report(done, f"agent run: status {meta['status']} after {meta['model_calls']} model calls"
-           + ("" if done else f" — {str(meta.get('finish_summary'))[:600]}"))
-    report(events["response.completed"] >= 1 and events["response.output_item.done"] >= 1,
-           f"streaming: {events['response.completed']} completed responses, {sum(events.values())} events")
+    report(
+        done,
+        f"agent run: status {meta['status']} after {meta['model_calls']} model calls"
+        + ("" if done else f" — {str(meta.get('finish_summary'))[:600]}"),
+    )
+    report(
+        events["response.completed"] >= 1 and events["response.output_item.done"] >= 1,
+        f"streaming: {events['response.completed']} completed responses, {sum(events.values())} events",
+    )
     outputs = _tool_outputs(items, prov_name)
     report(any("fhl-check" in o for o in outputs), "function tool call (bash) accepted and executed")
     if use_chatgpt:
@@ -487,36 +594,60 @@ def cmd_check(args: argparse.Namespace) -> int:
             passed, detail = False, f"failed: {exc}"
         report(passed, f"encrypted reasoning round trip: {detail}")
         developer = [i for i in items if i.get("role") == "developer"]
-        report(bool(developer) and done and meta["model_calls"] >= 2,
-               f"developer-role status messages accepted ({len(developer)} in the transcript)")
+        report(
+            bool(developer) and done and meta["model_calls"] >= 2,
+            f"developer-role status messages accepted ({len(developer)} in the transcript)",
+        )
     else:
-        report(done and meta["model_calls"] >= 2,
-               f"multi-turn tool + status round trip accepted ({meta['model_calls']} model calls)")
-    print(f"  tokens: input {meta['input_tokens']:,} (cached {meta['cached_tokens']:,}), output {meta['output_tokens']:,}")
+        report(
+            done and meta["model_calls"] >= 2,
+            f"multi-turn tool + status round trip accepted ({meta['model_calls']} model calls)",
+        )
+    print(
+        f"  tokens: input {meta['input_tokens']:,} (cached {meta['cached_tokens']:,}), output {meta['output_tokens']:,}"
+    )
     print("All checks passed." if ok and rc == 0 else "Some checks failed.")
     return 0 if ok and rc == 0 else 1
+
 
 def ask_trust(cwd: Path) -> bool | None:
     """The first time in a folder: whether the person trusts what is in it. None when they backed out."""
     from fhl import session, style, tui
+
     palette = style.PALETTES[style.detect(fhl_config.load_settings().get("theme"))]
-    rows = [("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
-            ("No", "its AGENTS.md and project skills are left out")]
-    pick = tui.select("Do you trust the files in this folder?", rows, style=style.pt_style(palette), filterable=False,
-                      subtitle=f"{session.project_key(cwd)}\n Either way, commands run with your permissions: fhl "
-                               "has no sandbox. Use a container for code you do not trust.")
+    rows = [
+        ("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
+        ("No", "its AGENTS.md and project skills are left out"),
+    ]
+    pick = tui.select(
+        "Do you trust the files in this folder?",
+        rows,
+        style=style.pt_style(palette),
+        filterable=False,
+        subtitle=f"{session.project_key(cwd)}\n Either way, commands run with your permissions: fhl "
+        "has no sandbox. Use a container for code you do not trust.",
+    )
     if pick is None:
         return None
     session.set_trust(cwd, pick == 0)
     return pick == 0
 
-def run_print(task: str, cwd: Path, overrides: dict[str, Any], as_json: bool = False, *, cont: bool = False,
-              resume: str | None = None) -> int:
+
+def run_print(
+    task: str,
+    cwd: Path,
+    overrides: dict[str, Any],
+    as_json: bool = False,
+    *,
+    cont: bool = False,
+    resume: str | None = None,
+) -> int:
     """Headless: one task, activity on stderr, the model's final reply on stdout. With *cont* or *resume* the
     task is the next message of an earlier session; `-` reads the task from standard input."""
     from rich.console import Console
 
     from fhl import commands, session, ui
+
     if task.strip() == "-":
         task = sys.stdin.read()
     if not task.strip():
@@ -538,11 +669,16 @@ def run_print(task: str, cwd: Path, overrides: dict[str, Any], as_json: bool = F
     json_out = sys.stdout if as_json else None
     if d is not None:
         bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
-        if bound:                                    # a session keeps the API it was started with
+        if bound:  # a session keeps the API it was started with
             flags = ", ".join("--" + k.replace("_", "-") for k in bound)
             print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
-        rc, summary = ui.run_headless(d, console=console, json_out=json_out, message=task.strip(),
-                                      overrides={k: v for k, v in overrides.items() if k not in bound})
+        rc, summary = ui.run_headless(
+            d,
+            console=console,
+            json_out=json_out,
+            message=task.strip(),
+            overrides={k: v for k, v in overrides.items() if k not in bound},
+        )
     else:
         trusted = session.trust(cwd) is True
         if not trusted and (session.project_files(cwd) or session.skills(cwd) != session.skills(cwd, project=False)):
@@ -552,25 +688,27 @@ def run_print(task: str, cwd: Path, overrides: dict[str, Any], as_json: bool = F
         agent = runtime.Agent(d)
         agent.load_config()
         problem = fhl_config.credentials_problem(agent.cfg)
-        if problem:                                  # before any request: the service would only answer 401
+        if problem:  # before any request: the service would only answer 401
             from fhl.runtime import calltrace
+
             shutil.rmtree(d, ignore_errors=True)
             shutil.rmtree(calltrace.trace_dir(d), ignore_errors=True)
             print(problem, file=sys.stderr)
-            if as_json:                              # a script reading the events still gets its result line
+            if as_json:  # a script reading the events still gets its result line
                 print(json.dumps({"type": "result", "status": "error", "summary": problem}), flush=True)
             return 2
         # a built-in message command (/init or /review) is sent as the text it stands for, as the terminal does
         task = commands.expand(cwd, task.strip(), project=trusted, taken=ui.COMMANDS) or task.strip()
-        (d / "task.md").write_text(session.context_block(cwd, project=trusted)
-                                   + task + "\n", encoding="utf-8")
+        (d / "task.md").write_text(session.context_block(cwd, project=trusted) + task + "\n", encoding="utf-8")
         rc, summary = ui.run_headless(d, console=console, json_out=json_out)
     if summary:
         # the answer is what stdout is for: `x=$(fhl -p ...)` must not take an error for one
         print(summary, file=sys.stdout if rc == 0 else sys.stderr)
     return rc
 
+
 VALUE_OPTIONS = {"-p", "--print", "--model", "--effort", "--provider", "--api-base", "--api-key-env"}
+
 
 def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str | None]:
     """`fhl "fix the failing test"`: a first word that is not a subcommand is treated as the session's first
@@ -583,12 +721,13 @@ def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str |
         if arg.startswith("-"):
             i += 2 if arg in VALUE_OPTIONS else 1
             if arg == "--resume" and i < len(argv) and not argv[i].startswith("-") and argv[i] not in commands:
-                i += 1                                  # its optional session ID
+                i += 1  # its optional session ID
             continue
         if arg in commands:
             return argv, None
-        return argv[:i] + argv[i + 1:], arg
+        return argv[:i] + argv[i + 1 :], arg
     return argv, None
+
 
 def parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
     """`mcp add NAME -- COMMAND ...`: before Python 3.12 argparse rejects what follows `--` once options came before
@@ -597,17 +736,22 @@ def parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespac
     if cut > 0 and "mcp" in argv[:cut]:
         args = parser.parse_args(argv[:cut])
         if getattr(args, "action", None) == "add":
-            args.argv = argv[cut + 1:]
+            args.argv = argv[cut + 1 :]
             return args
     return parser.parse_args(argv)
 
+
 def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     from fhl import session
+
     if wanted:
         root = session.sessions_dir()
         matches = sorted(d for d in root.iterdir() if d.is_dir() and d.name.startswith(wanted)) if root.is_dir() else []
         if len(matches) != 1:
-            print(f"No single session matches {wanted!r}." if not matches else f"{wanted!r} is ambiguous.", file=sys.stderr)
+            print(
+                f"No single session matches {wanted!r}." if not matches else f"{wanted!r} is ambiguous.",
+                file=sys.stderr,
+            )
             return None
         return matches[0]
     found = session.for_cwd(cwd)
@@ -617,19 +761,23 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     if latest:
         return found[0]["path"]
     from fhl import style, tui, ui
+
     palette = style.PALETTES[style.detect(fhl_config.load_settings().get("theme"))]
-    pick = tui.select("Resume a session", ui.session_rows(found), style=style.pt_style(palette),
-                      subtitle="Esc starts a new session")
+    pick = tui.select(
+        "Resume a session", ui.session_rows(found), style=style.pt_style(palette), subtitle="Esc starts a new session"
+    )
     return found[pick]["path"] if pick is not None else None
+
 
 def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, Any]) -> int:
     if not sys.stdin.isatty():
-        print("The interactive session needs a terminal; use `fhl -p \"<task>\"` for scripts.", file=sys.stderr)
+        print('The interactive session needs a terminal; use `fhl -p "<task>"` for scripts.', file=sys.stderr)
         return 2
     from fhl import session, ui
+
     d = pick_session(cwd, args.resume or None, args.cont) if (args.cont or args.resume is not None) else None
     resumed = d is not None
-    if d is not None and getattr(args, "fork", False):   # --fork: go on in a copy; the session picked stays as it was
+    if d is not None and getattr(args, "fork", False):  # --fork: go on in a copy; the session picked stays as it was
         before = d.name
         d = session.fork(d)
         print(f"Forked {before} into {d.name}.", file=sys.stderr)
@@ -640,15 +788,20 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
     app = ui.Interactive(d, cwd, first=getattr(args, "first", None), overrides=overrides)
     if resumed:
         bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
-        if bound:                                    # the transcript is in the session's provider format
-            print(f"Ignored for a resumed session: {', '.join('--' + k.replace('_', '-') for k in bound)}.", file=sys.stderr)
-        for key, value in overrides.items():         # model and effort apply to it, without becoming defaults
+        if bound:  # the transcript is in the session's provider format
+            print(
+                f"Ignored for a resumed session: {', '.join('--' + k.replace('_', '-') for k in bound)}.",
+                file=sys.stderr,
+            )
+        for key, value in overrides.items():  # model and effort apply to it, without becoming defaults
             if key not in bound:
                 app.agent.cfg[key] = value
     return app.run()
 
+
 def cmd_sessions(args: argparse.Namespace) -> int:
     from fhl import session
+
     if args.action in ("rm", "export"):
         d = session.find(args.id) if args.id else None
         if d is None:
@@ -656,6 +809,7 @@ def cmd_sessions(args: argparse.Namespace) -> int:
             return 1
         if args.action == "export":
             from fhl import export
+
             html = args.html or bool(args.output and args.output.lower().endswith((".html", ".htm")))
             text = export.export_html(d) if html else session.export_markdown(d)
             if args.output:
@@ -673,6 +827,7 @@ def cmd_sessions(args: argparse.Namespace) -> int:
                 print("No answer; nothing was deleted (use -y).", file=sys.stderr)
                 return 1
         from fhl.runtime import calltrace
+
         try:
             with session.locked(d):
                 safepath.remove(session.sessions_dir(), d)
@@ -691,11 +846,14 @@ def cmd_sessions(args: argparse.Namespace) -> int:
         m = r.get("meta") or {}
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["updated"]))
         where = f"  {r.get('cwd')}" if args.all else ""
-        print(f"{r['id']}  {when}  {m.get('model_calls', 0):>4} calls  {m.get('input_tokens', 0) / 1e6:>6.2f}M in  "
-              f"{(r.get('title') or '(untitled)')[:60]}{where}")
+        print(
+            f"{r['id']}  {when}  {m.get('model_calls', 0):>4} calls  {m.get('input_tokens', 0) / 1e6:>6.2f}M in  "
+            f"{(r.get('title') or '(untitled)')[:60]}{where}"
+        )
     if not rows:
         print("No sessions here yet." if not args.all else "No sessions yet.")
     return 0
+
 
 def cmd_trace(args: argparse.Namespace) -> int:
     """What every model call of a session was sent and got back, from its log/trace (see runtime/calltrace.py)."""
@@ -703,14 +861,19 @@ def cmd_trace(args: argparse.Namespace) -> int:
 
     from fhl import session
     from fhl.runtime import calltrace
+
     if args.id:
         d = session.find(args.id)
     else:
         here = session.for_cwd(Path.cwd(), interactive_only=False)
         d = Path(here[0]["path"]) if here else None
     if d is None:
-        print(f"No single session matches {args.id!r} (see `fhl sessions`)." if args.id
-              else "No session here yet (pass a session ID).", file=sys.stderr)
+        print(
+            f"No single session matches {args.id!r} (see `fhl sessions`)."
+            if args.id
+            else "No session here yet (pass a session ID).",
+            file=sys.stderr,
+        )
         return 1
     r = calltrace.Reader(calltrace.trace_dir(d))
     if not r.requests:
@@ -723,40 +886,55 @@ def cmd_trace(args: argparse.Namespace) -> int:
         text = json.dumps(r.body(args.request), indent=1, ensure_ascii=False) + "\n"
         if args.output:
             Path(args.output).write_text(text, encoding="utf-8")
-            print(f"Request {args.request} written to {args.output}"
-                  + ("" if r.check(args.request) else " (it does NOT match the recorded hash)"))
+            print(
+                f"Request {args.request} written to {args.output}"
+                + ("" if r.check(args.request) else " (it does NOT match the recorded hash)")
+            )
         else:
             sys.stdout.write(text)
         return 0
     if args.verify:
         bad = [n for n in r.requests if not r.check(n)]
-        print(f"{len(r.requests) - len(bad)} of {len(r.requests)} requests rebuild exactly as sent"
-              + (f"; these do not: {', '.join(map(str, bad))}" if bad else ""))
+        print(
+            f"{len(r.requests) - len(bad)} of {len(r.requests)} requests rebuild exactly as sent"
+            + (f"; these do not: {', '.join(map(str, bad))}" if bad else "")
+        )
         return 1 if bad else 0
     edits: dict[int, list[dict]] = {}
     for ev in r.edits:
         edits.setdefault(ev["turn"], []).append(ev)
     size = sum(f.stat().st_size for f in calltrace.trace_dir(d).iterdir()) / 1e6
     failed = sum(1 for rs in r.responses.values() for x in rs if not x.get("ok"))
-    print(f"{d.name} · {len(r.requests)} requests ({failed} failed) · {sum(map(len, edits.values()))} context edits · "
-          f"trace {size:.1f} MB")
+    print(
+        f"{d.name} · {len(r.requests)} requests ({failed} failed) · {sum(map(len, edits.values()))} context edits · "
+        f"trace {size:.1f} MB"
+    )
     print(f"{'#':>4}  {'turn':>4}  {'items':>5}  {'new':>4}  outcome")
     for n, rec in r.requests.items():
-        for ev in edits.pop(rec["turn"] - 1, []):      # an edit recorded in turn t is first sent with turn t + 1
-            print(f"      edit ({ev['when']}): {len(ev['removed'])} items removed, {len(ev['added'])} written, "
-                  f"{len(ev['after'])} in the transcript after it")
+        for ev in edits.pop(rec["turn"] - 1, []):  # an edit recorded in turn t is first sent with turn t + 1
+            print(
+                f"      edit ({ev['when']}): {len(ev['removed'])} items removed, {len(ev['added'])} written, "
+                f"{len(ev['after'])} in the transcript after it"
+            )
         outs = r.responses.get(n) or [{}]
         o = outs[-1]
         u = o.get("usage") or {}
-        what = (f"ok · {u.get('input_tokens', 0):,} in, {u.get('output_tokens', 0):,} out" if o.get("ok")
-                else f"failed: {o.get('status') or o.get('error_type') or 'no answer'}" if o else "no outcome (cut short)")
+        what = (
+            f"ok · {u.get('input_tokens', 0):,} in, {u.get('output_tokens', 0):,} out"
+            if o.get("ok")
+            else f"failed: {o.get('status') or o.get('error_type') or 'no answer'}"
+            if o
+            else "no outcome (cut short)"
+        )
         print(f"{n:>4}  {rec['turn']:>4}  {rec['items']:>5}  {len(rec['add']):>4}  {what}")
     print("fhl trace ID --request N prints a request exactly as sent; --verify checks them all.")
     return 0
 
+
 def cmd_skills(args: argparse.Namespace) -> int:
     """The skills a session started here would be told about, and where they are looked for."""
     from fhl import session
+
     cwd = Path.cwd()
     trusted = session.trust(cwd) is True
     found = session.skills(cwd, project=trusted)
@@ -770,11 +948,13 @@ def cmd_skills(args: argparse.Namespace) -> int:
         print("This folder is not trusted, so its own skills are left out.")
     return 0
 
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     """The person's MCP servers: list, add, remove; and what the model runs from bash: tools, call."""
     import re
 
     from fhl import mcp
+
     settings = fhl_config.read_settings()
     servers = settings.get("mcp_servers")
     raw: dict[str, Any] = servers if isinstance(servers, dict) else {}
@@ -782,6 +962,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     action = args.action or "list"
     if action in ("list", "tools", "call") and os.environ.get("FHL_SESSION"):
         from fhl import acp_mcp
+
         try:
             known = acp_mcp.servers(settings, Path(os.environ["FHL_SESSION"]))
         except mcp.McpError as exc:
@@ -793,8 +974,9 @@ def cmd_mcp(args: argparse.Namespace) -> int:
             label = "ACP session server" if "_acp_socket" in spec else mcp.describe(spec)
             print(f"{name}  {label}{tag}")
         if not known:
-            print("No MCP servers. Add one with `fhl mcp add NAME -- COMMAND [ARGS...]` or "
-                  "`fhl mcp add NAME --url URL`.")
+            print(
+                "No MCP servers. Add one with `fhl mcp add NAME -- COMMAND [ARGS...]` or `fhl mcp add NAME --url URL`."
+            )
         return 0
     if action == "add":
         pairs = {}
@@ -810,12 +992,21 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         if bool(args.url) == bool(args.argv):
             print("Give either --url URL or, after `--`, the command that starts the server.", file=sys.stderr)
             return 2
-        spec = ({"url": args.url, **({"headers": pairs["headers"]} if pairs["headers"] else {})} if args.url else
-                {"command": args.argv[0], "args": args.argv[1:], **({"env": pairs["env"]} if pairs["env"] else {}),
-                 **({"persistent": True} if getattr(args, "persistent", False) else {})})
+        spec = (
+            {"url": args.url, **({"headers": pairs["headers"]} if pairs["headers"] else {})}
+            if args.url
+            else {
+                "command": args.argv[0],
+                "args": args.argv[1:],
+                **({"env": pairs["env"]} if pairs["env"] else {}),
+                **({"persistent": True} if getattr(args, "persistent", False) else {}),
+            }
+        )
         fhl_config.save_setting("mcp_servers", {**raw, args.server: spec})
-        print(f"Added {args.server}: {mcp.describe(spec)}\nNew sessions are told about it; "
-              f"`fhl mcp tools {args.server}` checks that it answers.")
+        print(
+            f"Added {args.server}: {mcp.describe(spec)}\nNew sessions are told about it; "
+            f"`fhl mcp tools {args.server}` checks that it answers."
+        )
         return 0
     if action == "remove":
         if args.server not in raw:
@@ -826,8 +1017,11 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return 0
     spec = known.get(args.server)
     if spec is None:
-        print(f"No MCP server is called {args.server!r}" + (f"; there are: {', '.join(known)}." if known else
-              "; none is set up (`fhl mcp add`)."), file=sys.stderr)
+        print(
+            f"No MCP server is called {args.server!r}"
+            + (f"; there are: {', '.join(known)}." if known else "; none is set up (`fhl mcp add`)."),
+            file=sys.stderr,
+        )
         return 2
     if action == "_daemon":
         return mcp.serve_daemon(args.server, spec)
@@ -840,7 +1034,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
                 print(f"The arguments are not valid JSON ({exc}).", file=sys.stderr)
                 return 2
             if not isinstance(arguments, dict):
-                print("The arguments must be a JSON object, e.g. '{\"path\": \"README.md\"}'.", file=sys.stderr)
+                print('The arguments must be a JSON object, e.g. \'{"path": "README.md"}\'.', file=sys.stderr)
                 return 2
         with mcp.open_client(args.server, spec, timeout=args.timeout) as client:
             if action == "call":
@@ -853,11 +1047,15 @@ def cmd_mcp(args: argparse.Namespace) -> int:
             elif args.tool:
                 tool = next((t for t in tools if t["name"] == args.tool), None)
                 if tool is None:
-                    print(f"{args.server} has no tool {args.tool!r}; it has: {', '.join(t['name'] for t in tools)}.",
-                          file=sys.stderr)
+                    print(
+                        f"{args.server} has no tool {args.tool!r}; it has: {', '.join(t['name'] for t in tools)}.",
+                        file=sys.stderr,
+                    )
                     return 1
-                print(f"{tool['name']}\n{str(tool.get('description') or '').strip()}\n\nInput schema:\n"
-                      + json.dumps(tool.get("inputSchema") or {}, ensure_ascii=False, indent=1))
+                print(
+                    f"{tool['name']}\n{str(tool.get('description') or '').strip()}\n\nInput schema:\n"
+                    + json.dumps(tool.get("inputSchema") or {}, ensure_ascii=False, indent=1)
+                )
             else:
                 for t in tools:
                     first = (str(t.get("description") or "").strip().splitlines() or [""])[0]
@@ -869,15 +1067,26 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return 1
     return 0
 
+
 def cmd_acp(args: argparse.Namespace) -> int:
     if not ACP_ENABLED:
         print("ACP is currently disabled.", file=sys.stderr)
         return 2
     from fhl import acp
-    overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
-                                  ("provider", args.provider), ("api_base", args.api_base),
-                                  ("api_key_env", args.api_key_env)) if v}
+
+    overrides = {
+        k: v
+        for k, v in (
+            ("model", args.session_model),
+            ("reasoning_effort", args.session_effort),
+            ("provider", args.provider),
+            ("api_base", args.api_base),
+            ("api_key_env", args.api_key_env),
+        )
+        if v
+    }
     return acp.run(overrides)
+
 
 def _dir_bytes(path: Path) -> int:
     total = 0
@@ -896,6 +1105,7 @@ def _dir_bytes(path: Path) -> int:
                 pass
     return total
 
+
 def _fmt_bytes(n: int) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
@@ -903,15 +1113,18 @@ def _fmt_bytes(n: int) -> str:
         n /= 1024  # ty: ignore[invalid-assignment]
     return f"{n} B"
 
+
 def _proxy_display(value: str) -> str:
     """Remove user information from a proxy URL before it is shown in a support diagnostic."""
     import re
+
     scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", value)
     start = scheme.end() if scheme else 0
     # Up to the last "@", as urllib reads a proxy: a password may hold "#", "?", "/" or "@" without being encoded,
     # and such a setting works. Nothing is parsed, so a malformed value is shown rather than stopping the check.
     at = value.rfind("@")
     return f"{value[:start]}***{value[at:]}" if at >= start else value
+
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Offline environment and security self-check: zero API calls, zero cost."""
@@ -927,12 +1140,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         mark = "✓" if passed is True else "!" if passed is None else "✗"
         print(f"  {mark} {label:<16} {detail}")
 
-    print(f"fhl {package_version("fhl")} doctor ({sys.platform}, Python {sys.version.split()[0]})")
+    print(f"fhl {package_version('fhl')} doctor ({sys.platform}, Python {sys.version.split()[0]})")
     # 1. Git (needed for /undo snapshots and @file indexing)
     git_bin = shutil.which("git")
     if git_bin:
-        ver = subprocess.run([git_bin, "--version"], check=False, capture_output=True, text=True,
-                                    timeout=5).stdout.strip()
+        ver = subprocess.run(
+            [git_bin, "--version"], check=False, capture_output=True, text=True, timeout=5
+        ).stdout.strip()
         row(True, "git", ver)
     else:
         row(None, "git", "not found (/undo snapshots disabled)")
@@ -942,8 +1156,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 3. Credentials & private file permissions
     cfg = fhl_config.new_config(Path.cwd(), interactive=True)
     prob = fhl_config.credentials_problem(cfg)
-    row(prob is None, "credentials",
-        "configured" if prob is None else "not configured — run `fhl login` or set an API key")
+    row(
+        prob is None,
+        "credentials",
+        "configured" if prob is None else "not configured — run `fhl login` or set an API key",
+    )
     home = auth.data_home()
     config_home = auth.config_home()
     for fname in ("auth.json",):
@@ -953,11 +1170,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             safe = (mode & 0o077) == 0
             row(safe, fname, f"mode {oct(mode)}" + ("" if safe else f" (too open; run `chmod 600 {fp}`)"))
     # 4. Proxy & tools
-    proxies = [f"{k}={_proxy_display(_os.environ[k])}" for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
-               if _os.environ.get(k)]
+    proxies = [
+        f"{k}={_proxy_display(_os.environ[k])}"
+        for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
+        if _os.environ.get(k)
+    ]
     row(True, "proxy", ", ".join(proxies) if proxies else "none")
     editor = _os.environ.get("VISUAL") or _os.environ.get("EDITOR") or "unset"
-    clip = ("osascript" if sys.platform == "darwin" else shutil.which("wl-paste") or shutil.which("xclip") or "none")
+    clip = "osascript" if sys.platform == "darwin" else shutil.which("wl-paste") or shutil.which("xclip") or "none"
     row(True, "tools", f"editor={editor}, clipboard={clip}, node={'yes' if shutil.which('node') else 'no'}")
     # 5. Disk usage under the data home
     sizes = {name: _dir_bytes(home / name) for name in ("sessions", "trace", "snapshots", "trash")}
@@ -967,9 +1187,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     row(None if total > 1_000_000_000 else True, "disk", detail + (" — run `fhl gc`" if total > 1e9 else ""))
     return 0 if ok else 1
 
+
 def cmd_gc(args: argparse.Namespace) -> int:
     """Reclaim disk space under the data home (old trash, orphan traces, stale snapshots, rotated logs, old outputs)."""
     from fhl import session
+
     home = auth.data_home()
     cutoff = time.time() - max(0.0, float(args.days)) * 86400.0
     dry = bool(args.dry_run)
@@ -982,7 +1204,7 @@ def cmd_gc(args: argparse.Namespace) -> int:
         nonlocal freed
         try:
             safepath.check_within(home, path)
-        except (safepath.OutsideRoot, OSError):
+        except safepath.OutsideRoot, OSError:
             actions.append(f"  skipped {label}: it is reached through a link or is not under {home}")
             return
         size = 0 if path.is_symlink() else _dir_bytes(path)
@@ -1002,7 +1224,7 @@ def cmd_gc(args: argparse.Namespace) -> int:
             try:
                 try:
                     trashed_at = (entry / session.TRASHED_AT).stat().st_mtime
-                except (FileNotFoundError, NotADirectoryError):
+                except FileNotFoundError, NotADirectoryError:
                     trashed_at = entry.stat().st_mtime
                 if trashed_at < cutoff:
                     remove(entry, f"trash/{entry.name}")
@@ -1032,8 +1254,11 @@ def cmd_gc(args: argparse.Namespace) -> int:
             if not out_dir.is_dir():
                 continue
             try:
-                mtime = (entry / ".state" / "meta.json").stat().st_mtime if (
-                    entry / ".state" / "meta.json").exists() else entry.stat().st_mtime
+                mtime = (
+                    (entry / ".state" / "meta.json").stat().st_mtime
+                    if (entry / ".state" / "meta.json").exists()
+                    else entry.stat().st_mtime
+                )
             except OSError:
                 continue
             if mtime < cutoff and any(out_dir.iterdir()):
@@ -1043,7 +1268,7 @@ def cmd_gc(args: argparse.Namespace) -> int:
     if snaps.is_dir() and not snaps.is_symlink():
         for repo in sorted(snaps.iterdir()):
             if repo.is_symlink() or not repo.is_dir():
-                continue                             # a snapshot repository is a real folder fhl made
+                continue  # a snapshot repository is a real folder fhl made
             wf = repo / "workdir"
             if wf.is_file() and not wf.is_symlink():
                 target = Path(wf.read_text(encoding="utf-8", errors="replace").strip())
@@ -1052,8 +1277,12 @@ def cmd_gc(args: argparse.Namespace) -> int:
                     remove(repo, f"snapshots/{repo.name} (missing workdir)")
                     continue
             if not dry and shutil.which("git") and (repo / "HEAD").exists():
-                subprocess.run(["git", f"--git-dir={repo}", "gc", "--auto", "--quiet"],
-                               check=False, capture_output=True, timeout=60)
+                subprocess.run(
+                    ["git", f"--git-dir={repo}", "gc", "--auto", "--quiet"],
+                    check=False,
+                    capture_output=True,
+                    timeout=60,
+                )
     if actions:
         print("\n".join(actions))
         print(f"{'Would free' if dry else 'Freed'} {_fmt_bytes(freed)}.")
@@ -1061,8 +1290,10 @@ def cmd_gc(args: argparse.Namespace) -> int:
         print(f"Nothing to clean (threshold: {args.days:g} days).")
     return 0
 
+
 def cmd_stats(args: argparse.Namespace) -> int:
     from fhl import stats
+
     by = stats.collect(args.days)
     print(f"Token use in the last {args.days:g} days (fhl sessions; Codex and Claude Code from their local logs)")
     for line in stats.report(by, args.by_model):
@@ -1070,6 +1301,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
     if not by:
         print("Nothing recorded in this period.")
     return 0
+
 
 def update_command(prefix: Path, package_file: Path) -> list[str] | None:
     """How to upgrade this installation, judged by what installed it; None for a source checkout."""
@@ -1082,18 +1314,23 @@ def update_command(prefix: Path, package_file: Path) -> list[str] | None:
     # pip keeps an installation from a Git URL whose version has not changed, which is most new commits
     return [sys.executable, "-m", "pip", "install", "--upgrade", "--force-reinstall", SOURCE]
 
+
 def cmd_update(args: argparse.Namespace) -> int:
     import fhl
+
     cmd = update_command(Path(sys.prefix), Path(fhl.__file__))
     if cmd is None:
-        print(f"fhl {package_version("fhl")} runs from a source checkout at {Path(fhl.__file__).resolve().parents[2]}; "
-              "update it with git pull.")
+        print(
+            f"fhl {package_version('fhl')} runs from a source checkout at {Path(fhl.__file__).resolve().parents[2]}; "
+            "update it with git pull."
+        )
         return 0
     if not shutil.which(cmd[0]) and not Path(cmd[0]).is_absolute():
         print(f"fhl was installed with {cmd[0]}, which is not on PATH. Run: {' '.join(cmd)}", file=sys.stderr)
         return 1
-    print(f"fhl {package_version("fhl")}: {' '.join(cmd)}")
+    print(f"fhl {package_version('fhl')}: {' '.join(cmd)}")
     return subprocess.call(cmd)
+
 
 def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)
@@ -1107,34 +1344,81 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    parser = argparse.ArgumentParser(prog="fhl", description="An agent harness that leaves the decisions to the model. "
-                                     "Run without a command for an interactive session in the current directory.")
-    parser.add_argument("--version", action="version", version=f"fhl {package_version("fhl")}")
-    parser.add_argument("-p", "--print", dest="task", metavar="TASK", help="run TASK without the interactive UI; "
-                        "activity goes to stderr, the final summary to stdout. `-p -` reads TASK from standard input")
-    parser.add_argument("--json", action="store_true", help="with -p: print one JSON event per line on stdout "
-                        "(text, tool_start, tool_end, context_edit, ..., then result)")
-    parser.add_argument("-c", "--continue", dest="cont", action="store_true",
-                        help="continue the most recent session in this directory (with -p: TASK is its next message)")
-    parser.add_argument("--resume", nargs="?", const="", metavar="SESSION",
-                        help="resume a session by ID (prefix), or pick one from this directory")
-    parser.add_argument("--fork", "--fork-session", dest="fork", action="store_true",
-                        help="with --resume or -c: go on in a copy of the session, leaving it as it was")
+    parser = argparse.ArgumentParser(
+        prog="fhl",
+        description="An agent harness that leaves the decisions to the model. "
+        "Run without a command for an interactive session in the current directory.",
+    )
+    parser.add_argument("--version", action="version", version=f"fhl {package_version('fhl')}")
+    parser.add_argument(
+        "-p",
+        "--print",
+        dest="task",
+        metavar="TASK",
+        help="run TASK without the interactive UI; "
+        "activity goes to stderr, the final summary to stdout. `-p -` reads TASK from standard input",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="with -p: print one JSON event per line on stdout "
+        "(text, tool_start, tool_end, context_edit, ..., then result)",
+    )
+    parser.add_argument(
+        "-c",
+        "--continue",
+        dest="cont",
+        action="store_true",
+        help="continue the most recent session in this directory (with -p: TASK is its next message)",
+    )
+    parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="",
+        metavar="SESSION",
+        help="resume a session by ID (prefix), or pick one from this directory",
+    )
+    parser.add_argument(
+        "--fork",
+        "--fork-session",
+        dest="fork",
+        action="store_true",
+        help="with --resume or -c: go on in a copy of the session, leaving it as it was",
+    )
     parser.add_argument("--model", dest="session_model", help="model for this session")
-    parser.add_argument("--effort", dest="session_effort", choices=["none", "low", "medium", "high", "xhigh", "max"],
-                        help="reasoning effort for this session, among those the model takes (none: thinking off)")
-    parser.add_argument("--provider", choices=list(providers.PROVIDERS),
-                        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
-                             "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)")
+    parser.add_argument(
+        "--effort",
+        dest="session_effort",
+        choices=["none", "low", "medium", "high", "xhigh", "max"],
+        help="reasoning effort for this session, among those the model takes (none: thinking off)",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=list(providers.PROVIDERS),
+        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
+        "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
+    )
     parser.add_argument("--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat")
     parser.add_argument("--api-key-env", help="environment variable that holds the API key")
     sub = parser.add_subparsers(dest="command")
-    p = sub.add_parser("login", help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
-                                     "`login openai`, `login anthropic`, or another service")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES],
-                   help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key")
-    p.add_argument("--key-env", metavar="NAME", help="save a key under this variable's name instead, for a gateway "
-                   'or another service that config.json names with "api_key_env"')
+    p = sub.add_parser(
+        "login",
+        help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
+        "`login openai`, `login anthropic`, or another service",
+    )
+    p.add_argument(
+        "service",
+        nargs="?",
+        default="chatgpt",
+        choices=["chatgpt", *KEY_SERVICES],
+        help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key",
+    )
+    p.add_argument(
+        "--key-env",
+        metavar="NAME",
+        help="save a key under this variable's name instead, for a gateway "
+        'or another service that config.json names with "api_key_env"',
+    )
     p.add_argument("--default", action="store_true", help="make this the provider of new sessions")
     p.add_argument("--region", help="the region of a regional service (bedrock: default AWS_REGION or us-east-1)")
     p.add_argument("--resource", help="the resource name in an Azure service's address (azure, azure-claude)")
@@ -1149,10 +1433,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
     p = sub.add_parser("models", help="list the models you can use, or sync pricing/context windows")
-    p.add_argument("--provider", choices=list(providers.PROVIDERS),
-                   help="default: the provider of new sessions")
-    p.add_argument("--sync", action="store_true",
-                   help="refresh models.json context windows and pricing from the model catalog (models.dev)")
+    p.add_argument("--provider", choices=list(providers.PROVIDERS), help="default: the provider of new sessions")
+    p.add_argument(
+        "--sync",
+        action="store_true",
+        help="refresh models.json context windows and pricing from the model catalog (models.dev)",
+    )
     p.add_argument("--catalog-url", help="override the catalog JSON URL for --sync")
     p.set_defaults(func=cmd_models)
     p = sub.add_parser("sessions", help="list, export or delete sessions")
@@ -1178,12 +1464,25 @@ def main(argv: list[str] | None = None) -> int:
     a = m.add_parser("add", help="add a server: `add NAME -- COMMAND [ARGS...]` or `add NAME --url URL`")
     a.add_argument("server", metavar="NAME")
     a.add_argument("--url", help="a server reached over HTTP")
-    a.add_argument("--header", action="append", default=[], metavar="NAME=VALUE",
-                   help="a header for --url; ${VAR} is taken from the environment at each call")
-    a.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
-                   help="a variable for the server's process; ${VAR} is taken from the environment at each call")
-    a.add_argument("--persistent", action="store_true",
-                   help="keep a stdio server running in the background across calls (idle timeout 5 min)")
+    a.add_argument(
+        "--header",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="a header for --url; ${VAR} is taken from the environment at each call",
+    )
+    a.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="a variable for the server's process; ${VAR} is taken from the environment at each call",
+    )
+    a.add_argument(
+        "--persistent",
+        action="store_true",
+        help="keep a stdio server running in the background across calls (idle timeout 5 min)",
+    )
     a.add_argument("argv", nargs="*", metavar="COMMAND", help="after `--`: the command that starts the server")
     m.add_parser("remove", help="remove a server").add_argument("server", metavar="NAME")
     d_mcp = m.add_parser("_daemon", help=argparse.SUPPRESS)
@@ -1192,8 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("server", metavar="NAME")
     t.add_argument("tool", nargs="?")
     t.add_argument("--json", action="store_true", help="every tool with its schema, as JSON")
-    c = m.add_parser("call",
-                     help="call a tool: `call NAME TOOL '{\"key\": \"value\"}'` (`-` reads the JSON from stdin)")
+    c = m.add_parser("call", help='call a tool: `call NAME TOOL \'{"key": "value"}\'` (`-` reads the JSON from stdin)')
     c.add_argument("server", metavar="NAME")
     c.add_argument("tool")
     c.add_argument("arguments", nargs="?", default="{}")
@@ -1210,14 +1508,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--by-model", action="store_true", help="one row per tool and model")
     p.set_defaults(func=cmd_stats)
     sub.add_parser("doctor", help="offline environment and security self-check (no API calls)").set_defaults(
-        func=cmd_doctor)
+        func=cmd_doctor
+    )
     p = sub.add_parser("gc", help="reclaim disk space under the data home (old trash, orphan traces, snapshots)")
-    p.add_argument("--days", type=float, default=30,
-                   help="clean trash and outputs older than this many days (default 30)")
+    p.add_argument(
+        "--days", type=float, default=30, help="clean trash and outputs older than this many days (default 30)"
+    )
     p.add_argument("--dry-run", action="store_true", help="show what would be removed without deleting anything")
     p.set_defaults(func=cmd_gc)
     sub.add_parser("update", help="upgrade fhl with the tool that installed it (uv, pipx or pip)").set_defaults(
-        func=cmd_update)
+        func=cmd_update
+    )
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
     p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
     p.add_argument("--provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
@@ -1234,30 +1535,47 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"give the task once: after -p, or as {first!r} without -p")
     try:
         fhl_config.read_settings()
-    except fhl_config.SettingsError as exc:             # going on would mean the defaults, and writing over the file
+    except fhl_config.SettingsError as exc:  # going on would mean the defaults, and writing over the file
         print(exc, file=sys.stderr)
         return 2
     if args.command:
         return int(args.func(args))
     cwd = Path.cwd()
-    overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
-                                    ("provider", args.provider), ("api_base", args.api_base),
-                                    ("api_key_env", args.api_key_env)) if v}
+    overrides = {
+        k: v
+        for k, v in (
+            ("model", args.session_model),
+            ("reasoning_effort", args.session_effort),
+            ("provider", args.provider),
+            ("api_base", args.api_base),
+            ("api_key_env", args.api_key_env),
+        )
+        if v
+    }
     if args.provider == "openai-chat" and not (args.api_base and args.session_model):
-        print("--provider openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
-              "--model <model id> --api-key-env OPENROUTER_API_KEY).", file=sys.stderr)
+        print(
+            "--provider openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
+            "--model <model id> --api-key-env OPENROUTER_API_KEY).",
+            file=sys.stderr,
+        )
         return 2
     if args.session_effort and not (args.cont or args.resume is not None):
-        probe = fhl_config.new_config(cwd, interactive=False,
-                                   overrides={k: v for k, v in overrides.items() if k != "reasoning_effort"})
+        probe = fhl_config.new_config(
+            cwd, interactive=False, overrides={k: v for k, v in overrides.items() if k != "reasoning_effort"}
+        )
         offered = fhl_config.model_efforts(probe)
         if args.session_effort not in offered:
-            print(f"{probe.get('model')} takes the reasoning effort {', '.join(offered)}." if offered else
-                  f"The reasoning effort of {probe.get('model')} cannot be set.", file=sys.stderr)
+            print(
+                f"{probe.get('model')} takes the reasoning effort {', '.join(offered)}."
+                if offered
+                else f"The reasoning effort of {probe.get('model')} cannot be set.",
+                file=sys.stderr,
+            )
             return 2
     if args.task is not None:
         return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume)
     return run_interactive(cwd, args, overrides)
+
 
 if __name__ == "__main__":
     sys.exit(main())

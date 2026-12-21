@@ -9,11 +9,14 @@ from prompt_toolkit.output.plain_text import PlainTextOutput
 
 from fhl import style
 
-_REPORT = re.compile(r"\x1b\[\?997;([0-9;]*)n|\x1b\[\?2031;([0-9;]*)\$y|"
-                     r"\x1b\]11;([^\x07\x1b]*)(?:\x07|\x1b\\)")
+_REPORT = re.compile(
+    r"\x1b\[\?997;([0-9;]*)n|\x1b\[\?2031;([0-9;]*)\$y|"
+    r"\x1b\]11;([^\x07\x1b]*)(?:\x07|\x1b\\)"
+)
 _STARTS = ("\x1b[?997;", "\x1b[?2031;", "\x1b]11;")
 _PASTE = "\x1b[200~"
 _PARTIAL = re.compile(r"\x1b\[\?997;[0-9;]*|\x1b\[\?2031;[0-9;]*\$?|\x1b\]11;[^\x07\x1b]*\x1b?")
+
 
 class ColorParser(Vt100Parser):
     """Keep reports out of key bindings without treating pasted escape sequences as terminal reports."""
@@ -35,12 +38,16 @@ class ColorParser(Vt100Parser):
                 continue
             match = _REPORT.match(self.pending)
             if match:
-                self.pending = self.pending[match.end():]
+                self.pending = self.pending[match.end() :]
                 self.report(match)
             elif self.pending.startswith(_PASTE):
-                self.pending = self.pending[len(_PASTE):]
+                self.pending = self.pending[len(_PASTE) :]
                 super().feed(_PASTE)
-            elif any(start.startswith(self.pending) for start in (*_STARTS, _PASTE)) or len(self.pending) <= 256 and _PARTIAL.fullmatch(self.pending):
+            elif (
+                any(start.startswith(self.pending) for start in (*_STARTS, _PASTE))
+                or len(self.pending) <= 256
+                and _PARTIAL.fullmatch(self.pending)
+            ):
                 break
             else:
                 end = self.pending.find("\x1b", 1)
@@ -51,11 +58,13 @@ class ColorParser(Vt100Parser):
     def flush(self) -> None:
         # An incomplete report may span reads longer than the Escape-key timeout. A lone Esc must still work.
         partial_report = self.pending.startswith(_STARTS) or (
-            len(self.pending) >= 3 and any(start.startswith(self.pending) for start in _STARTS))
+            len(self.pending) >= 3 and any(start.startswith(self.pending) for start in _STARTS)
+        )
         if self.pending and not partial_report:
             data, self.pending = self.pending, ""
             super().feed(data)
         super().flush()
+
 
 class TerminalTheme:
     """Negotiate mode 2031; unsupported terminals still answer explicit OSC 11 refreshes if they can."""
@@ -101,7 +110,7 @@ class TerminalTheme:
     def report(self, match: re.Match[str]) -> None:
         scheme, mode, background = match.groups()
         if mode is not None:
-            if self.mode is None:                     # remember the original mode, not our own enablement
+            if self.mode is None:  # remember the original mode, not our own enablement
                 self.mode = mode
                 self.subscribe()
             return
