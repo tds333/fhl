@@ -237,7 +237,8 @@ class Snapshots:
                 f.write("".join("/" + _literal(p) + "\n" for p in big))
         return nested
 
-    def checkpoint_async(self, label: str, then: Any, lock: Any = None) -> threading.Event:
+    def checkpoint_async(self, label: str, then: Any, lock: Any = None, *,
+                         after: threading.Event | None = None) -> threading.Event:
         """checkpoint() in a thread of its own, so a turn's first model call does not wait for it; *then* gets the
         commit. The event is set once both are done: the agent runs no command before (Agent.tools_gate)."""
         done = threading.Event()
@@ -250,6 +251,8 @@ class Snapshots:
                 with guard:
                     commit = None
                     try:
+                        if after is not None:
+                            after.wait()
                         if lock is not None:
                             with lock:
                                 commit = self.checkpoint(label)

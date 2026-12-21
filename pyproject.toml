@@ -74,7 +74,7 @@ skip_covered = true
 exclude_lines = ["no cov", "if __name__ == .__main__.:", "if TYPE_CHECKING:"]
 
 [tool.ruff]
-line-length = 88
+line-length = 120
 exclude = ["tests"]
 
 [tool.ty.src]

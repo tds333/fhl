@@ -31,6 +31,7 @@ TRASHED_AT = ".trashed-at"
 INTERACTIVE_NOTE = ("\nThis is an interactive session with a person. A reply without a tool call ends your turn and is "
                     "shown to them; their next message continues the session.\n")
 PROJECT_FILE = "AGENTS.md"
+INSTRUCTION_FALLBACKS: list[str] = []   # setting `instruction_fallbacks`: read when a directory has no AGENTS.md
 
 def sessions_dir() -> Path:
     return auth.data_home() / "sessions"
@@ -433,10 +434,21 @@ def project_files(cwd: Path) -> list[Path]:
     if cwd.parent not in dirs:
         dirs.append(cwd.parent)
     found = []
+    fallbacks = fhl_config.load_settings().get("instruction_fallbacks", INSTRUCTION_FALLBACKS)
+    if not isinstance(fallbacks, list):
+        fallbacks = INSTRUCTION_FALLBACKS
+    names = [PROJECT_FILE]
+    for name in fallbacks:
+        # plain, visible file names only: no separators, `.`/`..`, hidden names or absolute paths
+        if (isinstance(name, str) and name and Path(name).name == name and not name.startswith(".")
+                and "\\" not in name and name not in names):
+            names.append(name)
     for d in reversed(dirs):
-        f = d / PROJECT_FILE
-        if f.is_file():
-            found.append(f)
+        for name in names:
+            f = d / name
+            if f.is_file():
+                found.append(f)
+                break
     return found
 
 def environment(cwd: Path) -> str:

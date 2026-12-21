@@ -249,6 +249,7 @@ fhl has no sandbox: commands run with your account's permissions. See the
 | `hooks` | `{"<event>": [...]}` | none | user-only lifecycle hooks (`on_session_start`, `pre_bash`, `post_bash`, `post_turn`); non-zero `pre_bash` blocks the command |
 | `model_catalog_url` | URL or `null` | `https://models.dev/api.json` | catalog used by `fhl models --sync` for context windows and pricing; `null` disables sync |
 | `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md` and project skills are loaded |
+| `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence) |
 
 fhl waits for a hook's own command; processes the hook starts in the background keep running after it exits.
 Redirect such a process's output (`cmd > /dev/null 2>&1 &`, or to a log file): otherwise what it prints is kept in a
@@ -267,6 +268,17 @@ See [Trust and permissions](usage.md#trust-and-permissions).
 | `context_bar` | `line`, `wide`, `block` | `wide` | the shape of the context bar in the footer |
 | `notify` | `bell`, `system`, `off` | `bell` | what happens when a turn longer than 30 seconds ends |
 | `session_titles` | `auto`, `off` | `auto` | `auto` names a session after its first exchange, with one small call to its model (low effort, not counted in its cost); `off` keeps the first line of your first message. A name you give is never replaced |
+| `status_line` | `{"command": "...", "timeout_s": 5, "refresh_s": 30}` | none | user-only shell command whose first stdout line is shown above the footer (ANSI colors kept, clipped to terminal width); runs in the background at session start, after each turn, on `/model` and `/effort`, and every `refresh_s` seconds while idle. `footer_command` is accepted as an alias |
+
+Set `refresh_s` to a positive number to refresh periodically while idle (minimum 1 second). Omit it or set it to
+zero to refresh only on events.
+
+The command receives a JSON object on stdin: `session`, `cwd`, `model`, `provider`, `effort`,
+`last_context_tokens`, `context_window`, `input_tokens`, `output_tokens`, `cost_usd`, `elapsed_s` and
+`status` (the session's turn status). A non-zero exit, a timeout or empty output shows nothing and never fails a
+turn. Like `hooks`, it is read from your own `config.json` only, never from a repository, and the model never
+sees its output. The boolean `status_line` of a session's own `config.json` (the note the model sees after every
+turn) is a different setting and is left unchanged.
 
 ## A session's own `config.json`
 

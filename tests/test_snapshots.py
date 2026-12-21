@@ -3,6 +3,7 @@
 import re
 
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -441,3 +442,66 @@ def test_a_file_the_person_already_put_back_is_left_alone(tmp_path):
     c1 = turn("turn 1", {"a.txt": "a1\n"})
     (work / "a.txt").write_text("a0\n")
     assert snaps.restore_to(c1, require_end=True) == []
+
+@pytest.mark.parametrize("stop_first", [False, True])
+def test_text_turns_finish_before_slow_checkpoint_and_preserve_undo_order(tmp_path, monkeypatch, stop_first):
+    from fhl import control
+    responding, resume = threading.Event(), threading.Event()
+
+    def first(_body):
+        responding.set()
+        if stop_first:
+            resume.wait(10)
+        return [say("First answer")]
+
+    srv = FakeResponses([first, [say("Second answer")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        session.set_trust(tmp_path, True)
+        d = session.create(tmp_path, interactive=True)
+        c = control.Controller(d, tmp_path)
+        started, release = threading.Event(), threading.Event()
+        checkpoint = c.snaps.checkpoint
+        events = []
+        c.listeners.append(events.append)
+
+        def slow(label):
+            if label == "First question":
+                started.set()
+                release.wait(10)
+            return checkpoint(label)
+
+        monkeypatch.setattr(c.snaps, "checkpoint", slow)
+        try:
+            c.send("First question")
+            assert started.wait(5) and responding.wait(5)
+            if stop_first:
+                c.interrupt()
+                resume.set()
+            c.worker.join(3)
+            assert not c.busy and not c._last_snap.is_set()
+            c.send("Second question")
+            c.worker.join(3)
+            assert not c.busy and not c._last_snap.is_set()
+            assert [r["text"] for r in c.messages()] == ["First question", "Second question"]
+            assert [r["commit"] for r in c.messages()] == [None, None]
+            first_status = "interrupted" if stop_first else "replied"
+            assert [e["status"] for e in events if e["type"] == "turn_end"] == [first_status, "replied"]
+            assert not any(e["type"] == "changes" for e in events)
+        finally:
+            resume.set()
+            release.set()
+            c.worker.join(5)
+            assert c._last_snap.wait(5)
+            c.closed = True
+    finally:
+        srv.close()
+    entries = c.snaps.entries()
+    assert [r["text"] for r in c.messages()] == ["First question", "Second question"]
+    assert [r["commit"] for r in c.messages()] == [e["commit"] for e in entries]
+    assert all(e["end"] == e["commit"] for e in entries)
+    later = tmp_path / "personal.txt"
+    later.write_text("mine")
+    assert c.snaps.undo()[1] == []
+    assert later.read_text() == "mine"
