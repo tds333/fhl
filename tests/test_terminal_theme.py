@@ -18,7 +18,7 @@ from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.output.plain_text import PlainTextOutput
 from prompt_toolkit.selection import SelectionState
 from pty_driver import Pty, environment
-from repl_driver import Driver, wait_until
+from repl_driver import Driver, wait_question, wait_until
 from rich.console import Console
 from rich.text import Text
 
@@ -143,6 +143,7 @@ def test_notifications_preserve_a_draft_and_work_while_a_picker_is_open(tmp_path
         assert drv.prompt.buffer.document == before
         drv.send("\x15\x05\x15/theme\r")
         wait_until(lambda: drv.app.asking == "Theme")
+        wait_question("the theme picker")
         question = tui._questions[-1]
         drv.send("\x1b[?997;1n")
         wait_until(lambda: drv.app.renderer.theme == "dark")

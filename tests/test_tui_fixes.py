@@ -121,7 +121,7 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
             "Running x", lambda: release.wait(10), style=style.pt_style(DARK), input=inp, output=Sized(80),
             tail=lambda: "\n".join(tail))), daemon=True)
         th.start()
-        wait_until(lambda: tui._questions, what="the wait")
+        wait_question("the wait")
         container = cast(Any, tui._questions[-1].layout.container)
         body = container.children[0].content.text()
         assert "one" in plain(body) and "ctrl+o all of it" in plain(body)
@@ -138,6 +138,7 @@ def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, m
         wait_until(lambda: (tmp_path / "pid").exists(), what="the command")
         drv.send("/theme\r")
         asked(drv, "Theme")
+        wait_question("the theme picker")
         question = tui._questions[-1]
         seen = []
         monkeypatch.setattr(question, "invalidate", lambda: seen.append(1))
