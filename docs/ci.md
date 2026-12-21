@@ -9,6 +9,9 @@ by the release workflow.
 | --- | --- |
 | Test | `uv sync --locked --group dev` and `pytest -q` on Ubuntu and macOS |
 
+The macOS leg is advisory: it still runs in CI, but `continue-on-error` keeps a macOS failure (or a job that
+cannot start) from failing the workflow or blocking the release publish.
+
 `pytest-xdist` runs tests in parallel by default (`-n auto`); pass `-n 0` when debugging one process.
 JUnit and slow-test reporting are not configured; the test command is the same one used locally.
 

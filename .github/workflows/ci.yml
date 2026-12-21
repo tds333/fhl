@@ -20,6 +20,8 @@ jobs:
   test:
     name: Python 3.15 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:

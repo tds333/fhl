@@ -14,6 +14,8 @@ def test_ci_runs_the_suite_on_linux_and_macos_with_python_315():
     source = (WORKFLOWS / "ci.yml").read_text()
     assert "workflow_call:" in source
     assert "os: [ubuntu-latest, macos-latest]" in source
+    assert "continue-on-error: ${{ matrix.os == 'macos-latest' }}" in source
+    assert "timeout-minutes: 30" in source
     assert 'python-version: "3.15"' in source
     assert "uv sync --locked --group dev" in source
     assert "pytest -q" in source
