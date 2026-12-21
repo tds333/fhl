@@ -19,11 +19,11 @@ test-cov: ## Run tests with coverage
 
 .PHONY: lint
 lint: ## Run code checks
-	uv run ruff check src
+	uvx ruff check src
 
 .PHONY: type-check
 type-check: ## Run code type checks
-	uv run ty check src
+	uvx ty check src
 
 .PHONY: test
 test: ## Run the test suite in parallel with pytest-xdist

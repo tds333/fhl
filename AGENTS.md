@@ -7,9 +7,9 @@ do the same.
 
 ```bash
 uv sync                                 # set up
-uv run ruff check src              # lint source; tests excluded for now
-uv run ruff format src             # format source
-uv run ty check src                # type check source; tests excluded for now
+uvx ruff check src              # lint source; tests excluded for now
+uvx ruff format src             # format source
+uvx ty check src                # type check source; tests excluded for now
 uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run this while iterating)
 # Broad local check (pytest-xdist runs workers automatically):
 uv run --no-sync pytest -q
