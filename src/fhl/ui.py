@@ -305,13 +305,31 @@ def context_share(agent: Agent) -> float | None:
     return min(1.0, used / window) if window and used else None
 
 
+def provider_text(cfg: dict[str, Any]) -> str:
+    """How a connection is named for the person: its built-in service, host, or API format."""
+    name = str(cfg.get("provider") or "openai-responses")
+    try:
+        prov = providers.get(name)
+    except ValueError:
+        return name
+    base = str(cfg.get("api_base") or prov.api_base).rstrip("/")
+    service = fhl_config.service_of(name, base)
+    if service:
+        return str(fhl_config.SERVICES[service]["label"])
+    own = str(prov.api_base or "").rstrip("/")
+    if base and base != own:
+        return urlparse_host(base)
+    return str(providers.FORMAT_NAMES.get(name, name))
+
+
 def footer_parts(agent: Agent) -> tuple[str, str]:
-    """The footer around its context bar: model and effort before it, cost after."""
+    """The footer around its context bar: model, effort and provider before it, cost after."""
     m, cfg = agent.meta, agent.cfg
     after = []
     if cost_text(agent, long=False) and m.get("cost_usd", 0) >= 0.01:
         after.append(cost_text(agent, long=False))
-    return f"{cfg.get('model')} · {cfg.get('reasoning_effort')}", " · ".join(after)
+    head = " · ".join([str(cfg.get("model")), str(cfg.get("reasoning_effort")), provider_text(cfg)])
+    return head, " · ".join(after)
 
 
 def key_text(env: str) -> str:
@@ -1830,11 +1848,10 @@ class Interactive:
         sign-in, and the folder. Where the row is too short the sign-in goes first, then the provider: the model is
         what a glance is for. A long folder keeps its end, which is what tells it apart."""
         cfg, plan = self.agent.cfg, plan_text(self.agent).split(" · Manage")[0].removeprefix("Using ")
-        provider = str(cfg.get("provider") or "openai-responses")
         drawn = not c.options.ascii_only and c.width >= brand.WIDTH + 24  # the f needs braille, and some room
         room = c.width - (brand.WIDTH + 5 if drawn else 2) - 1
         parts = [str(cfg.get("model")), str(cfg.get("reasoning_effort"))]
-        extra = ([provider] if provider != "openai-responses" else []) + [plan]
+        extra = [provider_text(cfg), plan]
         while extra and tui.get_cwidth(" · ".join(parts + extra)) > room:
             extra.pop()
         about = Text(" · ".join(parts + extra), style="dim")
@@ -2749,9 +2766,7 @@ class Interactive:
         window = cfg.get("context_window")
         used = m["last_context_tokens"]
         cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
-        grid.add_row(
-            "Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {cfg.get('provider') or 'openai-responses'}"
-        )
+        grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {provider_text(cfg)}")
         grid.add_row("Account", plan_text(self.agent))
         grid.add_row("Credentials", " · ".join(self.credentials()) or Text("none: /login", style="warn"))
         grid.add_row("Context", f"{used:,} tokens" + (f" of {window:,} ({100 * used / window:.0f}%)" if window else ""))
