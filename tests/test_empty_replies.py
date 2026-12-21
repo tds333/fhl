@@ -3,9 +3,9 @@
 import json
 
 import pytest
-
 from fake_providers import FakeAnthropic, FakeChat, _Server, _sse, text, thinking, tool_use
 from fakes import FakeResponses, call, load_runtime, make_session, meta, say, send_json, transcript
+
 
 @pytest.fixture(params=["chat-null", "chat-space", "chat-thinking", "chat-json", "responses-empty",
                         "responses-space", "anthropic-empty", "anthropic-thinking"])

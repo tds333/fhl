@@ -3,9 +3,10 @@
 import io
 import sys
 
-from fhl import cli, session
-from fhl.runtime import auth, providers
+from fhl import cli
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
+
 
 def status(capsys):
     assert cli.main(["status"]) in (0, 1)

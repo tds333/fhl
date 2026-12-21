@@ -7,6 +7,7 @@ import pytest
 
 from fhl import mcp
 
+
 def test_a_server_that_closes_stdout_without_exiting_reports_an_mcp_error():
     transport = mcp.Stdio({"command": sys.executable, "args": ["-c", "import os,time; os.close(1); time.sleep(15)"]})
     try:

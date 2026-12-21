@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fhl import mcp
 
+
 def test_unicode_home_uses_the_short_socket_fallback(monkeypatch):
     monkeypatch.setattr(mcp.auth, "data_home", lambda: Path("/home/" + "用" * 30))
     monkeypatch.setattr(Path, "mkdir", lambda *args, **kwargs: None)

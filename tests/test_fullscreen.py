@@ -3,11 +3,12 @@
 import re
 
 import pytest
-
 from fakes import FakeResponses, say
-from fhl import session
-from fhl import config as fhl_config
 from pty_driver import Pty, environment
+
+from fhl import config as fhl_config
+from fhl import session
+
 
 @pytest.fixture
 def started(tmp_path, isolated_home):

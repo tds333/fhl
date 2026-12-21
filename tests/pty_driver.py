@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+
 class Pty:
     def __init__(self, args: list[str], cwd: Path, env: dict[str, str], cols: int = 100, rows: int = 30) -> None:
         master, slave = os.openpty()

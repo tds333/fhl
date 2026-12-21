@@ -4,10 +4,21 @@ import uuid
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-
-from fakes import (FakeAuth, FakeResponses, call, say, load_runtime, make_session, meta, send_json, send_sse,
-                   signed_in_store, stream_events)
+from fakes import (
+    FakeAuth,
+    FakeResponses,
+    call,
+    load_runtime,
+    make_session,
+    meta,
+    say,
+    send_json,
+    send_sse,
+    signed_in_store,
+    stream_events,
+)
 from test_runtime import serve
+
 
 def finish_response(k=0):
     return {"id": f"r{k}", "status": "completed", "model": "fake",
@@ -236,6 +247,7 @@ def test_an_https_request_reaches_the_network_on_every_python():
     # the handler itself (Python 3.12 removed what it once passed on: every HTTPS call failed there).
     import socket
     import urllib.error
+
     from fhl.runtime import providers
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

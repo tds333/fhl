@@ -1,7 +1,6 @@
 """Per-turn snapshots and /undo."""
 
 import re
-
 import subprocess
 import threading
 import time
@@ -10,9 +9,11 @@ from pathlib import Path
 import pytest
 from fakes import FakeResponses, call, developer_texts, say
 from repl_driver import Driver, wait_question, wait_until
-from fhl import session
+
 from fhl import config as fhl_config
+from fhl import session
 from fhl.snapshots import SnapshotConflict, Snapshots, ignores_case
+
 
 def git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout

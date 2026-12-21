@@ -9,12 +9,13 @@ import json
 import threading
 
 import pytest
+from fakes import FakeResponses, call, say, transcript
 from rich.console import Console
 
-from fakes import FakeResponses, call, say, transcript
-from fhl import session, ui
 from fhl import config as fhl_config
+from fhl import session, ui
 from fhl.runtime.agent import Agent, SessionBusy
+
 
 def journal(d):
     return [json.loads(line) for line in (d / "log" / "journal.jsonl").read_text().splitlines()]

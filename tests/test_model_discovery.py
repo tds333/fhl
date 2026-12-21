@@ -1,20 +1,20 @@
 """Every model picker shares safe errors and short, offline discovery requests."""
 
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import inspect
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
-from fhl import cli, session
-from fhl.runtime import auth
+from fhl import cli
 from fhl import config as fhl_config
+from fhl.runtime import auth
 
 PRIVATE = "fixture-private-response"
 

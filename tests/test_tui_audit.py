@@ -5,16 +5,17 @@ import threading
 from http.server import BaseHTTPRequestHandler
 
 import pytest
+from fakes import say, send_json, send_sse, stream_events
 from prompt_toolkit.document import Document
 from prompt_toolkit.key_binding.vi_state import InputMode
 from prompt_toolkit.selection import SelectionState
-
-from fakes import say, send_json, send_sse, stream_events
-from fhl import session, tui
-from fhl import config as fhl_config
 from repl_driver import Driver, wait_until
 from test_runtime import serve
-from test_tui_fixes import started, plain
+from test_tui_fixes import plain, started
+
+from fhl import config as fhl_config
+from fhl import session, tui
+
 
 @pytest.mark.parametrize("keys", ["\x17", "\x01\x04", "\x1b[D" * 10 + "\x1bd"])
 def test_killing_part_of_a_paste_removes_the_whole_token_and_yanks_it_intact(tmp_path, keys):

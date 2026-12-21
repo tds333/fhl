@@ -6,6 +6,7 @@ from fhl import config as fhl_config
 from fhl import session
 from fhl.runtime import auth, calltrace
 
+
 def _clear_homes(monkeypatch):
     for key in ("FHL_CONFIG_HOME", "FHL_DATA_HOME", "FHL_CACHE_HOME",
                 "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):

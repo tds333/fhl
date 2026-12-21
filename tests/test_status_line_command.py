@@ -6,14 +6,14 @@ import sys
 import time
 from types import SimpleNamespace
 
+from fakes import FakeResponses, say
 from prompt_toolkit.document import Document
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.utils import get_cwidth
-
-from fakes import FakeResponses, say
 from repl_driver import Driver, wait_until
 from test_terminal import Sized, plain
+
 from fhl import config as fhl_config
 from fhl import hooks, session, style, tui
 
@@ -152,7 +152,7 @@ def test_tui_status_row_preserves_ansi_and_truncates_to_width():
         busy=False, palette=style.PALETTES["dark"],
         footer_parts=lambda: ("gpt-6.1-sol", 0.42, "≈$1.23"),
         status_line_text=lambda: row,
-        activity=lambda: [], interrupt=lambda: None, on_paste=lambda d: d,
+        activity=list, interrupt=lambda: None, on_paste=lambda d: d,
         paste_image=lambda: None, expand_last=lambda: None, take_back=lambda: None,
     )
     area = tui.InputArea(

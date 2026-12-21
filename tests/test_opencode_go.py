@@ -3,14 +3,14 @@
 import io
 import json
 import sys
-from types import SimpleNamespace
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
 from fhl import cli, connections, session
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 
 KEY = "opencode-go-key-never-shown"
 BASE = "https://opencode.ai/inference/go/openai/v1"

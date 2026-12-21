@@ -4,8 +4,6 @@ This is deliberately outside pytest collection: the SDK is not a fhl production 
 All model requests are sent to the offline fixture in temporary fhl homes.
 """
 
-from fhl import config as fhl_config
-
 import asyncio
 import os
 import sys
@@ -13,8 +11,10 @@ import tempfile
 from pathlib import Path
 
 from acp import PROTOCOL_VERSION, Client, spawn_agent_process, text_block
-
 from fakes import FakeResponses, call, say
+
+from fhl import config as fhl_config
+
 
 class DemoClient(Client):
     def __init__(self):
@@ -32,7 +32,6 @@ class DemoClient(Client):
             self.replayed.set()
 
 async def check(root: Path):
-    from fhl import session
     os.environ["FHL_CONFIG_HOME"] = str(root / "home")
     os.environ["FHL_DATA_HOME"] = str(root / "home")
     os.environ["FHL_CACHE_HOME"] = str(root / "home")

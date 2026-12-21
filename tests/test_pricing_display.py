@@ -3,10 +3,11 @@
 import io
 
 import pytest
+from fakes import load_runtime
 from rich.console import Console
 
-from fakes import load_runtime
 from fhl import ui
+
 
 def charge(tmp_path, model, usage, pricing=None):
     mod = load_runtime(tmp_path / "s")

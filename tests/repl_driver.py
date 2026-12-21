@@ -11,6 +11,7 @@ from rich.console import Console
 
 from fhl import ui
 
+
 def wait_until(cond, timeout=20.0, what="condition"):
     end = time.time() + timeout
     while time.time() < end:

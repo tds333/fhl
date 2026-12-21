@@ -4,12 +4,12 @@ import re
 import subprocess
 
 import pytest
-from prompt_toolkit.document import Document
-
 from fakes import FakeResponses, say
-from fhl import inputs, session
-from fhl import config as fhl_config
+from prompt_toolkit.document import Document
 from repl_driver import Driver, wait_until
+
+from fhl import config as fhl_config
+from fhl import inputs, session
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 

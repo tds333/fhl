@@ -5,13 +5,13 @@ import re
 import subprocess
 import sys
 
+from fakes import FakeResponses, call, say
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from rich.console import Console
 
-from fakes import FakeResponses, call, say
-from fhl import export, inputs, session, style, tui, ui
 from fhl import config as fhl_config
+from fhl import export, inputs, session, style, tui, ui
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 STYLE = style.pt_style(style.PALETTES["dark"])

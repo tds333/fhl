@@ -6,12 +6,13 @@ import stat
 import sys
 
 import pytest
-
 from fakes import FakeResponses, call, meta, say
 from repl_driver import Driver, wait_until
+
 from fhl import cli, session
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
+
 
 # ---- settings ------------------------------------------------------------------------------------------------------ #
 def test_settings_that_are_not_valid_json_stop_the_command_line_and_are_never_written_over(isolated_home, capsys):

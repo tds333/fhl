@@ -4,10 +4,13 @@ import copy
 import json
 
 import pytest
-
+from fake_providers import FakeAnthropic, FakeChat, thinking, tool_use
+from fake_providers import text as anthropic_text
 from fakes import FakeResponses, call, load_runtime, make_session, say, transcript
-from fake_providers import FakeAnthropic, FakeChat, text as anthropic_text, thinking, tool_use
-from fhl.runtime import compaction as c, providers
+
+from fhl.runtime import compaction as c
+from fhl.runtime import providers
+
 
 def user(text):
     return {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}
@@ -422,6 +425,7 @@ def test_compaction_notifications_survive_history_and_html_export(tmp_path):
 
 def test_headless_events_and_main_request_baseline_follow_compaction(tmp_path):
     import io
+
     from fhl.ui import JsonEvents
     server = FakeResponses([[say("checkpoint")], [say("finished")]])
     try:

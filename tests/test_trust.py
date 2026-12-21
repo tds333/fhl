@@ -6,13 +6,14 @@ import json
 import subprocess
 
 import pytest
-
 from fakes import FakeResponses, call, load_runtime, make_session, say, transcript
+
 from fhl import cli, session
+from fhl import config as fhl_config
 from fhl.inputs import FileIndex
 from fhl.runtime import agent as runtime
-from fhl import config as fhl_config
 from fhl.snapshots import Snapshots
+
 
 def outputs(h):
     return [i["output"] for i in transcript(h) if i.get("type") == "function_call_output"]

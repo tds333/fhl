@@ -6,6 +6,7 @@ import pytest
 
 from fhl.inputs import FileIndex
 
+
 @pytest.mark.parametrize("name", ['quoted"name.py', "back\\slash.py", "tab\tname.py", "line\nname.py", "中文.py"])
 @pytest.mark.parametrize("tracked", [False, True])
 def test_git_file_completion_preserves_the_actual_filename(tmp_path, name, tracked):

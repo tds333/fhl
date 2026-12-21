@@ -8,6 +8,7 @@ import pytest
 from fhl import snapshots
 from fhl.snapshots import SnapshotError, Snapshots
 
+
 def _setup(tmp_path: Path) -> tuple[Path, Snapshots]:
     work = tmp_path / "work"
     sess = tmp_path / "session"

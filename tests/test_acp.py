@@ -9,10 +9,10 @@ import threading
 import time
 
 import pytest
-
 from fakes import FakeResponses, call, say
-from fhl import session
+
 from fhl import config as fhl_config
+from fhl import session
 
 pytestmark = pytest.mark.skip(reason="ACP is disabled (cli.ACP_ENABLED is False)")
 
@@ -176,6 +176,7 @@ def test_cancel_running_command_and_continue(peers, tmp_path):
 
 def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypatch):
     import shlex
+
     from test_mcp import STDIO_SERVER
     script = tmp_path / "mcp.py"
     script.write_text(STDIO_SERVER)
@@ -433,6 +434,7 @@ def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
 
 def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
     import fcntl
+
     from fhl import acp, control
     srv = FakeResponses([[say("sent the second time")]])
     configure(srv)
@@ -495,6 +497,7 @@ def test_a_sender_waiting_for_room_is_released_when_the_client_stops_reading(mon
 @pytest.mark.parametrize("event", ["retry", "transport_fallback"])
 def test_retry_notice_separates_repeated_partial_text_without_echoing_errors(tmp_path, event):
     from types import SimpleNamespace
+
     from fhl.acp import Conversation
     messages = []
     ctl = SimpleNamespace(dir=tmp_path, listeners=[])

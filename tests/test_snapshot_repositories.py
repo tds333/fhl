@@ -8,6 +8,7 @@ import pytest
 
 from fhl.snapshots import SnapshotError, Snapshots
 
+
 def git(cwd: Path, *args: str) -> str:
     # Background maintenance can remove a transient lock between the before/after byte comparisons.
     return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@localhost",

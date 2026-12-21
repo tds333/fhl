@@ -1,11 +1,11 @@
 """Reasoning efforts per model and service, from the catalog's reasoning_options; no inference calls."""
 
 import pytest
-
-from fhl import cli, modelmetadata, session, ui
-from fhl.runtime import auth, providers
-from fhl import config as fhl_config
 from test_provider_conformance import _dummy_agent
+
+from fhl import cli, modelmetadata, ui
+from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 
 KIMI = "https://api.moonshot.ai/v1"
 
@@ -29,7 +29,7 @@ def test_catalog_reasoning_options_become_fhl_levels(options, levels):
 def test_levels_are_kept_per_service_and_looked_up_by_the_api_host():
     def entry(*options):
         return {"reasoning_options": list(options)}
-    effort = lambda *values: {"type": "effort", "values": list(values)}         # noqa: E731
+    effort = lambda *values: {"type": "effort", "values": list(values)}
     catalog = {"moonshotai": {"api": KIMI, "models": {"kimi-k3": entry(effort("low", "high", "max"))}},
                "resale": {"api": "https://resale.example/v1", "models": {"kimi-k3": entry({"type": "toggle"})}},
                "anthropic": {"models": {"claude-x": entry(effort("low", "max"))}},

@@ -13,12 +13,13 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-
 from fakes import FakeResponses, call, make_session, say, transcript
+
 from fhl import cli, hooks, mcp, session, stats
+from fhl import config as fhl_config
 from fhl.runtime import agent as runtime
 from fhl.runtime import shellenv, wsclient
-from fhl import config as fhl_config
+
 
 # ---- 1. Environment policy and folder trust ------------------------------------------------------------------------ #
 def test_shell_environment_policy_filtering():
@@ -194,10 +195,8 @@ def test_wsclient_connect_proxy_and_responses_fallback_on_network_error(tmp_path
 def test_session_lock_rejects_concurrent_writer(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     a1, a2 = runtime.Agent(h), runtime.Agent(h)
-    with a1._session_lock():
-        with pytest.raises(runtime.SessionBusy):
-            with a2._session_lock():
-                pass
+    with a1._session_lock(), pytest.raises(runtime.SessionBusy), a2._session_lock():
+        pass
 
 def test_main_leaves_a_busy_session_untouched(tmp_path, monkeypatch):
     h = make_session(tmp_path, "http://127.0.0.1:1")

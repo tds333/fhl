@@ -8,9 +8,10 @@ import urllib.parse
 import urllib.request
 
 import pytest
-
 from fakes import FakeAuth, signed_in_store
+
 from fhl.runtime import auth
+
 
 @pytest.fixture()
 def fake_auth(monkeypatch):

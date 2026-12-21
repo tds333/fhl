@@ -2,13 +2,16 @@
 
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import pytest
+from importlib.metadata import version as package_version
 
+import pytest
 from fake_providers import FakeChat, _Server
 from fakes import FakeResponses, make_session, meta, say, send_json
-from importlib.metadata import version as package_version
+
 from fhl import cli
-from fhl.runtime import agent as runtime, auth, providers
+from fhl.runtime import agent as runtime
+from fhl.runtime import auth, providers
+
 
 @pytest.mark.parametrize("provider", ["openai-chat", "openai-responses"])
 @pytest.mark.parametrize("stream", [False, True], ids=["json", "sse"])

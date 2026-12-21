@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fhl import session
 
+
 def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isolated_home):
     first = session.create(None, interactive=True, overrides={"workdir": "/", "project_instructions": True})
     second = session.create(None, interactive=True)

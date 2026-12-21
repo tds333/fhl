@@ -5,9 +5,10 @@ from http.server import BaseHTTPRequestHandler
 from types import SimpleNamespace
 
 import pytest
+from test_runtime import reply, serve
 
 from fhl.runtime import auth, providers
-from test_runtime import reply, serve
+
 
 @pytest.fixture(scope="module")
 def api():

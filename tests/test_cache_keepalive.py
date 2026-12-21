@@ -1,15 +1,14 @@
 """While a command runs longer than the prompt cache lives, the cache is read again so the next call does not have to
 write the whole context a second time."""
 
-from fhl import config as fhl_config
-
 import json
 import threading
 
 import pytest
-
 from fake_providers import FakeAnthropic, text, tool_use
 from fakes import FakeResponses, call, load_runtime, make_session, meta, say, transcript
+
+from fhl import config as fhl_config
 
 PRICES = {"input": 1e-5, "cached_input": 1e-6, "cache_write": 1.25e-5, "output": 5e-5}
 
@@ -210,7 +209,6 @@ def test_stalled_refresh_does_not_hold_up_command(tmp_path, monkeypatch, end):
         srv.close()
 
 def test_user_can_disable_keepalives_for_new_sessions(tmp_path, monkeypatch):
-    from fhl import session
 
     monkeypatch.setenv("FHL_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("FHL_DATA_HOME", str(tmp_path))

@@ -1,15 +1,16 @@
 """Offline catalog generation, lookup precedence and connection metadata; no inference calls."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-from fhl import modelmetadata, session
-from fhl.runtime import auth
 from fhl import config as fhl_config
+from fhl import modelmetadata
+from fhl.runtime import auth
+
 
 def catalog_entry(context=96000, output=12000, **extra):
     return {"limit": {"context": context, "output": output}, "modalities": {"input": ["text", "image"]},

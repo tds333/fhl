@@ -8,6 +8,7 @@ import pytest
 
 from fhl.runtime import providers
 
+
 def _dummy_agent(model: str, api_base: str = "https://api.openai.com/v1", items: list | None = None,
                  effort: str = "high") -> SimpleNamespace:
     events: list[tuple[str, dict]] = []

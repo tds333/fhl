@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fakes import FakeResponses, call, say
 from prompt_toolkit.data_structures import Size
 from prompt_toolkit.document import Document
 from prompt_toolkit.history import InMemoryHistory
@@ -18,14 +19,13 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.layout.processors import TransformationInput
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth
+from repl_driver import Driver, wait_question, wait_until
 from rich.console import Console
 from rich.text import Text
 
-from fakes import FakeResponses, call, say
+from fhl import config as fhl_config
 from fhl import inputs, session, style, tui, ui
 from fhl.runtime import agent as runtime
-from fhl import config as fhl_config
-from repl_driver import Driver, wait_question, wait_until
 
 DARK = style.PALETTES["dark"]
 
@@ -37,7 +37,7 @@ class Sized(DummyOutput):
         return Size(rows=self.rows, columns=self.columns)
 
 def host(**more):
-    return SimpleNamespace(busy=False, palette=DARK, activity=lambda: [], **more)
+    return SimpleNamespace(busy=False, palette=DARK, activity=list, **more)
 
 def plain(frags):
     return "".join(t for _, t in frags)

@@ -6,12 +6,12 @@ import json
 import sys
 
 import pytest
-
 from fake_providers import FakeAnthropic, text
 from fakes import FakeResponses, load_runtime, make_session, meta, say
+
 from fhl import cli, connections, session
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 from fhl.workbench import WorkbenchError
 
 KEY = "azure-key-never-shown"

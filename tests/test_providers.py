@@ -4,12 +4,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
-
 from fake_providers import FakeAnthropic, FakeChat, text, thinking, tool_use
 from fakes import expected_prompt, load_runtime, make_session, meta, transcript
+
+from fhl import config as fhl_config
 from fhl import session
 from fhl.runtime import providers
-from fhl import config as fhl_config
+
 
 def anthropic_session(tmp_path, url, monkeypatch, **cfg):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
@@ -275,7 +276,7 @@ def test_anthropic_result_added_after_a_crash_joins_the_ones_already_there(tmp_p
     assert sorted(result_ids(sent[at + 1])) == ["toolu_bash_1", "toolu_bash_2"]
 
 def test_anthropic_joins_only_messages_made_of_tool_results():
-    result = lambda n: {"type": "tool_result", "tool_use_id": f"toolu_bash_{n}", "content": str(n)}  # noqa: E731
+    result = lambda n: {"type": "tool_result", "tool_use_id": f"toolu_bash_{n}", "content": str(n)}
     items = [{"role": "user", "content": [text("task")]},
              {"role": "user", "content": [text("more")]},
              {"role": "assistant", "content": [tool_use("bash", n, command="x") for n in (1, 2, 3)]},
@@ -506,6 +507,7 @@ def test_openrouter_reasoning_details_and_mistral_quirks_and_stream_options_fall
 def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
     import io
     import sys
+
     from fhl import cli
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(sys, "stdin", io.StringIO("ds-secret-key\n"))

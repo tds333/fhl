@@ -4,12 +4,13 @@ import json
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-
 from fake_ws import FakeResponsesWS
 from fakes import FakeResponses, load_runtime, make_session, meta, say, send_json
-from fhl.runtime import providers
 from test_provider_conformance import _dummy_agent
 from test_runtime import serve
+
+from fhl.runtime import providers
+
 
 @pytest.mark.parametrize("plan", [False, True])
 @pytest.mark.parametrize("tier", [None, "auto", "default", "priority", "flex", "fast", "scale",

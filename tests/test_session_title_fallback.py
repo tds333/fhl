@@ -6,6 +6,7 @@ import pytest
 
 from fhl import session
 
+
 def saved_session(cwd, content):
     saved = session.create(cwd, interactive=True)
     (saved / "messages.json").write_text('[{"time": 1, "text": "hello"}]', encoding="utf-8")

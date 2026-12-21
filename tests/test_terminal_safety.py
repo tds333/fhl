@@ -2,8 +2,9 @@
 
 from fakes import FakeResponses, call, say
 from repl_driver import Driver, wait_until
-from fhl import session, ui
+
 from fhl import config as fhl_config
+from fhl import session, ui
 
 CLEAR = "\x1b[2J"
 CLIPBOARD = "\x1b]52;c;cGFzdGVk\x1b\\"

@@ -4,16 +4,17 @@ import os
 import runpy
 import shlex
 import sys
+from importlib.metadata import version as package_version
 from pathlib import Path
 
 import pytest
+from test_mcp import STDIO_SERVER
 
 import fhl
-from importlib.metadata import version as package_version
 from fhl import acp_mcp, cli, mcp, session
-from fhl.runtime import agent
 from fhl import config as fhl_config
-from test_mcp import STDIO_SERVER
+from fhl.runtime import agent
+
 
 def test_runtime_version_matches_the_package():
     assert agent.VERSION == package_version("fhl")
@@ -112,7 +113,7 @@ def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(
 def test_makefile_builds_a_onefile_cli_bundle_under_dist():
     root = Path(__file__).resolve().parents[1]
     makefile = (root / "Makefile").read_text()
-    assert "bundle-cli: ##" in makefile
+    assert "bundle: ##" in makefile
     assert "\tsh packaging/bundle-cli.sh\n" in makefile
     assert "bundle-cli-onefile" not in makefile
     script = (root / "packaging" / "bundle-cli.sh").read_text()

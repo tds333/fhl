@@ -1,13 +1,12 @@
 """Fake model services should clean up promptly without weakening their HTTP or shutdown contracts."""
-from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 import json
 import threading
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 
 import pytest
-
 from fake_providers import FakeAnthropic, FakeChat, text
-from fakes import FakeAuth, FakeResponses, SERVER_POLL_INTERVAL, say
+from fakes import SERVER_POLL_INTERVAL, FakeAuth, FakeResponses, say
 
 
 @pytest.mark.parametrize('factory', [

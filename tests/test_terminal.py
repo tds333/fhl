@@ -11,21 +11,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fakes import FakeResponses, call, say
 from prompt_toolkit.data_structures import Size
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.output.plain_text import PlainTextOutput
 from prompt_toolkit.utils import get_cwidth
+from repl_driver import Driver, wait_until
 from rich.console import Console
 from rich.text import Text
-
-from fakes import FakeResponses, call, say
-from repl_driver import Driver, wait_until
 from test_mcp import STDIO_SERVER
+
 from fhl import brand, meter, session, style, tui, ui
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 
 DARK, LIGHT = style.PALETTES["dark"], style.PALETTES["light"]
 GROUND = {"dark": "#0B0B0C", "light": "#F5F5F2"}                  # the logo kit's ink and paper
@@ -73,7 +73,7 @@ def contrast(a: str, b: str) -> float:
 
 # ---- the logo's colours ------------------------------------------------------------------------------------------ #
 def test_both_palettes_follow_the_logo_and_every_colour_can_be_read():
-    assert meter.spectrum(DARK) == "#FFC42E #FF8A2A #FF4A4A #FF4D8D #D43DD0 #7A4DFF #3A78FF #22C3F3".split()
+    assert meter.spectrum(DARK) == ["#FFC42E", "#FF8A2A", "#FF4A4A", "#FF4D8D", "#D43DD0", "#7A4DFF", "#3A78FF", "#22C3F3"]
     assert DARK["accent"] == "#A48BFF" and LIGHT["accent"] == "#6B3FF2"         # what a person acts on is violet
     assert DARK["shell"] == "#FF4D8D" and LIGHT["shell"] == "#D92A5E"           # the shell's $ is pink
     assert set(DARK) == set(LIGHT)
@@ -190,7 +190,7 @@ def test_code_blocks_use_the_palette_on_a_dark_and_on_a_light_terminal():
                         theme=theme)
         r.write("```python\ndef f():\n    return 'x'  # why\n```\n", "text")
         r.close_line()
-        rgb = lambda c: ";".join(str(int(c[i:i + 2], 16)) for i in (1, 3, 5))        # noqa: E731
+        rgb = lambda c: ";".join(str(int(c[i:i + 2], 16)) for i in (1, 3, 5))
         out = buf.getvalue()
         assert f"38;2;{rgb(p['accent'])};49mdef" in out and f"38;2;{rgb(p['str'])};49mx" in out
         assert f"3;38;2;{rgb(p['dim'])};49m# why" in out                              # the comment, grey and italic
@@ -225,7 +225,7 @@ def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monk
 
 # ---- the input area ---------------------------------------------------------------------------------------------- #
 def input_area(columns, footer, busy=False, commands=None):
-    host = SimpleNamespace(busy=busy, palette=DARK, footer_parts=lambda: footer, activity=lambda: [],
+    host = SimpleNamespace(busy=busy, palette=DARK, footer_parts=lambda: footer, activity=list,
                            interrupt=lambda: None, on_paste=lambda d: d, paste_image=lambda: None,
                            expand_last=lambda: None)
     return tui.InputArea(host, commands=commands or {}, files=None, history=InMemoryHistory(),
@@ -243,9 +243,9 @@ def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows()
     assert "≈$1.23" in at_100 and "? for shortcuts" in at_100
     assert plain(input_area(80, parts)._footer()).split()[-4:] == ["context", "━" * 16, "42%", "≈$1.23"]
     at_60 = plain(input_area(60, parts)._footer())
-    assert at_60.split() == "gpt-6.1-sol · high ? for shortcuts 42% context".split()   # no room for a bar or cost
-    assert plain(input_area(40, parts)._footer()).split() == "gpt-6.1-sol · high 42% context".split()  # nor a hint
-    assert plain(input_area(30, parts)._footer()).split() == "gpt-6.1-sol · high".split()
+    assert at_60.split() == ["gpt-6.1-sol", "·", "high", "?", "for", "shortcuts", "42%", "context"]   # no room for a bar or cost
+    assert plain(input_area(40, parts)._footer()).split() == ["gpt-6.1-sol", "·", "high", "42%", "context"]  # nor a hint
+    assert plain(input_area(30, parts)._footer()).split() == ["gpt-6.1-sol", "·", "high"]
     for columns in (160, 120, 100, 80, 60, 30, 20):
         area = input_area(columns, parts)
         assert get_cwidth(plain(area._footer())) <= columns

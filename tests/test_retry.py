@@ -7,8 +7,8 @@ import urllib.error
 from email.utils import formatdate
 
 import pytest
-
 from fakes import load_runtime, make_session
+
 
 @pytest.fixture()
 def runner(tmp_path, monkeypatch):

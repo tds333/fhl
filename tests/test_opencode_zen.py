@@ -7,8 +7,8 @@ import sys
 import pytest
 
 from fhl import cli, connections, session
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 
 KEY = "opencode-zen-key-never-shown"
 GO_KEY = "opencode-go-key-never-shown"

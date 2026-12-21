@@ -6,11 +6,12 @@ import json
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-
 from fakes import load_runtime, make_session, meta, say, send_json, send_sse, stream_events
+from test_runtime import serve
+
 from fhl import cli, session
 from fhl import config as fhl_config
-from test_runtime import serve
+
 
 def failing(status, payload, hits, headers=None):
     class Handler(BaseHTTPRequestHandler):
@@ -115,6 +116,7 @@ def test_a_reply_cut_off_and_retried_is_on_the_screen_once(tmp_path):
     # The first stream breaks after part of the reply; the second brings the whole reply. The full screen takes
     # the first part back, so the person reads the reply once.
     from rich.console import Console
+
     from fhl import tui, ui
     hits = []
 

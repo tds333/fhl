@@ -6,6 +6,7 @@ import threading
 from fake_ws import FakeResponsesWS
 from fakes import call, load_runtime, make_session, say, transcript
 
+
 def steerable_agent(tmp_path, url, **config):
     h = make_session(tmp_path, url, mid_turn_steering=True, **config)
     agent = load_runtime(h).Agent(h)

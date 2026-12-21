@@ -4,9 +4,11 @@ import json
 from http.server import BaseHTTPRequestHandler
 
 from fakes import load_runtime, make_session, say, send_json, send_sse, stream_events
-from fhl.runtime import calltrace
-from fhl import config as fhl_config
 from test_runtime import serve
+
+from fhl import config as fhl_config
+from fhl.runtime import calltrace
+
 
 def reply(k, output):
     return {"id": f"resp{k}", "status": "completed", "model": "fake",
@@ -62,9 +64,10 @@ def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut
     assert next(e for e in journal if e["kind"] == "model_call")["request"] == 2
 
 def test_the_trace_command_lists_rebuilds_and_verifies(tmp_path, monkeypatch, capsys):
+    from fakes import FakeResponses, call
+
     from fhl import cli, session
     from fhl.runtime.agent import Agent
-    from fakes import FakeResponses, call
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("ok")]])
     try:
         fhl_config.save_setting("provider", "openai-responses")
@@ -105,6 +108,7 @@ def test_removing_a_session_that_is_running_elsewhere_is_refused(tmp_path, capsy
 
 def test_removing_a_session_without_confirmation_keeps_it(tmp_path, monkeypatch, capsys):
     import io
+
     from fhl import cli, session
     d = session.create(tmp_path, interactive=True)
     monkeypatch.setattr("sys.stdin", io.StringIO())

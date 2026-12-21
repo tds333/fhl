@@ -4,6 +4,7 @@ import pytest
 
 from fhl import mcp
 
+
 def client_with_pages(pages):
     client = mcp.Client.__new__(mcp.Client)
     client.request = lambda *args, **kwargs: next(pages)

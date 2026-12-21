@@ -5,13 +5,14 @@ import hashlib
 import json
 
 import pytest
-
 from fake_providers import FakeChat
 from fakes import FakeResponses, make_session, say, transcript
+from test_anthropic_images import GIF, JPEG, PNG, WEBP
+
 from fhl import session
 from fhl.runtime import providers
 from fhl.runtime.agent import Agent
-from test_anthropic_images import GIF, JPEG, PNG, WEBP
+
 
 def picture(url):
     return {"type": "image_url", "image_url": {"url": url, "detail": "low"}}

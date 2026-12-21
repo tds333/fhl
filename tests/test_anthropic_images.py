@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from fake_providers import FakeAnthropic, text, thinking, tool_use
 from fakes import load_runtime, make_session, meta, transcript
+
 from fhl.runtime import providers
 
 # Keep provider replay tests independent of the optional terminal image decoder.

@@ -8,6 +8,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+from fakes import FakeResponses, say
 from prompt_toolkit.document import Document
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.input.vt100_parser import Vt100Parser
@@ -15,15 +16,15 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.output.plain_text import PlainTextOutput
 from prompt_toolkit.selection import SelectionState
+from pty_driver import Pty, environment
+from repl_driver import Driver, wait_until
 from rich.console import Console
 from rich.text import Text
 
-from fakes import FakeResponses, say
-from fhl import session, style, tui, ui
 from fhl import config as fhl_config
+from fhl import session, style, tui, ui
 from fhl.terminal_theme import ColorParser, TerminalTheme
-from pty_driver import Pty, environment
-from repl_driver import Driver, wait_until
+
 
 @pytest.mark.parametrize("reply,expected", [
     ("rgb:0/0/0", "dark"), ("rgb:f/f/f", "light"),

@@ -1,7 +1,7 @@
 """Workflow contracts for the simple CI and release workflows."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"

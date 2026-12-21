@@ -5,7 +5,6 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-
 from fakes import call, load_runtime, make_session, meta, say, send_sse, stream_events, transcript
 
 NORMALIZATION_ERROR = (

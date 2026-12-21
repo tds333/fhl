@@ -3,8 +3,8 @@
 import json
 
 import pytest
-
 from fakes import FakeResponses, call, load_runtime, make_session, meta, say, transcript
+
 
 @pytest.mark.parametrize("counters", [None, {}, [], [1], {"turn": 2}])
 def test_recover_history_without_counters(tmp_path, counters):

@@ -9,12 +9,22 @@ import base64
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version as package_version
 
 import pytest
+from fakes import (
+    FakeResponses,
+    call,
+    developer_texts,
+    expected_prompt,
+    load_runtime,
+    make_session,
+    meta,
+    say,
+    send_sse,
+    transcript,
+)
 
-from importlib.metadata import version as package_version
-from fakes import (FakeResponses, call, developer_texts, expected_prompt, load_runtime, make_session, meta,
-                   say, send_sse, transcript)
 
 def serve(handler_cls):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)

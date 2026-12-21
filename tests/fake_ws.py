@@ -89,7 +89,7 @@ class FakeResponsesWS:
                     except Exception:  # noqa: BLE001
                         inbox.put(None)
                 threading.Thread(target=reader, daemon=True).start()
-                send = lambda ev: (self.wfile.write(_frame(ev)), self.wfile.flush())   # noqa: E731
+                send = lambda ev: (self.wfile.write(_frame(ev)), self.wfile.flush())
                 k = 0
                 while True:
                     msg = inbox.get()

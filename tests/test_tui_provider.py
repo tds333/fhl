@@ -2,11 +2,13 @@
 
 import json
 
-from fhl import connections, session
-from fhl.runtime import auth, providers
-from fhl import config as fhl_config
 from repl_driver import wait_until
 from test_terminal import Session
+
+from fhl import config as fhl_config
+from fhl import connections, session
+from fhl.runtime import auth, providers
+
 
 def add(name, config, default=False):
     result = connections.mutate({"name": name, "config": config, "default": default})

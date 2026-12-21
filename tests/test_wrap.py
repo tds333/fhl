@@ -1,10 +1,9 @@
 """Chinese and Japanese text fills its lines: rich wraps at spaces, and a run of CJK text has none."""
 
+import rich._wrap
 from rich.cells import cell_len
 from rich.console import Console
 from rich.markdown import Markdown
-
-import rich._wrap
 
 from fhl import style
 

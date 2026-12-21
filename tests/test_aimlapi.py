@@ -5,12 +5,12 @@ import json
 import sys
 
 import pytest
-
 from fake_providers import FakeChat
 from fakes import load_runtime, make_session, meta
+
 from fhl import cli, connections, session
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 
 KEY = "aimlapi-key-never-shown"
 

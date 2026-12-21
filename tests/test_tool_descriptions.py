@@ -3,14 +3,15 @@
 import io
 
 import pytest
-from rich.console import Console
-
 from fake_providers import FakeAnthropic, FakeChat, text, tool_use
 from fakes import FakeResponses, call, say
+from rich.console import Console
 from test_progress_updates import agent, fake
+
 from fhl import ui
 from fhl.control import doing
 from fhl.runtime.agent import tool_specs
+
 
 def test_interactive_protocol_requires_description_and_returns_fresh_specs():
     specs = tool_specs("someone")

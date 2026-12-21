@@ -1,10 +1,10 @@
 """Fresh installs must retain the SDK authentication contract exercised by the provider tests."""
 import ast
-from pathlib import Path
 import re
+from pathlib import Path
 
-from packaging.requirements import Requirement
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
 

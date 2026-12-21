@@ -4,11 +4,12 @@ import json
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-
-from fakes import FakeAuth, FakeResponses, call, developer_texts, say, load_runtime, make_session, send_json, transcript
-from fhl import session, ui
-from fhl import config as fhl_config
+from fakes import FakeAuth, FakeResponses, call, developer_texts, load_runtime, make_session, say, send_json, transcript
 from test_runtime import serve
+
+from fhl import config as fhl_config
+from fhl import session, ui
+
 
 def test_the_model_sees_the_window_in_its_status_line(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("ok")]])

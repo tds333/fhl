@@ -9,7 +9,7 @@ P = style.PALETTES["dark"]
 
 def test_slam_pulls_back_then_slams_to_the_new_level_and_settles():
     s = meter.Slam(0.78, 0.16, start=0.0)
-    at = lambda f: s.edge(f)                                           # noqa: E731
+    at = lambda f: s.edge(f)
     assert at(0) == 78 and at(meter.GO) > 78                           # the pull-back
     assert abs(at(meter.HIT) - 16) < 0.01 and abs(at(meter.END) - 16) < 0.3
     total = 2 * meter.TRAVEL + meter.WAIT + meter.END + meter.HOLD
@@ -23,8 +23,8 @@ def test_the_bar_at_rest_and_on_the_stage():
     assert set(fills[5:]) == {P["rule"]}
     assert [c.fg for c in meter.footer(0.01, 20, P)[:1]] == [meter.gradient(P, 0, 20)]       # any use shows a cell
     s = meter.Slam(0.78, 0.16, "48.2K → ≈9.6K tokens (-80%)", start=0.0)
-    at = lambda f: meter.stage(s, 80, P, (50, 12), now=f / meter.FPS)                      # noqa: E731
-    text = lambda rows: ["".join(c.ch for c in r) for r in rows]                           # noqa: E731
+    at = lambda f: meter.stage(s, 80, P, (50, 12), now=f / meter.FPS)
+    text = lambda rows: ["".join(c.ch for c in r) for r in rows]
     rising = text(at(meter.TRAVEL / 2))
     assert 10 < rising[2].index("━") < 50 and rising[2].count("━") == 12 and "editing" in rising[1]   # sliding left
     slam = meter.TRAVEL + meter.WAIT                                                        # the slam's frame 0
@@ -48,9 +48,10 @@ def test_the_footer_gives_its_bar_up_while_the_stage_plays():
 
     from prompt_toolkit.history import InMemoryHistory
     from prompt_toolkit.input import create_pipe_input
+
     from fhl import tui
     host = SimpleNamespace(busy=False, palette=P, footer_parts=lambda: ("gpt-6.1-sol · high", 0.5, ""),
-                           activity=lambda: [], interrupt=lambda: None, on_paste=lambda d: d, paste_image=lambda: None,
+                           activity=list, interrupt=lambda: None, on_paste=lambda d: d, paste_image=lambda: None,
                            expand_last=lambda: None)
     with create_pipe_input() as inp:
         area = tui.InputArea(host, commands={}, files=None, history=InMemoryHistory(), style=style.pt_style(P),

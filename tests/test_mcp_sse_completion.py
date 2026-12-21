@@ -8,6 +8,7 @@ import pytest
 
 from fhl import mcp
 
+
 @pytest.mark.parametrize("failed", [False, True])
 def test_http_returns_the_matching_reply_before_a_long_lived_stream_closes(failed):
     release = threading.Event()

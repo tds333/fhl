@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from fhl import cli, mcp, session
+from fhl import cli, mcp
 from fhl import config as fhl_config
 
 CRASHABLE_SERVER = r'''

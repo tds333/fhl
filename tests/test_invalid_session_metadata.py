@@ -6,6 +6,7 @@ import pytest
 
 from fhl import session
 
+
 @pytest.mark.parametrize("bad", [None, [], "broken", 42])
 def test_invalid_session_record_is_skipped_without_hiding_healthy_sessions(tmp_path, bad):
     healthy = session.create(tmp_path, interactive=True)

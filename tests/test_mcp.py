@@ -172,6 +172,7 @@ def test_a_session_is_told_the_servers_names_and_how_bash_reaches_them(tmp_path)
 
 def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     from fakes import FakeResponses, call, say
+
     from fhl import control
     work = tmp_path / "work"
     work.mkdir()

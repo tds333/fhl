@@ -9,15 +9,17 @@ import threading
 import time
 
 import pytest
+from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, say, transcript
 from prompt_toolkit.key_binding import KeyPress
 from prompt_toolkit.keys import Keys
+from repl_driver import Driver, wait_until
 from rich.console import Console
 
-from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, say, transcript
-from repl_driver import Driver, wait_until
 from fhl import cli, session, ui
-from fhl.runtime import agent as runtime, progress
 from fhl import config as fhl_config
+from fhl.runtime import agent as runtime
+from fhl.runtime import progress
+
 
 # ---- turns ------------------------------------------------------------------------------------------------------------ #
 def test_a_reply_without_tools_ends_the_turn_and_the_next_message_continues(tmp_path):

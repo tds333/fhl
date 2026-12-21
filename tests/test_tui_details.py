@@ -5,14 +5,15 @@ import json
 import subprocess
 import time
 
+from fakes import FakeResponses, call, say
+from repl_driver import Driver, wait_question, wait_until
 from rich.console import Console
 from rich.text import Text
 
-from fakes import FakeResponses, call, say
-from fhl import session, tui, ui
 from fhl import config as fhl_config
+from fhl import session, tui, ui
 from fhl.inputs import FileIndex
-from repl_driver import Driver, wait_question, wait_until
+
 
 def screen(width=100, height=40):
     log = tui.ScreenLog()

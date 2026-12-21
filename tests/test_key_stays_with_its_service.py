@@ -7,12 +7,12 @@ import argparse
 import json
 
 import pytest
-
 from fake_providers import FakeChat
 from fakes import FakeResponses, say
+
 from fhl import cli, connections, session, ui
-from fhl.runtime import auth, providers
 from fhl import config as fhl_config
+from fhl.runtime import auth, providers
 from fhl.runtime.agent import Agent
 
 OPENAI, ANTHROPIC, OTHER = "sk-openai-made-up", "sk-ant-made-up", "sk-other-made-up"

@@ -6,6 +6,7 @@ import json
 from fake_providers import FakeAnthropic, _Server, text, thinking, tool_use
 from fakes import load_runtime, make_session, meta, send_json, transcript
 
+
 def anthropic_session(tmp_path, url, monkeypatch):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
     return make_session(tmp_path, url, provider="anthropic", api_key_env="FH_ANTHROPIC_KEY", model="claude-opus-5-5",

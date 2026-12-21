@@ -3,11 +3,12 @@
 import time
 
 import pytest
-
 from fakes import FakeResponses, call, say
-from fhl import session
-from fhl import config as fhl_config
 from repl_driver import Driver, wait_until
+
+from fhl import config as fhl_config
+from fhl import session
+
 
 @pytest.mark.parametrize("width", [50, 80, 140])
 def test_cli_renders_cjk_markdown_and_survives_resize_across_terminal_widths(tmp_path, isolated_home, width):
@@ -58,6 +59,7 @@ def test_cli_rapid_interrupt_during_running_command_stays_clean(tmp_path, isolat
 
 def test_windows_shows_friendly_wsl2_guidance_instead_of_crashing(monkeypatch, capsys):
     import sys
+
     from fhl import cli
 
     monkeypatch.setattr(sys, "platform", "win32")

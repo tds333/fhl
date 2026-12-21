@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fakes import SERVER_POLL_INTERVAL, send_json
 
+
 def _sse(handler, events, content_type="text/event-stream"):
     handler.send_response(200)
     handler.send_header("Content-Type", content_type)
