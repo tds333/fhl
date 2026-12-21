@@ -132,8 +132,9 @@ A turn longer than 30 seconds rings the terminal bell when it ends; set `"notify
 ## What the model is given
 
 The first message of a session carries the environment (cwd, OS, shell, date, git root), your own
-`~/.config/fhl/AGENTS.md` if you keep one, every `AGENTS.md` from the repository root down to the current
-directory plus one directory above the current directory, and one line per skill. The system prompt is
+`~/.config/fhl/AGENTS.md` if you keep one, every `AGENTS.md` from the current directory up to your home
+directory when inside it (outside it, up to the repository root, or the current directory when there is no
+repository), and one line per skill. The system prompt is
 [`src/fhl/prompt.md`](https://github.com/tds333/fhl/blob/main/src/fhl/prompt.md): seven lines.
 
 ## Skills
@@ -149,7 +150,7 @@ description: Cut a release: bump the version, tag, build, publish.
 1. ...
 ```
 
-fhl looks in `~/.agents/skills/` and `~/.config/fhl/skills/`, and in a folder you trust also in
+fhl looks in `~/.config/fhl/skills/` and `~/.agents/skills/`, and in a folder you trust also in
 `.agents/skills/` of the same directories it reads project `AGENTS.md` from. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. `fhl skills` (or `/skills`) lists what a session is told about. Without skills the first message is what

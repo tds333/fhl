@@ -161,13 +161,13 @@ def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trus
 
     found = session.skills(tmp_path)
     assert [(s["name"], s["description"]) for s in found] == [
-        ("shared", "from the shared folder"),
-        ("release", "Cut a release: tag, build, publish."), ("db-migrations", "Write and test a schema migration")]
+        ("release", "Cut a release: tag, build, publish."), ("shared", "from the shared folder"),
+        ("db-migrations", "Write and test a schema migration")]
     ignored = tmp_path / ".fhl" / "skills" / "project-only"
     ignored.mkdir(parents=True)
     (ignored / "SKILL.md").write_text("---\nname: project-only\ndescription: not read\n---\n")
     found = session.skills(tmp_path)
-    assert [s["name"] for s in found] == ["shared", "release", "db-migrations"]   # .fhl/skills is not a skill dir
+    assert [s["name"] for s in found] == ["release", "shared", "db-migrations"]   # .fhl/skills is not a skill dir
     block = session.context_block(tmp_path)
     assert f"- shared: from the shared folder ({shared / 'SKILL.md'})" in block
     assert f"- release: Cut a release: tag, build, publish. ({mine / 'SKILL.md'})" in block
@@ -186,13 +186,14 @@ def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trus
     assert "release" in out and "db-migrations" in out and str(theirs / "SKILL.md") in out
 
 def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home):
-    repo = tmp_path / "repo"
+    home = tmp_path / "home"
+    repo = home / "code" / "repo"
     sub = repo / "pkg" / "mod"
     sub.mkdir(parents=True)
-    (tmp_path / "home").mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     for base, body in [
-        (tmp_path, "parent"),
+        (home, "home"),
+        (home / "code", "code"),
         (repo, "root"),
         (repo / "pkg", "pkg"),
         (sub, "mod"),
@@ -202,10 +203,24 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home
         (skill / "SKILL.md").write_text(f"---\nname: shared\ndescription: {body}\n---\n")
     assert [(s["name"], s["description"]) for s in session.skills(sub)] == [("shared", "mod")]
     assert [(s["name"], s["description"]) for s in session.skills(repo)] == [("shared", "root")]
-    home_dirs = [tmp_path / "home" / ".agents" / "skills", isolated_home / "skills"]
+    assert [(s["name"], s["description"]) for s in session.skills(home)] == [("shared", "home")]
     assert session.skill_dirs(sub) == [
-        *home_dirs, repo / ".agents" / "skills", repo / "pkg" / ".agents" / "skills", sub / ".agents" / "skills"]
-    assert session.skill_dirs(repo) == [*home_dirs, tmp_path / ".agents" / "skills", repo / ".agents" / "skills"]
+        isolated_home / "skills", home / ".agents" / "skills", home / ".agents" / "skills",
+        home / "code" / ".agents" / "skills", repo / ".agents" / "skills", repo / "pkg" / ".agents" / "skills",
+        sub / ".agents" / "skills"]
+    outside = tmp_path / "outside" / "project"
+    deep = outside / "pkg" / "mod"
+    deep.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(outside)], check=True)
+    for base, body in [(tmp_path / "outside", "above"), (outside, "root"), (outside / "pkg", "pkg"),
+                       (deep, "mod")]:
+        skill = base / ".agents" / "skills" / "shared"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(f"---\nname: shared\ndescription: {body}\n---\n")
+    assert session.skill_dirs(deep) == [
+        isolated_home / "skills", home / ".agents" / "skills", outside / ".agents" / "skills",
+        outside / "pkg" / ".agents" / "skills", deep / ".agents" / "skills"]
+    assert [(s["name"], s["description"]) for s in session.skills(deep)] == [("shared", "mod")]
 
 # ---- headless ------------------------------------------------------------------------------------------------------ #
 def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):

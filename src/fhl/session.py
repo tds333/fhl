@@ -583,20 +583,28 @@ def front_matter(text: str) -> dict[str, str]:
 
 
 def project_dirs(cwd: Path) -> list[Path]:
-    """The directories project instructions and skills come from, outermost first: the repository root down to
-    cwd, plus one directory above cwd."""
+    """The directories project instructions and skills come from, outermost first: inside $HOME, cwd up to $HOME;
+    outside $HOME, cwd up to the repository root (or cwd itself when there is none)."""
     cwd = cwd.resolve()
-    root = git_root(cwd) or cwd
-    dirs = [cwd] + [p for p in cwd.parents if root == p or root in p.parents]
-    if cwd.parent not in dirs:
-        dirs.append(cwd.parent)
+    home = Path.home().resolve()
+    stop = home if cwd.is_relative_to(home) else (git_root(cwd) or cwd).resolve()
+    dirs = []
+    p = cwd
+    while True:
+        dirs.append(p)
+        if p == stop:
+            break
+        parent = p.parent
+        if parent == p:
+            break
+        p = parent
     return list(reversed(dirs))
 
 
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
-    """Where skills are looked for: the shared `~/.agents/skills`, the person's own, then (in a folder they trust)
+    """Where skills are looked for: the person's own, the shared `~/.agents/skills`, then (in a folder they trust)
     `.agents/skills` in the same directories as project instructions."""
-    dirs = [Path.home() / ".agents" / "skills", auth.config_home() / "skills"]
+    dirs = [auth.config_home() / "skills", Path.home() / ".agents" / "skills"]
     if project:
         dirs += [base / ".agents" / "skills" for base in project_dirs(cwd)]
     return dirs

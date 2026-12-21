@@ -179,26 +179,38 @@ def test_interactive_session_layout_and_user_settings(tmp_path):
     assert (headless / "prompt.md").read_text() == session.PROMPT.read_text()
     assert "max_turns" not in json.loads((headless / "config.json").read_text())
 
-def test_project_instructions_from_repo_root_down_to_cwd_and_one_level_up(tmp_path):
-    repo = tmp_path / "repo"
+def test_project_instructions_walk_up_to_home_and_stop_outside_it(tmp_path):
+    home = tmp_path / "home"
+    repo = home / "code" / "repo"
     sub = repo / "pkg" / "mod"
     sub.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (tmp_path / "AGENTS.md").write_text("parent rules")
+    (tmp_path / "AGENTS.md").write_text("above home")
+    (home / "AGENTS.md").write_text("home rules")
+    (home / "code" / "AGENTS.md").write_text("code rules")
     (repo / "AGENTS.md").write_text("root rules")
     (repo / "pkg" / "AGENTS.md").write_text("pkg rules")
     (sub / "AGENTS.md").write_text("mod rules")
     (repo / "pkg" / "CLAUDE.md").write_text("ignored: no CLAUDE.md fallback")
     files = session.project_files(sub)
-    assert [f.read_text() for f in files] == ["root rules", "pkg rules", "mod rules"]
-    assert [f.read_text() for f in session.project_files(repo)] == ["parent rules", "root rules"]
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    assert [f.read_text() for f in session.project_files(plain)] == ["parent rules"]
+    assert [f.read_text() for f in files] == ["home rules", "code rules", "root rules", "pkg rules", "mod rules"]
+    assert [f.read_text() for f in session.project_files(home)] == ["home rules"]
     block = session.context_block(sub)
     assert block.startswith("<context>\n<environment>\ncwd: ") and "git repository:" in block
-    assert block.index("root rules") < block.index("pkg rules") < block.index("mod rules")
-    assert "ignored" not in block
+    assert block.index("home rules") < block.index("code rules") < block.index("root rules") < block.index("mod rules")
+    assert "ignored" not in block and "above home" not in block
+    outside = tmp_path / "outside" / "project"
+    deep = outside / "pkg" / "mod"
+    deep.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(outside)], check=True)
+    (tmp_path / "outside" / "AGENTS.md").write_text("outside parent")
+    (outside / "AGENTS.md").write_text("outside root")
+    (outside / "pkg" / "AGENTS.md").write_text("outside pkg")
+    (deep / "AGENTS.md").write_text("outside mod")
+    assert [f.read_text() for f in session.project_files(deep)] == ["outside root", "outside pkg", "outside mod"]
+    plain = tmp_path / "outside" / "plain"
+    plain.mkdir()
+    assert session.project_files(plain) == []                              # not in a repo: cwd alone, and it has none
 
 def test_sessions_are_listed_per_directory_most_recent_first(tmp_path):
     srv = FakeResponses([[say("one")], [say("two")]])
