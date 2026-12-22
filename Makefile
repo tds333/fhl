@@ -14,11 +14,11 @@ bundle: ## Build the single-file standalone CLI executable (dist/fhl)
 
 .PHONY: docs
 docs: ## Build documentation
-	uv run --group docs zensical build
+	uv run --isolated --group docs zensical build
 
 .PHONY: docs-serve
 docs-serve: ## Serve documentation locally
-	uv run --group docs zensical serve
+	uv run --isolated --group docs zensical serve
 
 ##@ Quality
 .PHONY: test-cov
