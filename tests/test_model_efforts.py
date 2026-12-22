@@ -109,7 +109,7 @@ def test_claude_turns_thinking_off_for_none_instead_of_sending_an_effort_it_reje
     assert params["thinking"] == {"type": "disabled"} and "output_config" not in params
 
 @pytest.mark.parametrize("effort", ["none", "high"])
-def test_mistral_medium_35_cli_accepts_documented_efforts(tmp_path, monkeypatch, effort):
+def test_mistral_medium_2604_cli_accepts_documented_efforts(tmp_path, monkeypatch, effort):
     monkeypatch.chdir(tmp_path)
     captured = []
 
@@ -120,23 +120,23 @@ def test_mistral_medium_35_cli_accepts_documented_efforts(tmp_path, monkeypatch,
 
     monkeypatch.setattr(cli, "run_print", run_print)
     assert cli.main(["--provider", "openai-chat", "--api-base", "https://api.mistral.ai/v1",
-                     "--model", "mistral-medium-3.5", "--effort", effort, "-p", "hi"]) == 0
+                     "--model", "mistral-medium-2604", "--effort", effort, "-p", "hi"]) == 0
     assert captured[0]["reasoning_effort"] == effort
     assert fhl_config.model_efforts(captured[0]) == ["none", "high"]
     agent = _dummy_agent(captured[0]["model"], captured[0]["api_base"], effort=effort)
     assert providers.Chat().body(agent)["reasoning_effort"] == effort
 
 @pytest.mark.parametrize("effort", ["low", "medium", "xhigh", "max"])
-def test_mistral_medium_35_cli_rejects_unsupported_efforts(tmp_path, monkeypatch, capsys, effort):
+def test_mistral_medium_2604_cli_rejects_unsupported_efforts(tmp_path, monkeypatch, capsys, effort):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "run_print", lambda *a, **kw: pytest.fail("must not start a session"))
     assert cli.main(["--provider", "openai-chat", "--api-base", "https://api.mistral.ai/v1",
-                     "--model", "mistral-medium-3.5", "--effort", effort, "-p", "hi"]) == 2
+                     "--model", "mistral-medium-2604", "--effort", effort, "-p", "hi"]) == 2
     assert "takes the reasoning effort none, high" in capsys.readouterr().err
 
-def test_mistral_medium_35_defaults_fit_without_changing_other_services(tmp_path):
+def test_mistral_small_2603_defaults_fit_without_changing_other_services(tmp_path):
     overrides = {"provider": "openai-chat", "api_base": "https://api.mistral.ai/v1",
-                 "model": "mistral-medium-3.5"}
+                 "model": "mistral-small-2603"}
     cfg = fhl_config.new_config(tmp_path, interactive=False, overrides=overrides)
     assert cfg["reasoning_effort"] == "high"
     cfg = fhl_config.new_config(tmp_path, interactive=False, overrides={**overrides, "reasoning_effort": "none"})
