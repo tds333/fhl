@@ -69,6 +69,10 @@ update-uv: ## Update uv
 update-lock: ## Update lockfile
 	uv lock --upgrade
 
+.PHONY: update-fhl
+update-fhl: ## Reinstall the editable fhl package to refresh its dynamic version metadata
+	uv sync --reinstall-package fhl
+
 .PHONY: update-model-metadata
 update-model-metadata: ## Refresh the bundled models.dev model metadata snapshot
 	uv run python scripts/model-metadata.py
