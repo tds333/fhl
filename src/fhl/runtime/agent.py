@@ -38,6 +38,7 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable, Generator
@@ -180,20 +181,63 @@ PRICING: dict[str, dict[str, Any]] = {
 }
 
 
-def cached_pricing(model: str) -> dict[str, Any] | None:
-    """Per-token pricing from models.json (populated by `fhl models --sync`), when not in PRICING."""
+def cached_pricing(model: str, *, api_base: Any = None) -> dict[str, Any] | None:
+    """Per-token pricing from the service-scoped cache (populated by `fhl models --sync`), when not in PRICING."""
     try:
         data = json.loads((_auth.cache_home() / "models.json").read_text(encoding="utf-8"))
-        models = data.get("models") if isinstance(data, dict) else None
-        if not isinstance(models, dict):
-            return None
-        bm = base_model(model)
-        for key in (model, bm, bm.lower()):
-            entry = models.get(key)
-            if isinstance(entry, dict) and isinstance(entry.get("pricing"), dict):
-                return entry["pricing"]
     except OSError, ValueError:
-        pass
+        return None
+    if not isinstance(data, dict) or data.get("schema") != 2:
+        return None
+    bm = base_model(model)
+    names = list(dict.fromkeys(x for x in (model, bm, bm.lower()) if x))
+    raw = str(api_base or "").strip()
+    parsed = urllib.parse.urlparse(raw if "://" in raw else "//" + raw)
+    host = (parsed.hostname or "").lower()
+    candidates = [host] if host else []
+    providers = (
+        ("api.openai.com", "openai"),
+        ("chatgpt.com", "openai"),
+        ("api.anthropic.com", "anthropic"),
+        ("generativelanguage.googleapis.com", "google"),
+        ("api.x.ai", "xai"),
+        ("api.groq.com", "groq"),
+        ("api.mistral.ai", "mistral"),
+        ("amazonaws.com", "amazon-bedrock"),
+        ("openai.azure.com", "azure"),
+        ("services.ai.azure.com", "azure-cognitive-services"),
+        ("services.ai.azure.com", "azure"),
+    )
+    candidates += [name for suffix, name in providers if host == suffix or host.endswith("." + suffix)]
+    layers: list[dict[str, Any]] = []
+    listed = data.get("services")
+    if isinstance(listed, dict):
+        layers.append(
+            {
+                service: entry["models"]
+                for service, entry in listed.items()
+                if isinstance(service, str) and isinstance(entry, dict) and isinstance(entry.get("models"), dict)
+            }
+        )
+    catalog = data.get("catalog")
+    services = catalog.get("services") if isinstance(catalog, dict) else None
+    if isinstance(services, dict):
+        layers.append({k: v for k, v in services.items() if isinstance(k, str) and isinstance(v, dict)})
+    for table in layers:
+        matches: list[dict[str, Any]] = []
+        for service in candidates or list(table):
+            entry = table.get(service)
+            if not isinstance(entry, dict):
+                continue
+            for name in names:
+                found = entry.get(name)
+                if isinstance(found, dict) and isinstance(found.get("pricing"), dict):
+                    if candidates:
+                        return found["pricing"]
+                    matches.append(found["pricing"])
+                    break
+        if matches and all(match == matches[0] for match in matches):
+            return matches[0]
     return None
 
 
@@ -1581,7 +1625,12 @@ class Agent:
 
     def _rates(self, inp: int) -> dict[str, Any]:
         model = str(self.cfg.get("model"))
-        pr = self.cfg.get("pricing_per_token") or PRICING.get(base_model(model)) or cached_pricing(model) or {}
+        pr = (
+            self.cfg.get("pricing_per_token")
+            or PRICING.get(base_model(model))
+            or cached_pricing(model, api_base=self.cfg.get("api_base"))
+            or {}
+        )
         return pr["long"] if pr.get("long") and inp > int(pr.get("long_above") or LONG_CONTEXT_ABOVE) else pr
 
     def account(self, resp: dict[str, Any], *, keepalive: bool = False) -> None:

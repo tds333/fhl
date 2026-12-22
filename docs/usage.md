@@ -262,7 +262,7 @@ is off when the working directory is your home directory.
 | `~/.config/fhl/skills/` | your skills |
 | `~/.local/share/fhl/sessions/` | one directory per session: transcript, journal, call trace, its list of snapshots |
 | `~/.local/share/fhl/snapshots/` | one repository per folder worked in, holding the snapshots of all its sessions |
-| `~/.cache/fhl/models.json` | cached model list and context windows |
+| `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |
 
 ## Long commands and the prompt cache
 

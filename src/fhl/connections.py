@@ -422,11 +422,13 @@ def models(request: dict, cwd: Path) -> dict:
     cfg = picker_config(request.get("id"), cwd)
     try:
         names = ui.list_models(cfg)
-        cache = fhl_config.models_cache().get("models") or {}
+        cache = fhl_config.models_cache()
         return {
             "models": names,
             "current": cfg.get("model"),
-            "metadata": {name: fhl_config.model_metadata(name, cache=cache) for name in names},
+            "metadata": {
+                name: fhl_config.model_metadata(name, api_base=cfg.get("api_base"), cache=cache) for name in names
+            },
         }
     except Exception as exc:  # noqa: BLE001  (discovery_error classifies it)
         code, message = discovery_error(exc)

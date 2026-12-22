@@ -77,6 +77,6 @@ def test_settings_credentials_sessions_and_traces_land_in_the_right_home(
     assert fhl_config.settings_path() == cfg / "config.json"
     assert fhl_config.models_cache() == {}
     fhl_config._atomic_write_json(
-        cache / "models.json", {"models": {"m": {"context_window": 1}}}
+        cache / "models.json", {"schema": 2, "services": {"svc": {"models": {"m": {"context_window": 1}}}}}
     )
-    assert fhl_config.models_cache()["models"]["m"]["context_window"] == 1
+    assert fhl_config.models_cache()["services"]["svc"]["models"]["m"]["context_window"] == 1

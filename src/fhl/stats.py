@@ -38,6 +38,7 @@ class Totals:
         written: int,
         out: int,
         cost: float | None = None,
+        api_base: str | None = None,
     ) -> None:
         self.sessions.add(sid)
         self.calls += calls
@@ -46,16 +47,18 @@ class Totals:
         self.written += written
         self.output += out
         if cost is None:
-            cost = estimate(model, inp, cached, written, out)
+            cost = estimate(model, inp, cached, written, out, api_base=api_base)
         if cost is None:
             self.unpriced += inp
         else:
             self.cost += cost
 
 
-def estimate(model: str | None, inp: int, cached: int, written: int, out: int) -> float | None:
+def estimate(
+    model: str | None, inp: int, cached: int, written: int, out: int, *, api_base: str | None = None
+) -> float | None:
     name = str(model or "")
-    pr = PRICING.get(name) or PRICING.get(base_model(name)) or cached_pricing(name)
+    pr = PRICING.get(name) or PRICING.get(base_model(name)) or cached_pricing(name, api_base=api_base)
     if not pr:
         return None
     plain = max(inp - cached - written, 0)
@@ -85,9 +88,11 @@ def fhl(since: float, by: dict[str, Totals]) -> None:
             continue
         m = s.get("meta") or {}
         try:
-            model = json.loads((s["path"] / "config.json").read_text(encoding="utf-8")).get("model")
+            config = json.loads((s["path"] / "config.json").read_text(encoding="utf-8"))
         except OSError, ValueError:
-            model = None
+            config = {}
+        model = config.get("model") if isinstance(config, dict) else None
+        api_base = config.get("api_base") if isinstance(config, dict) else None
         cost = float(m.get("cost_usd") or 0) if m.get("cost_known", True) else None
         by.setdefault(f"fhl|{model}", Totals()).add(
             s["id"],
@@ -98,6 +103,7 @@ def fhl(since: float, by: dict[str, Totals]) -> None:
             int(m.get("cache_write_tokens") or 0),
             int(m.get("output_tokens") or 0),
             cost,
+            api_base=api_base if isinstance(api_base, str) else None,
         )
 
 

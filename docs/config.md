@@ -10,7 +10,7 @@ data under `~/.local/share/fhl/` (or `$XDG_DATA_HOME/fhl`, `$FHL_DATA_HOME`) and
 | `~/.config/fhl/auth.json` | credentials (mode 0600): the ChatGPT sign-in and API keys saved with `fhl login` |
 | `~/.config/fhl/AGENTS.md` | your own instructions, given to the model at the start of every session |
 | `~/.config/fhl/skills/` | your skills (see [Skills](usage.md#skills)) |
-| `~/.cache/fhl/models.json` | cached model list and context windows |
+| `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |
 | `~/.local/share/fhl/sessions/` | one directory per session |
 | `~/.local/share/fhl/workspaces/` | persistent working directories for No project sessions; kept when conversations are deleted |
 | `~/.local/share/fhl/history` | what you typed, for the up arrow |
@@ -37,7 +37,7 @@ replaced by defaults and never written over.
 | `request_extra` | an object | none | `openai-chat` only: extra fields for every request |
 | `send_reasoning` | `auto`, `true`, `false` | `auto` | `openai-chat` only: send earlier reasoning back where the model expects it; `auto` follows the service and model |
 | `max_output_tokens` | tokens or `null` | none | cap on output tokens per model call; not sent with a ChatGPT sign-in |
-| `context_window` | tokens or `null` | model metadata | the model's context window shown in the footer and used for compaction |
+| `context_window` | tokens or `null` | model metadata for the configured service | the model's context window shown in the footer and used for compaction |
 | `image_max_bytes` | bytes, 1024–4000000 | `4000000` | largest image message; pasted or dropped images over it are resized |
 | `model_options` | object | none | per-model overrides keyed by exact model ID: `context_window`, `max_output_tokens`, `image_max_bytes`, `reasoning_effort`, `request_extra`, `service_tier` |
 | `mid_turn_steering` | `auto`, `true`, `false` | `auto` | send a message typed while the model works into its running response (Responses WebSocket mode); `auto`: the GPT-6 family at `api.openai.com`, in interactive sessions (see [usage](usage.md#steering-a-running-response)) |

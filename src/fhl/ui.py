@@ -1908,7 +1908,9 @@ class Interactive:
             try:
                 if fhl_config.models_stale() and auth.Store().has_login():
                     fhl_config.refresh_models(auth.Store().access_token(), self.agent.cfg["api_base"])
-                    window = fhl_config.context_window(str(self.agent.cfg["model"]))
+                    window = fhl_config.context_window(
+                        str(self.agent.cfg["model"]), api_base=self.agent.cfg.get("api_base")
+                    )
                     if window and window != self.agent.cfg.get("context_window"):
                         self.set_session_config("context_window", window)
             except Exception:  # noqa: BLE001, S110  (offline or signed out: the built-in table stays in use)
