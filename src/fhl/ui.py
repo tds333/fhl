@@ -119,6 +119,7 @@ ELBOW = INDENT = " │    "  # tool output and diffs, under the thread
 FRAMES = tui.SPIN
 FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
 TAIL_LINES = 4  # of a running command's output, under the activity line
+DOING_WIDTH = 12  # columns "Thinking…" and "Writing…" share, so the timer and tokens keep their column
 TAIL_DELAY_S = 0.5  # a command that ends sooner never takes these rows: they would flash the log above
 WAIT_NOTE_S = 5.0  # seconds without a byte back before "Waiting for …"
 MCP_TIMEOUT_S = 30.0  # for a server to list its tools when /mcp asks
@@ -1663,8 +1664,9 @@ class Interactive:
             parts.pop()  # what is being done comes before the key and the count
         tail = "  " + " · ".join(parts)
         doing = tui.fit(doing, max(width - len(tail) - 6, 12))
-        out += shimmer(doing if doing.endswith("…") else doing + "…", now, p, r.theme)
-        out.append(("class:dim", tail))
+        shown = doing if doing.endswith("…") else doing + "…"
+        out += shimmer(shown, now, p, r.theme)
+        out.append(("class:dim", " " * max(DOING_WIDTH - tui.get_cwidth(shown), 0) + tail))
         tool, started = r.tool, r.phase_t0
         reserve = 0
         if tool and tool[0] == "bash":

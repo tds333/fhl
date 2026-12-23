@@ -22,7 +22,7 @@ FPS, ARM, GO, HIT, END = 30, 16, 30, 44, 90  # keyframes, in frames of a 30 fps 
 TRAVEL = 10  # frames to move between the footer and the stage, each way
 WAIT, HOLD = 60, 45  # frames on the stage before the slam starts and after it ends
 TOTAL = 2 * TRAVEL + WAIT + END + HOLD
-BREATH, SWEEP = 2.6, 3.0  # seconds: one pulse of the working dot; the shortest light sweep
+BREATH, SWEEP, SWEEP_COLS = 2.6, 3.0, 27  # seconds: one pulse of the working dot; one pass of the light; its width
 PULSE = 1.2  # seconds: one breath of the diamond while the edit is under way
 REFRESH = 60  # redraws a second while a slam plays
 STAGE_ROWS = 4  # sparks, the label, the bar, sparks
@@ -92,14 +92,15 @@ def tint(grey: str, colour: str, t: float, lift: float = 0.0) -> str:
 
 
 def shimmer(n: int, secs: float, p: dict[str, str], dark: bool) -> list[str]:
-    """Colours for n letters with a band of light sweeping slowly along them: grey letters lit toward white on a dark
-    terminal, toward the text colour on a light one. No hue at all, so nothing in between can look muddy."""
+    """Colours for n letters with a band of light sweeping slowly along the line: grey letters lit toward white on
+    a dark terminal, toward the text colour on a light one. No hue at all, so nothing in between can look muddy.
+    The light sits by column and clock only, so a label that changes under it does not make it jump."""
     peak = WHITE if dark else p["text"]
-    period = max(SWEEP, (n + 8) / 9)  # about nine letters a second, at least SWEEP seconds a pass
-    centre = ((secs % period) / period) * (n + 8) - 4
+    centre = (secs % SWEEP) / SWEEP * SWEEP_COLS  # about nine letters a second
     out = []
     for i in range(n):
-        lit = max(0.0, 1 - abs(i - centre) / 5) ** 1.2
+        d = abs(i % SWEEP_COLS - centre)
+        lit = max(0.0, 1 - min(d, SWEEP_COLS - d) / 5) ** 1.2
         out.append(blend(p["dim"], peak, 0.9 * lit))
     return out
 

@@ -285,7 +285,7 @@ def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monk
     app.renderer.tool, app.renderer.phase_t0 = ("bash", {"command": "pytest -q tests\necho done"}), time.time() - 8
     app.queued = ["also look at the docs"]
     lines = plain(app.activity()).split("\n")
-    assert lines[0] == " ● Running…  1m 15s · esc to interrupt"
+    assert lines[0] == " ● Running…      1m 15s · esc to interrupt"
     assert lines[1] == " │  $ pytest -q tests · 8s"  # which command, for how long
     assert lines[2] == " │  ↳ also look at the docs · at the next step"
     app.renderer.tool = ("bash", {"command": "python3 " + "x" * 200})
@@ -300,6 +300,9 @@ def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monk
     app.renderer.title = "Clarifying the task"
     app.renderer.title, app.renderer.phase = None, "writing"
     assert plain(app.activity()).startswith(" ● Writing…")
+    writing = plain(app.activity())
+    app.renderer.phase, app.renderer.phase_t0 = "thinking", time.time()
+    assert writing.index("1m 15s") == plain(app.activity()).index("1m 15s")  # the timer keeps its column
     monkeypatch.setattr(ui.time, "time", lambda: meter.BREATH / 4)  # the top of a breath
     assert app.activity()[0] == (f"fg:{meter.tint(DARK['dim'], DARK['accent'], 1.0)}", " ● ")  # in the accent
     monkeypatch.setattr(ui.time, "time", lambda: meter.BREATH * 3 / 4)  # and the bottom of one

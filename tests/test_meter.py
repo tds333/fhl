@@ -219,3 +219,12 @@ def test_the_footer_omits_the_provider_and_status_names_the_service(tmp_path):
     head, _level, _tail = app.footer_parts()
     assert head == "some-model · high"
     assert ui.provider_text(app.agent.cfg) == "OpenCode Go"
+
+
+def test_the_activity_light_stays_put_when_the_word_changes():
+    long = meter.shimmer(40, 1.3, P, True)
+    assert meter.shimmer(8, 1.3, P, True) == long[:8]  # a column's light does not depend on the word's length
+    assert meter.shimmer(9, 1.3, P, True) == long[:9]
+    before = meter.shimmer(20, meter.SWEEP - 1e-3, P, True)
+    after = meter.shimmer(20, 1e-3, P, True)
+    assert before == after  # the band wraps without a flash
