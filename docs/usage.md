@@ -132,7 +132,9 @@ With `auto`, supported terminals notify fhl when their appearance changes. Other
 startup; run `/theme auto` again to request a fresh background reading. Explicit `light` and `dark` selections stay
 fixed. If the terminal does not answer a fresh query, the current palette stays in use.
 
-A word after `/` that is no command is not sent to the model: fhl says so and offers the closest one.
+A word after `/` that is no command is not sent to the model: fhl says so and offers the closest one. Skills are
+commands too: `/NAME` sends a note telling the model to read that skill first, and a `/NAME` in the middle of a
+message adds the same note.
 
 A turn longer than 30 seconds rings the terminal bell when it ends; set `"notify": "system"` (macOS notification) or
 `"off"` in `~/.config/fhl/config.json`.
@@ -161,8 +163,13 @@ description: Cut a release: bump the version, tag, build, publish.
 fhl looks in `~/.config/fhl/skills/` and `~/.agents/skills/`, and in a folder you trust also in
 `.agents/skills/` of the same directories it reads project `AGENTS.md` from. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
-then. `fhl skills` (or `/skills`) lists what a session is told about. Without skills the first message is what
-it was.
+then. A skill is also a slash command: `/release v1.2` (or a `/release` mentioned in a message) tells the model to
+read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about. Without
+skills the first message is what it was.
+
+Two frontmatter keys change who may use a skill: `disable-model-invocation: true` leaves it out of the model's
+context while keeping it as a slash command; `user-invocable: false` keeps it away from the `/` menu and the text
+expansion while still offering it to the model. Both accept `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0`.
 
 ## MCP servers
 
@@ -198,8 +205,9 @@ not start (no credentials, no task) and 130 when interrupted.
   `--resume ID -p TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this run.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its `AGENTS.md` and
   project skills, and stderr says so when it has them.
-- A task or message that is a built-in message command (`/init` or `/review`) is sent as the text it stands
-  for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are interactive only.
+- A task or message that is a slash command of the kind that is a message (a skill by name, `/init` or `/review`)
+  is sent as the text it stands for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are
+  interactive only.
 
 With `--json`, stdout carries one JSON object per line instead:
 

@@ -1991,7 +1991,7 @@ class Interactive:
                 prefill, self.prefill = self.prefill, ""
                 try:
                     self.prompt.commands = self.menu_commands()
-                except Exception:  # noqa: BLE001  (a command file that cannot be read: the built-ins stay)
+                except Exception:  # noqa: BLE001  (skills that cannot be read: the built-ins stay)
                     self.prompt.commands = COMMANDS
                 try:
                     text, self.first = (self.first, None) if self.first else (self.prompt.read(prefill), None)
@@ -2086,7 +2086,7 @@ class Interactive:
                 return None
         model_text: str | None = None
         if re.fullmatch(r"/[a-z0-9][a-z0-9_-]*", cmd):
-            # a built-in message command (/init or /review): its text is the message
+            # a skill by name, or a built-in message command (/init or /review): its text is the message
             model_text = commands.expand(self.cwd, stripped, project=self.trusted(), taken=COMMANDS)
         if model_text is None and re.fullmatch(r"/[a-z0-9_-]+", cmd):
             near = difflib.get_close_matches(cmd, list(self.menu_commands()), n=1)
@@ -2100,6 +2100,8 @@ class Interactive:
             if self.login():
                 self.say("Your message is back in the input: Enter sends it.", "dim")
             return None
+        if model_text is None and not stripped.startswith("/"):  # a skill named in the middle of the message
+            model_text = commands.expand(self.cwd, text, project=self.trusted(), taken=COMMANDS)
         model_text, images, labels, problems = self.compose(model_text or text)
         with self.queue_lock:
             if self.busy:
@@ -2174,9 +2176,9 @@ class Interactive:
         return self.agent.cfg.get("project_instructions", True) is not False
 
     def menu_commands(self) -> dict[str, str]:
-        """The `/` menu: fhl's internal commands and the built-in message commands /init and /review."""
+        """The `/` menu: fhl's internal commands, the skills by name and the built-in message commands."""
         mine = {
-            "/" + c["name"]: c["description"]
+            "/" + c["name"]: c["description"] + (" (skill)" if c["kind"] == "skill" else "")
             for c in commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)
         }
         return {**COMMANDS, **mine}
@@ -3955,7 +3957,7 @@ def run_headless(
                         {"type": "result", "status": "error", "summary": problem, "session": str(session_dir)}
                     )
                 return 2, ""
-            # a slash command that is a message is sent as the text it stands for, as the terminal sends it
+            # a slash command or skill that is a message is sent as the text it stands for, as the terminal sends it
             trusted = agent.cfg.get("project_instructions", True) is not False
             message = commands.expand(workdir, message, project=trusted, taken=COMMANDS) or message
             # leaves the session idle, for the next message

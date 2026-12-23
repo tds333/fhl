@@ -1,4 +1,4 @@
-"""Built-in message commands and the `python -m fhl` entry point."""
+"""Message commands (skills and built-ins) and the `python -m fhl` entry point."""
 
 import runpy
 
@@ -22,6 +22,45 @@ def test_expand_substitutes_arguments_and_respects_taken_names():
     assert commands.expand(None, "plain text") is None
     assert commands.expand(None, "/unknown") is None
     assert commands.expand(None, "/init", taken={"/init"}) is None
+
+
+def test_skills_are_slash_commands_by_name_and_read_first(tmp_path, isolated_home):
+    skill = isolated_home / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: Deploy\ndescription: ship it\n---\nSteps\n")
+
+    items = {c["name"]: c for c in commands.available(tmp_path)}
+    assert items["deploy"]["kind"] == "skill" and items["deploy"]["path"] == str(skill / "SKILL.md")
+    assert items["deploy"]["description"] == "ship it"
+
+    text = commands.expand(tmp_path, "/deploy staging")
+    assert text is not None
+    assert text.startswith(f"Use the `deploy` skill: read {skill / 'SKILL.md'} first and follow it.")
+    assert text.endswith("staging")
+    assert commands.expand(tmp_path, "/deploy", taken={"/deploy"}) is None
+    assert commands.expand(tmp_path, "/nope") is None
+
+
+def test_project_skills_as_commands_need_trust(tmp_path, isolated_home):
+    skill = tmp_path / ".agents" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+
+    assert commands.expand(tmp_path, "/deploy", project=False) is None
+    trusted = commands.expand(tmp_path, "/deploy", project=True)
+    assert trusted is not None and "Use the `deploy` skill" in trusted
+
+
+def test_a_skill_named_in_the_middle_of_a_message_is_expanded(tmp_path, isolated_home):
+    skill = isolated_home / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+
+    out = commands.expand(tmp_path, "please /deploy staging")
+    assert out is not None and out.startswith("please /deploy staging") and "Use the `deploy` skill" in out
+    assert commands.expand(tmp_path, "show `run /deploy now`") is None
+    assert commands.expand(tmp_path, "see /usr/bin and /nothing") is None
+    assert commands.inline_names("a /deploy /Deploy\n`b` /x-y") == ["deploy", "x-y"]
 
 
 def test_expand_appends_arguments_when_the_template_has_no_placeholder(monkeypatch):

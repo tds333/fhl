@@ -266,6 +266,22 @@ def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
     assert users[1].startswith("Look through this repository") and "$ARGUMENTS" not in users[1]
 
 
+def test_print_mode_expands_skill_slash_commands(tmp_path, isolated_home, monkeypatch):
+    skill = isolated_home / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv = FakeResponses([[say("deployed")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        monkeypatch.chdir(tmp_path)
+        assert cli.main(["-p", "/deploy prod"]) == 0
+    finally:
+        srv.close()
+    task = srv.requests[0]["input"][0]["content"][0]["text"]
+    assert "Use the `deploy` skill" in task and str(skill / "SKILL.md") in task and task.rstrip().endswith("prod")
+
+
 def test_command_files_are_not_loaded(tmp_path, monkeypatch):
     (tmp_path / ".fhl" / "commands").mkdir(parents=True)
     (tmp_path / ".fhl" / "commands" / "theirs.md").write_text("The project's own way.")

@@ -874,6 +874,22 @@ def test_builtin_message_commands_are_in_the_menu_and_send_their_text(tmp_path):
     assert len(srv.requests) == 2
 
 
+def test_skills_are_slash_commands_in_the_menu_and_send_their_note(tmp_path, isolated_home):
+    skill = isolated_home / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv, drv = started(tmp_path, [[say("deployed")]])
+    try:
+        menu = drv.app.menu_commands()
+        assert "/deploy" in menu and menu["/deploy"].endswith("(skill)")
+        drv.turn("/deploy prod")
+        sent = json.dumps(srv.requests[0]["input"])
+        assert "Use the `deploy` skill" in sent and str(skill / "SKILL.md") in sent and "prod" in sent
+        drv.quit()
+    finally:
+        srv.close()
+
+
 def test_copy_takes_an_earlier_reply_or_a_code_block(tmp_path, monkeypatch):
     copied = []
     monkeypatch.setattr(tui, "copy_to_clipboard", lambda text, output: copied.append(text))

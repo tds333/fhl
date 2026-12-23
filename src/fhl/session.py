@@ -625,15 +625,22 @@ def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
                 "name": name,
                 "description": " ".join((meta.get("description") or "").split())[:500],
                 "path": str(f),
-                "model_invocation": _model_invocation(meta.get("disable-model-invocation")),
+                "model_invocation": not _front_matter_bool(meta.get("disable-model-invocation"), default=False),
+                "user_invocable": _front_matter_bool(meta.get("user-invocable"), default=True),
             }
     return list(found.values())
 
 
-def _model_invocation(value: str | None) -> bool:
-    """Whether a skill may be offered to the model. `disable-model-invocation: true` (or yes) in a SKILL.md's
-    frontmatter keeps it out of the model's context while leaving it available to the person as a slash command."""
-    return (value or "").strip().lower() not in ("true", "yes", "1")
+def _front_matter_bool(value: str | None, *, default: bool) -> bool:
+    """A boolean frontmatter value; true/yes/on/1 and false/no/off/0, case-insensitive, else *default*."""
+    if value is None:
+        return default
+    text = value.strip().lower()
+    if text in ("true", "yes", "on", "1"):
+        return True
+    if text in ("false", "no", "off", "0"):
+        return False
+    return default
 
 
 def context_block(cwd: Path, max_chars: int = 40000, project: bool = True, mcp_names: list[str] | None = None) -> str:

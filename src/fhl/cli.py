@@ -697,7 +697,7 @@ def run_print(
             if as_json:  # a script reading the events still gets its result line
                 print(json.dumps({"type": "result", "status": "error", "summary": problem}), flush=True)
             return 2
-        # a built-in message command (/init or /review) is sent as the text it stands for, as the terminal does
+        # a skill by name or a built-in message command (/init or /review) is sent as the text it stands for
         task = commands.expand(cwd, task.strip(), project=trusted, taken=ui.COMMANDS) or task.strip()
         (d / "task.md").write_text(session.context_block(cwd, project=trusted) + task + "\n", encoding="utf-8")
         rc, summary = ui.run_headless(d, console=console, json_out=json_out)
