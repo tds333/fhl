@@ -1,0 +1,353 @@
+"""Focused coverage for connection profile validation, mutation and discovery errors."""
+
+import io
+import json
+import urllib.error
+from types import SimpleNamespace
+from typing import ClassVar
+
+import pytest
+
+from fhl import connections
+from fhl.runtime import agent as runtime_agent
+from fhl.runtime import auth, providers
+
+
+class FakeStore:
+    keys: ClassVar[dict] = {}
+    active_account: ClassVar[dict] = {}
+
+    def active(self):
+        return self.active_account
+
+    def has_login(self):
+        return bool(self.active_account.get("refresh_token"))
+
+    def api_keys(self):
+        return dict(self.keys)
+
+    def set_api_key(self, env, value):
+        if value is None:
+            self.keys.pop(env, None)
+        else:
+            self.keys[env] = value
+
+
+@pytest.fixture
+def store(monkeypatch):
+    FakeStore.keys = {}
+    FakeStore.active_account = {}
+    monkeypatch.setattr(connections.auth, "Store", FakeStore)
+    return FakeStore
+
+
+def test_label_credential_and_validate_defaults(tmp_path, monkeypatch, store):
+    assert connections.label({"gateway": {"api_base": "https://gw.example"}}) == "Gateway"
+    assert connections.label({"provider": providers.CHAT, "api_base": "https://other.example"}) == "Current connection"
+    assert connections.validate({})["provider"]
+    none = connections.credential({"auth": "none"})
+    assert none["source"] == "none" and none["ready"] and not none["saved"]
+
+    monkeypatch.setattr(runtime_agent, "plan_signs", lambda cfg: True)
+    store.active_account = {"refresh_token": "r"}
+    assert connections.credential({"provider": providers.RESPONSES, "auth": "chatgpt"})["source"] == "sign-in"
+    store.active_account = {}
+    assert connections.credential({"provider": providers.RESPONSES, "auth": "chatgpt"})["source"] == ""
+
+    monkeypatch.setattr(runtime_agent, "plan_signs", lambda cfg: False)
+    env = records_env()
+    monkeypatch.setenv(env, "key")
+    assert connections.credential({"provider": providers.CHAT, "api_key_env": env})["source"] == "environment"
+    monkeypatch.delenv(env)
+    store.keys = {env: "saved"}
+    assert connections.credential({"provider": providers.CHAT, "api_key_env": env})["source"] == "saved"
+
+    monkeypatch.setattr(connections.fhl_config, "service_of", lambda name, base: "openai")
+    monkeypatch.setattr(connections.providers, "key_env", lambda cfg, prov: "OPENAI_API_KEY")
+    monkeypatch.setattr(
+        connections.fhl_config, "SERVICES", {"openai": {"label": "OpenAI", "api_key_env": "OPENAI_API_KEY"}}
+    )
+    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"provider": providers.RESPONSES})
+    monkeypatch.setattr(connections.providers, "RESPONSES", providers.RESPONSES)
+    assert connections.label({"provider": providers.RESPONSES}) == "OpenAI"
+
+
+def records_env():
+    return next(iter(connections.KEYS.values()))[2]
+
+
+def test_validate_chatgpt_and_clean_models_errors():
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.validate({"auth": "chatgpt", "provider": providers.CHAT})
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.validate({"auth": "none", "provider": providers.ANTHROPIC})
+
+    assert connections.clean_models([" a ", "a", "", "b"]) == ["a", "b"]
+    for value in (None, {}, ["ok", 1], ["x" * 1001], ["bad\nname"]):
+        with pytest.raises(connections.ConnectionRequestError):
+            connections.clean_models(value)
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.clean_models([str(n) for n in range(1001)])
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.clean_models([f"{n:05d}" + "x" * 995 for n in range(100)])
+
+
+def test_saved_models_guards(monkeypatch):
+    monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": {}})
+    assert connections.saved_models({"connection_id": "c"}) is None
+
+    monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": "bad"})
+    assert connections.saved_models({"connection_id": "c"}) is None
+
+    profile = {"models": ["m"], "config": {"provider": providers.RESPONSES, "api_base": "https://a"}}
+    monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": {"c": profile}})
+    for bad in ({"models": "no", "config": {}}, {"models": [], "config": {}}, {"models": ["m"], "config": []}):
+        monkeypatch.setattr(connections.fhl_config, "load_settings", lambda bad=bad: {"connections": {"c": bad}})
+        assert connections.saved_models({"connection_id": "c"}) is None
+
+    monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": {"c": profile}})
+    assert connections.saved_models({"connection_id": "c", "gateway": {"a": 1}}) is None
+    monkeypatch.setattr(connections, "identity", lambda cfg: ("a",))
+    assert connections.saved_models({"connection_id": "c"}) == ["m"]
+    monkeypatch.setattr(connections, "identity", lambda cfg: ("cfg",) if cfg.get("connection_id") else ("profile",))
+    assert connections.saved_models({"connection_id": "c"}) is None
+    gated = {**profile, "config": {**profile["config"], "gateway": {"a": 1}}}
+    monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": {"c": gated}})
+    assert connections.saved_models({"connection_id": "c", "gateway": {"a": 1}}) == ["m"]
+
+
+def test_mutate_validation_errors(tmp_path, monkeypatch, store):
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(
+        connections.fhl_config, "read_settings", lambda: json.loads(settings.read_text()) if settings.exists() else {}
+    )
+    monkeypatch.setattr(connections.fhl_config, "write_settings", lambda data: settings.write_text(json.dumps(data)))
+
+    for request in (
+        {"operation": "bogus"},
+        {"default": "yes"},
+        {"id": "bad id"},
+        {"operation": "save"},
+        {"operation": "save", "name": ""},
+        {"operation": "save", "name": "n", "key": " "},
+        {"operation": "save", "name": "n", "key": "k", "remove_key": True},
+        {"operation": "save", "name": "n", "copy_key_from": 3},
+        {"operation": "save", "name": "n", "key": "k", "copy_key_from": "x"},
+        {"operation": "models", "models": ["m"]},
+        {"operation": "save", "id": "missing", "name": "n", "config": {"provider": providers.CHAT, "model": "m"}},
+    ):
+        with pytest.raises(connections.ConnectionRequestError):
+            connections.mutate(request)
+
+    monkeypatch.setattr(connections.fhl_config, "DEFAULT_MODELS", {})
+    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"provider": providers.CHAT})
+    with pytest.raises(connections.ConnectionRequestError) as exc:
+        connections.mutate({"operation": "save", "name": "n", "default": True, "config": {"provider": providers.CHAT}})
+    assert "default model" in str(exc.value)
+
+
+def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, store):
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(
+        connections.fhl_config, "read_settings", lambda: json.loads(settings.read_text()) if settings.exists() else {}
+    )
+    monkeypatch.setattr(connections.fhl_config, "write_settings", lambda data: settings.write_text(json.dumps(data)))
+
+    saved = connections.mutate(
+        {
+            "operation": "save",
+            "name": "  Work  ",
+            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+            "key": " secret ",
+        }
+    )
+    work = saved["id"]
+    assert saved["check_required"]
+    data = json.loads(settings.read_text())
+    assert data["connections"][work]["config"]["api_key_env"] == f"FHL_CONNECTION_{work.upper()}_API_KEY"
+    assert data["connections"][work]["name"] == "Work"
+    assert FakeStore.keys == {f"FHL_CONNECTION_{work.upper()}_API_KEY": "secret"}
+
+    env_name = f"FHL_CONNECTION_{work.upper()}_API_KEY"
+    saved2 = connections.mutate(
+        {
+            "operation": "save",
+            "id": work,
+            "name": "Renamed",
+            "config": {
+                "provider": providers.CHAT,
+                "model": "m",
+                "api_base": "https://example.com",
+                "api_key_env": env_name,
+            },
+        }
+    )
+    assert not saved2["check_required"]
+    connections.mutate(
+        {
+            "operation": "save",
+            "id": work,
+            "name": "Renamed",
+            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+            "remove_key": True,
+        }
+    )
+    assert env_name not in FakeStore.keys
+
+    connections.mutate({"operation": "models", "id": work, "models": [" m ", "n"]})
+    assert json.loads(settings.read_text())["connections"][work]["models"] == ["m", "n"]
+    connections.mutate({"operation": "models", "id": work, "models": []})
+    assert "models" not in json.loads(settings.read_text())["connections"][work]
+
+    connections.mutate({"operation": "activate", "id": work, "model": "picked"})
+    data = json.loads(settings.read_text())
+    assert data["active_connection"] == work and data["connections"][work]["config"]["model"] == "picked"
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.mutate({"operation": "activate", "id": work, "model": ""})
+
+    with pytest.raises(connections.ConnectionRequestError) as exc:
+        connections.mutate({"operation": "delete", "id": work, "confirm": True})
+    assert exc.value.status == 409
+    other = connections.mutate(
+        {"operation": "save", "name": "Other", "config": {"provider": providers.CHAT, "model": "m"}}
+    )["id"]
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.mutate({"operation": "delete", "id": other})
+    connections.mutate({"operation": "delete", "id": other, "confirm": True})
+    assert other not in json.loads(settings.read_text())["connections"]
+
+    # Saving the active connection updates the flat settings and keeps a saved model list.
+    connections.mutate({"operation": "models", "id": work, "models": ["saved"]})
+    connections.mutate(
+        {
+            "operation": "save",
+            "id": work,
+            "name": "Active",
+            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+        }
+    )
+    data = json.loads(settings.read_text())
+    assert data["model"] == "m" and data["connections"][work]["models"] == ["saved"]
+
+    # Copying a shared provider key and an OSError from write_settings are reported.
+    monkeypatch.setattr(connections.fhl_config, "SERVICES", {"source": {"api_key_env": "SRC_KEY", "label": "Source"}})
+    monkeypatch.setattr(connections.fhl_config, "SHARED_KEYS", {"source": "source"})
+    FakeStore.keys["SRC_KEY"] = "copied"
+    connections.mutate(
+        {
+            "operation": "save",
+            "name": "Copy",
+            "config": {"provider": providers.CHAT, "model": "m", "api_key_env": "SRC_KEY"},
+            "copy_key_from": "source",
+            "api_key_env": "SRC_KEY",
+        }
+    )
+    assert FakeStore.keys["SRC_KEY"] == "copied"
+    monkeypatch.setattr(
+        connections.fhl_config, "write_settings", lambda data: (_ for _ in ()).throw(OSError("read-only"))
+    )
+    with pytest.raises(connections.ConnectionRequestError) as exc:
+        connections.mutate({"operation": "models", "id": work, "models": ["x"]})
+    assert exc.value.status == 500
+
+
+def test_picker_models_and_discovery_errors(tmp_path, monkeypatch, store):
+    monkeypatch.setattr(connections.fhl_config, "read_settings", dict)
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.picker_config("missing", tmp_path)
+
+    monkeypatch.setattr(
+        connections.fhl_config,
+        "read_settings",
+        lambda: {
+            "active_connection": "active",
+            "connections": {
+                "active": {"name": "A", "config": {"provider": providers.CHAT, "model": "a"}},
+                "gw": {
+                    "name": "GW",
+                    "config": {"provider": providers.CHAT, "model": "g", "gateway": {"api_base": "https://gw.example"}},
+                },
+            },
+        },
+    )
+    monkeypatch.setattr(
+        connections.fhl_config, "gateway_route", lambda model, gw: {"api_base": "https://routed.example"}
+    )
+    cfg = connections.picker_config("gw", tmp_path)
+    assert cfg["api_base"] == "https://routed.example" and cfg["connection_id"] == "gw"
+
+    from fhl import ui
+
+    monkeypatch.setattr(ui, "list_models", lambda cfg: ["one", "two"])
+    monkeypatch.setattr(connections.fhl_config, "models_cache", dict)
+    monkeypatch.setattr(connections.fhl_config, "model_metadata", lambda name, api_base, cache: {"id": name})
+    result = connections.models({"id": "gw"}, tmp_path)
+    assert result["models"] == ["one", "two"] and result["metadata"]["one"] == {"id": "one"}
+
+    def fail(cfg):
+        raise connections.DiscoveryGuidance("sign in first")
+
+    monkeypatch.setattr(ui, "list_models", fail)
+    with pytest.raises(connections.ConnectionRequestError) as exc:
+        connections.models({"id": "gw"}, tmp_path)
+    assert exc.value.code == "discovery_credentials" and exc.value.status == 502
+
+
+def test_discovery_error_categories(monkeypatch):
+    def http(code):
+        return urllib.error.HTTPError("https://x", code, "err", {}, io.BytesIO())
+
+    for exc, expected in (
+        (connections.DiscoveryGuidance("advice"), "credentials"),
+        (http(401), "unauthorized"),
+        (http(403), "forbidden"),
+        (http(404), "unsupported"),
+        (http(405), "unsupported"),
+        (http(408), "timeout"),
+        (http(504), "timeout"),
+        (http(500), "http"),
+        (SimpleNamespace(status_code=403), "forbidden"),
+        (urllib.error.URLError(TimeoutError()), "timeout"),
+        (TimeoutError(), "timeout"),
+        (auth.NeedLogin("login"), "credentials"),
+        (LookupError("missing"), "credentials"),
+        (auth.AuthError("expired"), "signin"),
+        (urllib.error.URLError(OSError("down")), "network"),
+        (ConnectionError("down"), "network"),
+        (OSError("down"), "network"),
+        (RuntimeError("??? [token=secret]"), "unknown"),
+    ):
+        assert connections.discovery_error(exc)[0] == expected
+
+    class APITimeoutError(Exception):
+        pass
+
+    class APIConnectionError(Exception):
+        pass
+
+    assert connections.discovery_error(APITimeoutError())[0] == "timeout"
+    assert connections.discovery_error(APIConnectionError())[0] == "network"
+
+
+def test_preset_and_credentials_rows(monkeypatch, store):
+    assert connections.preset("chatgpt") == {"auth": "auto"}
+    assert connections.preset("openai") == {"auth": "api_key"}
+    monkeypatch.setattr(connections.fhl_config, "service_settings", lambda service: {"auth": "custom"})
+    assert connections.preset("service") == {"auth": "custom"}
+
+    name, (_label, _prov, env) = next(iter(connections.KEYS.items()))
+    monkeypatch.setenv(env, "env-key")
+    store.active_account = {"refresh_token": "r", "email": "a@b"}
+    store.keys = {env: "saved-key"}
+    rows = connections.credentials()
+    assert rows[0]["present"] and rows[0]["detail"] == "a@b" and rows[0]["name"] == "ChatGPT"
+    row = next(r for r in rows if r["id"] == name)
+    assert row["source"] == "environment" and row["present"] and row["detail"] == env
+    monkeypatch.delenv(env)
+    row = next(r for r in connections.credentials() if r["id"] == name)
+    assert row["source"] == "saved"
+    store.keys = {}
+    row = next(r for r in connections.credentials() if r["id"] == name)
+    assert row["source"] == "" and not row["present"]
+    store.active_account = {"refresh_token": "r", "plan": "plus"}
+    assert connections.credentials()[0]["detail"] == "plus"
