@@ -370,14 +370,22 @@ def tool_specs(user: str = "root", *, interactive: bool = True) -> list[dict[str
 
 
 def _tool_specs(user: str) -> list[dict[str, Any]]:
+    shell = _shellenv.command_shell_name()
+    if shell == "sh":
+        run = (
+            f"Run a POSIX shell command (sh -c; bash is not installed) as {user} in the workdir from config.json. "
+            "Use POSIX sh syntax: no arrays, [[ ]], pipefail or process substitution. "
+        )
+    else:
+        run = f"Run a bash command (bash -c) as {user} in the workdir from config.json. "
     return [
         {
             "type": "function",
             "name": "bash",
             "description": (
-                f"Run a bash command (bash -c) as {user} in the workdir from config.json. Returns combined stdout+stderr and the "
-                "exit code; the process group is killed after timeout_s seconds (default from config.json). For a job that "
-                "should keep running, start it detached and log to a file: nohup CMD > LOG 2>&1 &  then read LOG later."
+                run + "Returns combined stdout+stderr and the exit code; the process group is killed after timeout_s "
+                "seconds (default from config.json). For a job that should keep running, start it detached and log "
+                "to a file: nohup CMD > LOG 2>&1 &  then read LOG later."
             ),
             "parameters": {
                 "type": "object",
@@ -1851,7 +1859,7 @@ class Agent:
             if blocked:
                 return f"bash: blocked by hook: {blocked}"
         t1 = now()
-        shell = shutil.which("bash") or shutil.which("sh") or "bash"
+        shell = _shellenv.command_shell()
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())
             f.flush()

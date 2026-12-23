@@ -9,8 +9,9 @@ from fakes import FakeResponses, call, say
 from rich.console import Console
 from test_progress_updates import agent, fake
 
-from fhl import ui
+from fhl import session, ui
 from fhl.control import doing
+from fhl.runtime import shellenv
 from fhl.runtime.agent import tool_specs
 
 
@@ -107,3 +108,19 @@ def test_activity_prefers_a_bounded_plain_text_description_and_keeps_command_fal
     args["description"] = "x" * 500
     activity = doing(event, None)
     assert activity is not None and len(activity["text"]) == 120
+
+
+def test_sh_fallback_is_announced_in_tool_and_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(shellenv.shutil, "which", lambda name: "/usr/bin/bash" if name == "bash" else None)
+    assert "user shell: " in session.environment(tmp_path)
+    assert "commands run in bash -c" in session.environment(tmp_path)
+    assert "bash -c" in tool_specs("root")[0]["description"]
+
+    monkeypatch.setattr(shellenv.shutil, "which", lambda name: "/bin/sh" if name == "sh" else None)
+    assert shellenv.command_shell() == "/bin/sh"
+    description = tool_specs("root")[0]["description"]
+    assert "POSIX shell command (sh -c; bash is not installed)" in description
+    assert "POSIX sh syntax: no arrays, [[ ]], pipefail or process substitution" in description
+    assert "bash -c" not in description
+    assert "user shell: " in session.environment(tmp_path)
+    assert "commands run in sh -c; bash is not installed" in session.environment(tmp_path)

@@ -5,6 +5,8 @@ for people who ask for that, so the model does not see them in a command's outpu
 """
 
 import fnmatch
+import shutil
+from pathlib import Path
 from typing import Any
 
 CORE_ENV = {
@@ -25,6 +27,16 @@ CORE_ENV = {
     "FHL_SESSION",
 }
 DEFAULT_ENV_EXCLUDES = ("*KEY*", "*SECRET*", "*TOKEN*")
+
+
+def command_shell() -> str:
+    """The shell that runs the model's commands: bash when installed, else POSIX sh."""
+    return shutil.which("bash") or shutil.which("sh") or "bash"
+
+
+def command_shell_name() -> str:
+    """The name of the shell commands run in: bash, or sh when bash is unavailable."""
+    return Path(command_shell()).name
 
 
 def filter_env(env: dict[str, str], env_policy: dict[str, Any] | None = None) -> dict[str, str]:

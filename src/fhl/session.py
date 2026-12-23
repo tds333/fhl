@@ -23,7 +23,7 @@ except ImportError:
 
 from fhl import config as fhl_config
 from fhl import safepath
-from fhl.runtime import auth, imagefiles
+from fhl.runtime import auth, imagefiles, shellenv
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 TRASHED_AT = ".trashed-at"
@@ -542,10 +542,12 @@ def environment(cwd: Path) -> str:
     system = platform.system()
     os_name = f"macOS {platform.mac_ver()[0]}" if system == "Darwin" else f"{system} {platform.release()}"
     shell = Path(os.environ.get("SHELL") or "sh").name
+    runner = shellenv.command_shell_name()
+    runner_note = f"{runner} -c; bash is not installed" if runner == "sh" else f"{runner} -c"
     lines = [
         f"cwd: {cwd}",
         f"os: {os_name} ({platform.machine()})",
-        f"shell: {shell} (commands run in bash -c)",
+        f"user shell: {shell} (commands run in {runner_note})",
         f"date: {time.strftime('%Y-%m-%d')}",
     ]
     root = git_root(cwd)
