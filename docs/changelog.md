@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Skills are slash commands again: `/NAME` (or a `/NAME` in a message) tells the model to read that `SKILL.md`
+  first. `disable-model-invocation: true` keeps a skill out of the model's context while leaving it as a slash
+  command, and `user-invocable: false` keeps it out of slash commands while leaving it available to the model.
+
 ### Changed
 
 - `fhl acp` is enabled again and marked experimental.
