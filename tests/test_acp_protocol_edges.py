@@ -5,7 +5,7 @@ import json
 import sys
 import threading
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -111,7 +111,7 @@ def dummy_ctl(tmp_path):
 def test_conversation_event_text_tools_and_turn_end(tmp_path):
     ctl = dummy_ctl(tmp_path)
     out = []
-    conv = acp.Conversation(ctl, DummyBroker(), out.append)
+    conv = acp.Conversation(cast(Any, ctl), cast(Any, DummyBroker()), out.append)
 
     conv.event({"type": "text", "delta": "ignored because inactive"})
     assert out == []
@@ -138,7 +138,7 @@ def test_conversation_event_text_tools_and_turn_end(tmp_path):
     assert end["status"] == "failed" and end["content"][0]["content"]["text"] == "broken"
 
     conv.event({"type": "tool_start", "name": "other", "args": None})
-    different = conv.tool
+    different = cast(Any, conv.tool)
     conv.event({"type": "tool_end", "ok": True, "output": "ok"})
     assert conv.tool is None and different
     updates = [m["params"]["update"] for m in out]
@@ -171,7 +171,7 @@ def test_conversation_prompt_validation_and_outcomes(tmp_path, monkeypatch):
             self.closed = False
             self.tail = None
             self.cancelled = 0
-            self.conv = None
+            self.conv: Any = None
 
         def send(self, text, images):
             self.sent = (text, images)
@@ -180,7 +180,7 @@ def test_conversation_prompt_validation_and_outcomes(tmp_path, monkeypatch):
             self.cancelled += 1
 
     ctl = Ctl(tmp_path)
-    conv = acp.Conversation(ctl, DummyBroker(), lambda msg: None)
+    conv = acp.Conversation(cast(Any, ctl), cast(Any, DummyBroker()), lambda msg: None)
     ctl.conv = conv
     conv.active = True
     with pytest.raises(acp.RpcError):
@@ -217,7 +217,7 @@ def test_conversation_prompt_validation_and_outcomes(tmp_path, monkeypatch):
     for status, cancelled, expected in cases:
         replies = []
         ctl2 = Ctl(tmp_path)
-        conv2 = acp.Conversation(ctl2, DummyBroker(), lambda msg: None)
+        conv2 = acp.Conversation(cast(Any, ctl2), cast(Any, DummyBroker()), lambda msg: None)
         ctl2.conv = conv2
 
         def send(text, images, status=status, cancelled=cancelled, ctl=ctl2):
@@ -228,12 +228,12 @@ def test_conversation_prompt_validation_and_outcomes(tmp_path, monkeypatch):
         conv2.prompt(
             1, [{"type": "text", "text": "x"}], lambda rid, reply, replies=replies: replies.append((rid, reply))
         )
-        conv2.finished.join(2)
+        cast(Any, conv2.finished).join(2)
         assert replies == [(1, expected)]
 
     replies = []
     ctl3 = Ctl(tmp_path)
-    conv3 = acp.Conversation(ctl3, DummyBroker(), lambda msg: None)
+    conv3 = acp.Conversation(cast(Any, ctl3), cast(Any, DummyBroker()), lambda msg: None)
     ctl3.conv = conv3
 
     def send_not_sent(text, images):
@@ -242,14 +242,14 @@ def test_conversation_prompt_validation_and_outcomes(tmp_path, monkeypatch):
 
     ctl3.send = send_not_sent
     conv3.prompt(1, [{"type": "text", "text": "x"}], lambda rid, reply: replies.append((rid, reply)))
-    conv3.finished.join(2)
+    cast(Any, conv3.finished).join(2)
     assert replies[0][1]["error"]["code"] == -32000
 
 
 def test_conversation_cancel_close_and_replay(tmp_path, monkeypatch):
     ctl = dummy_ctl(tmp_path)
     broker = DummyBroker()
-    conv = acp.Conversation(ctl, broker, lambda msg: None)
+    conv = acp.Conversation(cast(Any, ctl), cast(Any, broker), lambda msg: None)
     conv.cancel()
     assert broker.cancelled == 0
 
@@ -265,7 +265,7 @@ def test_conversation_cancel_close_and_replay(tmp_path, monkeypatch):
     assert ctl.closed and ctl.tail.is_set() and broker.closed == 1
     assert conv.event not in ctl.listeners
     ctl2 = dummy_ctl(tmp_path)
-    conv_no_tail = acp.Conversation(ctl2, DummyBroker(), lambda msg: None)
+    conv_no_tail = acp.Conversation(cast(Any, ctl2), cast(Any, DummyBroker()), lambda msg: None)
     conv_no_tail.close()
     assert ctl2.closed
 
@@ -278,7 +278,7 @@ def test_conversation_cancel_close_and_replay(tmp_path, monkeypatch):
     monkeypatch.setattr(control, "history", lambda d: events)
     ctl.image_file = lambda raw: (PNG, "image/png")
     messages = []
-    conv2 = acp.Conversation(ctl, broker, messages.append)
+    conv2 = acp.Conversation(cast(Any, ctl), cast(Any, broker), messages.append)
     conv2.replay()
     updates = [m["params"]["update"] for m in messages]
     assert [u["sessionUpdate"] for u in updates].count("user_message_chunk") == 2
@@ -349,8 +349,8 @@ def test_server_dispatch_initialize_sessions_and_missing_methods(monkeypatch, tm
     assert "Unknown session" in exc.value.message
 
     called = []
-    server.sessions["s"] = SimpleNamespace(
-        cancel=lambda: called.append("cancel"), prompt=lambda *a: called.append("prompt")
+    server.sessions["s"] = cast(
+        Any, SimpleNamespace(cancel=lambda: called.append("cancel"), prompt=lambda *a: called.append("prompt"))
     )
     assert server.dispatch("session/cancel", {"sessionId": "s"}, None) == {}
     assert server.dispatch("session/prompt", {"sessionId": "s", "prompt": []}, 2) == {}
@@ -381,7 +381,7 @@ def test_server_open_validation_loading_and_cleanup(monkeypatch, tmp_path):
     server = acp.Server(out.append)
     server.initialized = True
 
-    server.sessions = {f"s{i}": object() for i in range(64)}
+    server.sessions = cast(Any, {f"s{i}": object() for i in range(64)})
     with pytest.raises(acp.RpcError) as exc:
         server.open({"cwd": str(tmp_path), "mcpServers": []}, load=False)
     assert exc.value.code == -32001
@@ -409,7 +409,7 @@ def test_server_open_validation_loading_and_cleanup(monkeypatch, tmp_path):
     with pytest.raises(acp.RpcError):
         server.open({"cwd": str(saved), "mcpServers": [], "sessionId": rid}, load=True)
 
-    old = SimpleNamespace(active=True, close=lambda: None)
+    old = cast(Any, SimpleNamespace(active=True, close=lambda: None))
     server.sessions[rid] = old
     with pytest.raises(acp.RpcError) as exc:
         server.open({"cwd": str(tmp_path), "mcpServers": [], "sessionId": rid}, load=True)

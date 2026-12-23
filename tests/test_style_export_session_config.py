@@ -9,6 +9,7 @@ import tty
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -87,6 +88,7 @@ def test_commands_expand_empty_and_prose_code(tmp_path, monkeypatch):
     }
     monkeypatch.setattr(commands.session, "skills", lambda cwd, project: [skill])
     expanded = commands.expand(tmp_path, "/demo do it", taken=["init", "review"])
+    assert expanded is not None
     assert "Use the `demo` skill" in expanded and "do it" in expanded
     assert "demo" in commands.available(tmp_path, taken=["init", "review"])[0]["name"]
 
@@ -110,8 +112,10 @@ def test_hooks_status_command_spec_and_status_worker(monkeypatch):
     assert hooks._command_spec(None) is None
     assert hooks._command_spec({"command": " "}) is None
     spec = hooks._command_spec({"command": "x", "timeout_s": 0, "refresh_s": "bad"})
+    assert spec is not None
     assert spec["timeout_s"] == 0.1 and spec["refresh_s"] is None
     spec = hooks._command_spec({"command": "x", "refresh_s": 0.2})
+    assert spec is not None
     assert spec["refresh_s"] == 1.0
 
     updated = []
@@ -127,7 +131,7 @@ def test_hooks_status_command_spec_and_status_worker(monkeypatch):
     assert status._thread is None
 
     status._closed = False
-    status._thread = SimpleNamespace(is_alive=lambda: True)
+    status._thread = cast(Any, SimpleNamespace(is_alive=lambda: True))
     status.trigger()
     assert status._pending
 
@@ -486,11 +490,11 @@ def test_config_credentials_problem_messages(monkeypatch):
     monkeypatch.setattr(config.providers, "CHAT", providers.CHAT)
     monkeypatch.setattr(config.providers, "RESPONSES", providers.RESPONSES)
     monkeypatch.setattr(config.providers, "ANTHROPIC", providers.ANTHROPIC)
-    assert "Anthropic API key" in config.credentials_problem({"provider": providers.ANTHROPIC})
-    assert "Not signed in with ChatGPT" in config.credentials_problem(
-        {"provider": providers.RESPONSES, "auth": "chatgpt"}
+    assert "Anthropic API key" in (config.credentials_problem({"provider": providers.ANTHROPIC}) or "")
+    assert "Not signed in with ChatGPT" in (
+        config.credentials_problem({"provider": providers.RESPONSES, "auth": "chatgpt"}) or ""
     )
-    assert "Not signed in." in config.credentials_problem({"provider": providers.RESPONSES, "auth": "auto"})
+    assert "Not signed in." in (config.credentials_problem({"provider": providers.RESPONSES, "auth": "auto"}) or "")
     assert config.credentials_problem({"provider": providers.CHAT}) is None
 
 

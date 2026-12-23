@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "FreeHand-Lite: An agent harness that leaves the decisions to the model."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Wolfgang Langner", email = "tds333@mailbox.org" }]
 keywords = ["agent", "coding-agent", "llm", "cli", "chatgpt", "openai", "anthropic", "claude", "ai"]
 classifiers = [

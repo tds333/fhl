@@ -6,7 +6,7 @@ import queue
 import urllib.error
 from collections import deque
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -77,6 +77,7 @@ def test_acp_mcp_metadata_binding_worker_and_main(tmp_path, monkeypatch):
     with pytest.raises(mcp.McpError):
         acp_mcp.binding(tmp_path, reconnect=False)
     rebuilt = acp_mcp.binding(tmp_path, reconnect=True)
+    assert rebuilt is not None
     assert rebuilt["names"] == [] and rebuilt["removed"] == ["old"] and rebuilt["socket"] == ""
 
     (tmp_path / ".state").mkdir(exist_ok=True)
@@ -94,6 +95,7 @@ def test_acp_mcp_metadata_binding_worker_and_main(tmp_path, monkeypatch):
             acp_mcp.binding(tmp_path)
     marker.write_text(json.dumps({"names": ["one"], "removed": ["old", "gone"], "socket": "/tmp/s"}))
     bound = acp_mcp.binding(tmp_path)
+    assert bound is not None
     assert bound["removed"] == ["gone", "old"]
 
     class Client:
@@ -143,7 +145,7 @@ def test_acp_mcp_metadata_binding_worker_and_main(tmp_path, monkeypatch):
 
 
 def test_mcp_stdio_read_send_receive_close(monkeypatch):
-    stdio = object.__new__(mcp.Stdio)
+    stdio: Any = object.__new__(mcp.Stdio)
     stdio.proc = SimpleNamespace(
         stdout=iter([b"\n", b"not json\n", b"[1]\n", b'{"jsonrpc":"2.0","id":1}\n']),
         returncode=2,
@@ -264,14 +266,14 @@ def test_mcp_http_exchange_paths(monkeypatch):
         http.receive(1)
 
     def redirect(req, timeout):
-        raise urllib.error.HTTPError("https://x", 302, "Found", {"Location": "https://other"}, io.BytesIO())
+        raise urllib.error.HTTPError("https://x", 302, "Found", cast(Any, {"Location": "https://other"}), io.BytesIO())
 
     monkeypatch.setattr(mcp, "_OPENER", SimpleNamespace(open=redirect))
     with pytest.raises(mcp.McpError, match="redirected"):
         http.send({})
 
     def http_error(req, timeout):
-        raise urllib.error.HTTPError("https://x", 500, "Bad", {}, io.BytesIO(b"detail"))
+        raise urllib.error.HTTPError("https://x", 500, "Bad", cast(Any, {}), io.BytesIO(b"detail"))
 
     monkeypatch.setattr(mcp, "_OPENER", SimpleNamespace(open=http_error))
     with pytest.raises(mcp.McpError, match="HTTP 500"):

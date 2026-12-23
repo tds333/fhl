@@ -2,13 +2,14 @@
 
 import io
 from types import SimpleNamespace
+from typing import Any
 
 from fhl import ui
 from fhl.runtime import providers
 
 
 def make_interactive(tmp_path, monkeypatch):
-    obj = object.__new__(ui.Interactive)
+    obj: Any = object.__new__(ui.Interactive)
     state = SimpleNamespace(
         cfg={
             "model": "m",

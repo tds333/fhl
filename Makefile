@@ -14,11 +14,11 @@ bundle: ## Build the single-file standalone CLI executable (dist/fhl)
 
 .PHONY: docs
 docs: ## Build documentation
-	uv run --isolated --group docs zensical build
+	uv run --isolated --locked --group docs zensical build
 
 .PHONY: docs-serve
 docs-serve: ## Serve documentation locally
-	uv run --isolated --group docs zensical serve
+	uv run --isolated --locked --group docs zensical serve
 
 ##@ Quality
 .PHONY: test-cov
@@ -27,11 +27,11 @@ test-cov: ## Run tests with coverage
 
 .PHONY: lint
 lint: ## Run code checks
-	uvx ruff check src
+	uvx ruff check src tests
 
 .PHONY: type-check
 type-check: ## Run code type checks
-	uvx ty check src
+	uvx ty check src tests
 
 .PHONY: test
 test: ## Run the test suite in parallel with pytest-xdist

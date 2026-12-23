@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -25,7 +25,7 @@ def token(claims: dict) -> str:
 
 class MemStore:
     def __init__(self, data=None):
-        self.data = data or {"active": None, "accounts": {}}
+        self.data: dict[str, Any] = data or {"active": None, "accounts": {}}
         self.saved = []
         self.root = None
 
@@ -72,7 +72,7 @@ def test_auth_jwt_api_keys_and_token_application(tmp_path, monkeypatch):
 
 def test_access_token_refresh_paths(monkeypatch):
     with pytest.raises(auth.NeedLogin):
-        auth.Store.access_token(SimpleNamespace(active=lambda: None))
+        auth.Store.access_token(cast(Any, SimpleNamespace(active=lambda: None)))
 
     no_acct_after_lock = SimpleNamespace(
         active=lambda: {"access_token": "a", "refresh_token": "r", "expires_at": 0},
@@ -80,7 +80,7 @@ def test_access_token_refresh_paths(monkeypatch):
         load=lambda: {"active": None, "accounts": {}},
     )
     with pytest.raises(auth.NeedLogin):
-        auth.Store.access_token(no_acct_after_lock, force_refresh=True)
+        auth.Store.access_token(cast(Any, no_acct_after_lock), force_refresh=True)
 
     changed = SimpleNamespace(
         active=lambda: {"access_token": "a", "refresh_token": "r", "expires_at": 0},
@@ -90,7 +90,7 @@ def test_access_token_refresh_paths(monkeypatch):
             "accounts": {"u": {"access_token": "new", "refresh_token": "r", "expires_at": time.time() + 9999}},
         },
     )
-    assert auth.Store.access_token(changed, force_refresh=True) == "new"
+    assert auth.Store.access_token(cast(Any, changed), force_refresh=True) == "new"
 
     def failing_store():
         return SimpleNamespace(
@@ -104,7 +104,7 @@ def test_access_token_refresh_paths(monkeypatch):
         )
 
     def http_error(body):
-        return urllib.error.HTTPError("https://x", 400, "bad", {}, __import__("io").BytesIO(body.encode()))
+        return urllib.error.HTTPError("https://x", 400, "bad", cast(Any, {}), __import__("io").BytesIO(body.encode()))
 
     monkeypatch.setattr(
         auth, "post_form", lambda *a, **k: (_ for _ in ()).throw(http_error('{"error":{"code":"server_error"}}'))
@@ -216,7 +216,7 @@ def test_login_error_branches(monkeypatch):
         if monkeypatch_claims is not None:
             monkeypatch.setattr(auth, "check_id_token", monkeypatch_claims)
         return auth.login(
-            login_store,
+            cast(Any, login_store),
             new_account=new_account,
             port=0,
             open_browser=lambda url: None,
@@ -241,7 +241,7 @@ def test_login_error_branches(monkeypatch):
 
     def http_fail(*a, **k):
         raise urllib.error.HTTPError(
-            "https://x", 400, "bad", {}, __import__("io").BytesIO(b'{"error":"invalid_grant"}')
+            "https://x", 400, "bad", cast(Any, {}), __import__("io").BytesIO(b'{"error":"invalid_grant"}')
         )
 
     with pytest.raises(auth.AuthError, match="code exchange failed"):
@@ -274,20 +274,22 @@ def test_login_error_branches(monkeypatch):
 
 def test_logout_paths(monkeypatch):
     empty = MemStore()
-    assert auth.logout(empty) is True
+    assert auth.logout(cast(Any, empty)) is True
 
     acct = {"client_id": "c", "refresh_token": "r"}
     store = MemStore({"active": "u", "accounts": {"u": dict(acct)}})
     monkeypatch.setattr(auth, "get_json", lambda url, timeout=60: {"revocation_endpoint": "https://revoke"})
     monkeypatch.setattr(auth, "post_form", lambda *a, **k: {})
-    assert auth.logout(store) is True
+    assert auth.logout(cast(Any, store)) is True
     assert "refresh_token" not in store.data["accounts"]["u"]
 
     store = MemStore({"active": "u", "accounts": {"u": dict(acct)}})
     monkeypatch.setattr(
-        auth, "post_form", lambda *a, **k: (_ for _ in ()).throw(urllib.error.HTTPError("x", 400, "bad", {}, None))
+        auth,
+        "post_form",
+        lambda *a, **k: (_ for _ in ()).throw(urllib.error.HTTPError("x", 400, "bad", cast(Any, {}), None)),
     )
-    assert auth.logout(store) is False
+    assert auth.logout(cast(Any, store)) is False
 
     store = MemStore({"active": "u", "accounts": {"u": dict(acct)}})
     calls = []
@@ -295,7 +297,7 @@ def test_logout_paths(monkeypatch):
         auth, "post_form", lambda *a, **k: calls.append(1) or (_ for _ in ()).throw(urllib.error.URLError("down"))
     )
     monkeypatch.setattr(auth.time, "sleep", lambda s: None)
-    assert auth.logout(store) is False and len(calls) == 3
+    assert auth.logout(cast(Any, store)) is False and len(calls) == 3
 
 
 # ---- WebSocket ------------------------------------------------------------------------------------------------------ #
@@ -453,7 +455,7 @@ def test_ws_websocket_init_handshake_paths(monkeypatch):
 
 def test_ws_send_recv_close_and_mask():
     sock = FakeSock()
-    ws = object.__new__(wsclient.WebSocket)
+    ws: Any = object.__new__(wsclient.WebSocket)
     ws.sock = sock
     ws._buf = b""
     ws.closed = False
@@ -472,7 +474,7 @@ def test_ws_send_recv_close_and_mask():
     assert sock.closed
 
     bad = FakeSock(fail_shutdown=True, fail_close=True)
-    ws2 = object.__new__(wsclient.WebSocket)
+    ws2: Any = object.__new__(wsclient.WebSocket)
     ws2.sock = bad
     ws2.closed = False
     ws2._send_lock = threading.Lock()
@@ -480,7 +482,7 @@ def test_ws_send_recv_close_and_mask():
 
     # Receive paths: masked small, ping/pong, fragmented binary, close frame.
     payload = json.dumps({"ok": True}).encode()
-    ws3 = object.__new__(wsclient.WebSocket)
+    ws3: Any = object.__new__(wsclient.WebSocket)
     ws3.sock = FakeSock(
         [
             frame(payload, mask=b"abcd"),
@@ -501,7 +503,7 @@ def test_ws_send_recv_close_and_mask():
     with pytest.raises(wsclient.Closed, match="closed by the server"):
         ws3.recv_json()
 
-    empty = object.__new__(wsclient.WebSocket)
+    empty: Any = object.__new__(wsclient.WebSocket)
     empty.sock = FakeSock([frame(b"", opcode=0x8)])
     empty._buf = b""
     empty.closed = False

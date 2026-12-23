@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 from types import SimpleNamespace
+from typing import Any, cast
 
 from prompt_toolkit.mouse_events import MouseButton, MouseEventType
 from rich.console import Console
@@ -37,7 +38,7 @@ def test_clip_fragments_hold_screen_and_columns_helpers():
         reset=lambda scroll=False, leave=True: calls.append(("reset-method", scroll, leave)),
         render=lambda app, layout, is_done=False: calls.append(("render", is_done)),
     )
-    app = SimpleNamespace(renderer=renderer)
+    app = cast(Any, SimpleNamespace(renderer=renderer))
     tui.hold_screen(app)
     renderer.render(app, "layout", is_done=True)
     renderer.render(app, "layout", is_done=False)
@@ -45,14 +46,24 @@ def test_clip_fragments_hold_screen_and_columns_helpers():
     renderer.reset()
     assert ("render", False) in calls and ("erase",) in calls and ("goto", (0, 0)) in calls
 
-    assert tui._columns(SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=77)))) == 77
     assert (
-        tui._columns(SimpleNamespace(output=SimpleNamespace(get_size=lambda: (_ for _ in ()).throw(RuntimeError()))))
+        tui._columns(cast(Any, SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=77)))))
+        == 77
+    )
+    assert (
+        tui._columns(
+            cast(Any, SimpleNamespace(output=SimpleNamespace(get_size=lambda: (_ for _ in ()).throw(RuntimeError()))))
+        )
         == 80
     )
-    assert tui._rows(SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(rows=33)))) == 33
     assert (
-        tui._rows(SimpleNamespace(output=SimpleNamespace(get_size=lambda: (_ for _ in ()).throw(RuntimeError())))) == 24
+        tui._rows(cast(Any, SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(rows=33))))) == 33
+    )
+    assert (
+        tui._rows(
+            cast(Any, SimpleNamespace(output=SimpleNamespace(get_size=lambda: (_ for _ in ()).throw(RuntimeError()))))
+        )
+        == 24
     )
 
 
@@ -141,7 +152,7 @@ def test_screen_log_search_marks_parsing_and_selection():
 
 def test_log_console_print_clear_drop_reflow_and_control(monkeypatch):
     log = tui.ScreenLog()
-    console = Console(file=log, force_terminal=True, color_system=None, width=30, highlight=False)
+    console = Console(file=log, force_terminal=True, color_system=None, width=30, highlight=False)  # ty: ignore[invalid-argument-type]
     logc = tui.LogConsole(console, log)
 
     class Item:
@@ -248,7 +259,7 @@ def test_input_hints_menu_help_suggest_and_ago(monkeypatch):
         invalidate=lambda: None,
         editing_mode=EditingMode.EMACS,
     )
-    area = object.__new__(tui.InputArea)
+    area: Any = object.__new__(tui.InputArea)
     area.app = app
     area.host = SimpleNamespace(busy=False)
     area.find = SimpleNamespace(text="")
@@ -330,7 +341,7 @@ def test_play_slam_tick_and_picker_helpers(monkeypatch):
         def start(self):
             self.target()
 
-    area = object.__new__(tui.InputArea)
+    area: Any = object.__new__(tui.InputArea)
     area.slam = None
     area.app = SimpleNamespace(invalidate=lambda: invalidated.append(True))
     monkeypatch.setattr(tui.meter, "Slam", FakeSlam)

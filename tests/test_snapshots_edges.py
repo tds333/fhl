@@ -6,6 +6,7 @@ import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ from fhl import snapshots
 
 
 def make_snap(tmp_path):
-    snap = object.__new__(snapshots.Snapshots)
+    snap: Any = object.__new__(snapshots.Snapshots)
     snap.git_dir = tmp_path / "snapshots.git"
     snap.git_dir.mkdir(parents=True)
     snap.workdir = tmp_path / "work"

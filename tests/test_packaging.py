@@ -137,6 +137,15 @@ def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(
     assert done.returncode == 0 and done.stdout.startswith("hi | "), done.stderr
 
 
+def test_release_configuration_ships_notices_excludes_caches_and_keeps_the_lockfile():
+    root = Path(__file__).resolve().parents[1]
+    assert 'license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]' in (root / "pyproject.toml").read_text()
+    assert ".cache/" in (root / ".gitignore").read_text().splitlines()
+    makefile = (root / "Makefile").read_text()
+    assert "uv run --isolated --locked --group docs zensical build" in makefile
+    assert "uv run --isolated --locked --group docs zensical serve" in makefile
+
+
 def test_makefile_builds_a_onefile_cli_bundle_under_dist():
     root = Path(__file__).resolve().parents[1]
     makefile = (root / "Makefile").read_text()

@@ -32,11 +32,13 @@ def test_read_secret_remote_sign_in_and_tty_login_key(monkeypatch, capsys):
         return str(self) == "/.dockerenv" or original_exists(self)
 
     monkeypatch.setattr(Path, "exists", exists)
-    assert "container" in cli.remote_sign_in()
+    message = cli.remote_sign_in()
+    assert message is not None and "container" in message
 
     monkeypatch.setattr(Path, "exists", original_exists)
     monkeypatch.setenv("SSH_CONNECTION", "1")
-    assert "Forward that port" in cli.remote_sign_in()
+    message = cli.remote_sign_in()
+    assert message is not None and "Forward that port" in message
 
     args = ns(key_env="GW", service="openai", default=False, deployment=None, region=None, resource=None)
     monkeypatch.setattr(cli, "ask_places", lambda a, l: (_ for _ in ()).throw(KeyboardInterrupt()))

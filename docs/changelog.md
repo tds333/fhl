@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-23
 
 ### Added
 
@@ -10,6 +10,9 @@
 
 ### Changed
 
+- Model context windows and cached catalog metadata are now resolved per configured service; cached model lists and
+  catalog data use schema v2 grouped by service, so older caches are ignored and rebuilt. Bundled model metadata was
+  refreshed.
 - `fhl acp` is enabled again and marked experimental.
 
 ## 0.3.0 - 2026-12-21

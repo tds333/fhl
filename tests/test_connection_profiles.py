@@ -4,7 +4,7 @@ import io
 import json
 import urllib.error
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -295,7 +295,7 @@ def test_picker_models_and_discovery_errors(tmp_path, monkeypatch, store):
 
 def test_discovery_error_categories(monkeypatch):
     def http(code):
-        return urllib.error.HTTPError("https://x", code, "err", {}, io.BytesIO())
+        return urllib.error.HTTPError("https://x", code, "err", cast(Any, {}), io.BytesIO())
 
     for exc, expected in (
         (connections.DiscoveryGuidance("advice"), "credentials"),
@@ -317,7 +317,7 @@ def test_discovery_error_categories(monkeypatch):
         (OSError("down"), "network"),
         (RuntimeError("??? [token=secret]"), "unknown"),
     ):
-        assert connections.discovery_error(exc)[0] == expected
+        assert connections.discovery_error(cast(Any, exc))[0] == expected
 
     class APITimeoutError(Exception):
         pass

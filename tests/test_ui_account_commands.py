@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from fhl import cli, connections, ui
 from fhl import config as fhl_config
@@ -11,7 +11,7 @@ from fhl.runtime import auth, providers
 
 
 def make_ui(tmp_path, monkeypatch):
-    obj = object.__new__(ui.Interactive)
+    obj: Any = object.__new__(ui.Interactive)
     calls = []
     obj.cwd = tmp_path
     obj.dir = tmp_path / "session"

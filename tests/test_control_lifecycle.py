@@ -5,6 +5,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -404,7 +405,7 @@ class FakeSnaps:
     def __init__(self, commit="c1"):
         self.commit = commit
         self.finished = []
-        self.diff_result = {"files": ["a.py"], "to": "tree2"}
+        self.diff_result: Any = {"files": ["a.py"], "to": "tree2"}
 
     def checkpoint_async(self, label, record, after=None):
         ready = threading.Event()
@@ -558,6 +559,7 @@ def test_turn_cancel_keeps_partial_and_reports_changes(tmp_path, monkeypatch):
 
         def cancel_submit(text, parts, clear_cancel=False, on_cancel=None):
             agent.meta["tool_calls"] = 1
+            assert on_cancel is not None
             on_cancel()
             raise Cancelled()
 

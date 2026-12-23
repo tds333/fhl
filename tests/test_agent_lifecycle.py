@@ -4,12 +4,13 @@ import json
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 from fhl.runtime import agent, providers
 
 
 def bare_agent(**attrs):
-    obj = object.__new__(agent.Agent)
+    obj: Any = object.__new__(agent.Agent)
     obj._cancel_lock = threading.Lock()
     obj._cancel = threading.Event()
     obj._proc = None
@@ -59,7 +60,7 @@ def test_cancel_abort_and_observe_errors(monkeypatch):
     obj.cancel()
 
     observer = SimpleNamespace(observer=lambda kind, data: (_ for _ in ()).throw(RuntimeError("observer failed")))
-    agent.Agent.observe(observer, "x", y=1)
+    agent.Agent.observe(cast(Any, observer), "x", y=1)
 
 
 def test_unqueue_inbox_cases():
@@ -112,10 +113,10 @@ def test_failure_text_large_rate_limit_and_detail(tmp_path, monkeypatch):
     monkeypatch.setattr(agent._providers, "key_env", lambda cfg, prov: "KEY")
     obj = bare_agent(cfg={"api_base": "https://host.example/v1", "model": "m"}, meta={"auth": "api_key"})
     obj.provider = SimpleNamespace(name=providers.RESPONSES)
-    exc = SimpleNamespace(status=413, body="too large", code=None, retried_s=0)
+    exc = cast(Any, SimpleNamespace(status=413, body="too large", code=None, retried_s=0))
     text = agent.Agent.failure_text(obj, exc)
     assert "too large" in text and "HTTP 413" in text
-    exc = SimpleNamespace(status=429, body="slow down", code=None, retried_s=12)
+    exc = cast(Any, SimpleNamespace(status=429, body="slow down", code=None, retried_s=12))
     text = agent.Agent.failure_text(obj, exc)
     assert "limiting requests" in text and "after retrying" in text
     text = agent.Agent.failure_text(obj, agent.ModelError(401, "unauthorised"))

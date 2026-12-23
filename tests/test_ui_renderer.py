@@ -4,6 +4,7 @@ import io
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 from rich.console import Console
 from rich.text import Text
@@ -41,39 +42,41 @@ def test_ui_pure_helpers_provider_plan_user_and_said(monkeypatch):
     assert ui.user_item_text({"role": "user", "content": "hello"}) == "hello"
     assert ui.user_item_text({"role": "user", "content": [{"text": "a"}, {"text": "b"}]}) == "a b"
 
-    assert ui.said_item(providers.RESPONSES, "x")["content"][0]["text"] == "x"
+    said = ui.said_item(providers.RESPONSES, "x")
+    assert said is not None and said["content"][0]["text"] == "x"
     assert ui.said_item(providers.CHAT, "x") == {"role": "assistant", "content": "x"}
-    assert ui.said_item(providers.ANTHROPIC, "x")["role"] == "assistant"
+    said = ui.said_item(providers.ANTHROPIC, "x")
+    assert said is not None and said["role"] == "assistant"
     assert ui.said_item("unknown", "x") is None
 
     monkeypatch.setattr(ui.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example/v1"))
     monkeypatch.setenv("OPENAI_API_KEY", "x")
     agent = SimpleNamespace(cfg={"provider": "anthropic", "api_key_env": "OPENAI_API_KEY"}, meta={})
-    assert "Anthropic API" in ui.plan_text(agent)
+    assert "Anthropic API" in ui.plan_text(cast(Any, agent))
     agent = SimpleNamespace(cfg={"provider": "anthropic", "api_base": "https://gw.example"}, meta={})
-    assert "no API key via gw.example" in ui.plan_text(agent)
+    assert "no API key via gw.example" in ui.plan_text(cast(Any, agent))
     monkeypatch.delenv("OPENAI_API_KEY")
     monkeypatch.setattr(ui.providers, "api_key", lambda env: "")
     agent = SimpleNamespace(cfg={"provider": "anthropic"}, meta={})
-    assert "no key: fhl login anthropic" in ui.plan_text(agent)
+    assert "no key: fhl login anthropic" in ui.plan_text(cast(Any, agent))
     agent = SimpleNamespace(cfg={"provider": "openai-chat", "api_base": "https://x", "api_key_env": "K"}, meta={})
-    assert "https://x" in ui.plan_text(agent)
+    assert "https://x" in ui.plan_text(cast(Any, agent))
     agent = SimpleNamespace(cfg={"provider": "openai-chat"}, meta={})
-    assert "set api_base" in ui.plan_text(agent)
+    assert "set api_base" in ui.plan_text(cast(Any, agent))
 
     monkeypatch.setattr(ui, "plan_signs", lambda cfg: True)
     agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={})
-    assert "Using ChatGPT plan" in ui.plan_text(agent)
+    assert "Using ChatGPT plan" in ui.plan_text(cast(Any, agent))
 
     monkeypatch.setattr(ui, "plan_signs", lambda cfg: False)
     monkeypatch.setenv("OPENAI_API_KEY", "x")
     agent = SimpleNamespace(cfg={"provider": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"}, meta={})
-    assert "Using OPENAI_API_KEY in the environment" in ui.plan_text(agent)
+    assert "Using OPENAI_API_KEY in the environment" in ui.plan_text(cast(Any, agent))
     monkeypatch.delenv("OPENAI_API_KEY")
     agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={"auth": "api_key"})
-    assert ui.plan_text(agent) == "Using an API key"
+    assert ui.plan_text(cast(Any, agent)) == "Using an API key"
     agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={})
-    assert "Not signed in" in ui.plan_text(agent)
+    assert "Not signed in" in ui.plan_text(cast(Any, agent))
 
     assert ui.command_kind("cat > out.txt") == "run"
     assert ui.command_kind("cd x && grep stuff") == "search"
@@ -247,7 +250,7 @@ def test_ui_renderer_retry_group_detail_and_events(tmp_path, monkeypatch):
 
 
 def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
-    obj = object.__new__(ui.Interactive)
+    obj: Any = object.__new__(ui.Interactive)
     obj.agent = SimpleNamespace(cfg={"context_window": 1000}, meta={"last_context_tokens": 0})
     obj.context_estimate = None
     obj.context_level = lambda: 0.1
@@ -331,7 +334,7 @@ def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
 
 
 def test_interactive_replay_and_refresh_models(monkeypatch, tmp_path):
-    obj = object.__new__(ui.Interactive)
+    obj: Any = object.__new__(ui.Interactive)
     obj.dir = tmp_path
     obj.agent = SimpleNamespace(meta={"turn": 2, "input_tokens": 10, "output_tokens": 3}, cfg={"model": "m"})
     calls = []
@@ -405,7 +408,7 @@ def test_markdown_list_item_number_rendering():
     from rich.text import Text
 
     console = Console(file=io.StringIO(), width=40, color_system=None)
-    item = object.__new__(ui._ListItem)
+    item: Any = object.__new__(ui._ListItem)
     item.elements = Text("first\nsecond")
     item.style = ""
     segments = list(item.render_number(console, console.options, 2, 10))

@@ -5,6 +5,7 @@ __pycache__/
 htmlcov/
 .venv/
 .pytest_cache/
+.cache/
 .ruff_cache/
 *.egg-info/
 /build/

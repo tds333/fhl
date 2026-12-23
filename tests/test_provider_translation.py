@@ -269,9 +269,9 @@ def test_anthropic_cache_points_sendable_and_pricing(tmp_path, monkeypatch):
 
 
 def test_agent_helpers_arguments_images_errors_and_viewed():
-    assert "must be a JSON object" in agent.invalid_arguments("bash", [])
-    assert "missing or invalid" in agent.invalid_arguments("bash", {})
-    assert "timeout_s" in agent.invalid_arguments("bash", {"command": "x", "timeout_s": "bad"})
+    assert "must be a JSON object" in (agent.invalid_arguments("bash", []) or "")
+    assert "missing or invalid" in (agent.invalid_arguments("bash", {}) or "")
+    assert "timeout_s" in (agent.invalid_arguments("bash", {"command": "x", "timeout_s": "bad"}) or "")
     assert agent.invalid_arguments("bash", {"command": "x", "timeout_s": 5}) is None
     assert agent.invalid_arguments("other", {}) is None
 
