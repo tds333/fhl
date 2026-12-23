@@ -14,7 +14,7 @@ import pytest
 from fhl import cli, mcp, session
 from fhl import config as fhl_config
 
-STDIO_SERVER = r'''
+STDIO_SERVER = r"""
 import json, os, sys
 
 def send(message):
@@ -50,7 +50,8 @@ for line in sys.stdin:
         else:
             send({"jsonrpc": "2.0", "id": m["id"], "error": {
                 "code": -32602, "message": "Unknown tool: " + params["name"]}})
-'''
+"""
+
 
 @pytest.fixture()
 def stdio_server(tmp_path, monkeypatch, capsys):
@@ -61,6 +62,7 @@ def stdio_server(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     return script
 
+
 def test_a_server_is_added_listed_and_removed_in_config_json(stdio_server, capsys):
     spec = fhl_config.load_settings()["mcp_servers"]["files"]
     assert spec == {"command": sys.executable, "args": [str(stdio_server)], "env": {"FAKE_TOKEN": "${MY_SECRET}"}}
@@ -70,9 +72,10 @@ def test_a_server_is_added_listed_and_removed_in_config_json(stdio_server, capsy
     assert cli.main(["mcp", "remove", "files"]) == 0 and fhl_config.load_settings()["mcp_servers"] == {}
     assert cli.main(["mcp", "tools", "files"]) == 2 and "No MCP server is called 'files'" in capsys.readouterr().err
 
+
 def test_tools_are_listed_and_called_over_standard_input_and_output(stdio_server, capsys, monkeypatch):
     assert cli.main(["mcp", "tools", "files"]) == 0
-    assert capsys.readouterr().out == "echo  Say it back.\nfail  Always fails.\n"        # both pages
+    assert capsys.readouterr().out == "echo  Say it back.\nfail  Always fails.\n"  # both pages
     assert cli.main(["mcp", "tools", "files", "echo"]) == 0
     out = capsys.readouterr().out
     assert "Second line." in out and '"required": [\n  "text"\n ]' in out
@@ -88,6 +91,7 @@ def test_tools_are_listed_and_called_over_standard_input_and_output(stdio_server
     assert cli.main(["mcp", "call", "files", "echo", "[1]"]) == 2
     assert cli.main(["mcp", "call", "files", "echo", "{not json"]) == 2
 
+
 def test_a_server_that_does_not_start_or_dies_says_why(tmp_path, capsys):
     assert cli.main(["mcp", "add", "gone", "--", str(tmp_path / "no-such-command")]) == 0
     assert cli.main(["mcp", "tools", "gone"]) == 1 and "gone: could not start" in capsys.readouterr().err
@@ -97,6 +101,7 @@ def test_a_server_that_does_not_start_or_dies_says_why(tmp_path, capsys):
     assert cli.main(["mcp", "tools", "dies"]) == 1
     err = capsys.readouterr().err
     assert "dies: the server stopped" in err and "missing API key" in err
+
 
 def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answers(capsys, monkeypatch):
     seen: list[dict] = []
@@ -116,23 +121,50 @@ def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answer
 
         def do_POST(self):
             m = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            seen.append({"method": m.get("method"), "auth": self.headers.get("Authorization"),
-                         "session": self.headers.get("Mcp-Session-Id"),
-                         "version": self.headers.get("MCP-Protocol-Version")})
+            seen.append(
+                {
+                    "method": m.get("method"),
+                    "auth": self.headers.get("Authorization"),
+                    "session": self.headers.get("Mcp-Session-Id"),
+                    "version": self.headers.get("MCP-Protocol-Version"),
+                }
+            )
             if self.headers.get("Authorization") != "Bearer tok-9":
                 self.answer(401, b'{"error": "no"}')
             elif m["method"] == "initialize":
-                self.answer(200, json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {
-                    "protocolVersion": "2025-03-26", "capabilities": {}}}).encode(), extra={"Mcp-Session-Id": "s-1"})
+                self.answer(
+                    200,
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": m["id"],
+                            "result": {"protocolVersion": "2025-03-26", "capabilities": {}},
+                        }
+                    ).encode(),
+                    extra={"Mcp-Session-Id": "s-1"},
+                )
             elif "id" not in m:
                 self.answer(202)
             elif m["method"] == "tools/list":
-                self.answer(200, json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"tools": [
-                    {"name": "search", "description": "Search the docs."}]}}).encode())
+                self.answer(
+                    200,
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": m["id"],
+                            "result": {"tools": [{"name": "search", "description": "Search the docs."}]},
+                        }
+                    ).encode(),
+                )
             else:
-                events = [{"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progress": 1}},
-                          {"jsonrpc": "2.0", "id": m["id"], "result": {"content": [
-                              {"type": "text", "text": "found: " + m["params"]["arguments"]["q"]}]}}]
+                events = [
+                    {"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progress": 1}},
+                    {
+                        "jsonrpc": "2.0",
+                        "id": m["id"],
+                        "result": {"content": [{"type": "text", "text": "found: " + m["params"]["arguments"]["q"]}]},
+                    },
+                ]
                 body = "".join(f"event: message\ndata: {json.dumps(e)}\n\n" for e in events).encode()
                 self.answer(200, body, "text/event-stream")
 
@@ -143,7 +175,7 @@ def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answer
         assert cli.main(["mcp", "add", "docs", "--url", url, "--header", "Authorization=Bearer ${DOCS_TOKEN}"]) == 0
         assert cli.main(["mcp", "tools", "docs"]) == 1
         assert "docs: the server answered HTTP 401" in capsys.readouterr().err
-        monkeypatch.setenv("DOCS_TOKEN", "tok-9")                 # read at each call, never stored
+        monkeypatch.setenv("DOCS_TOKEN", "tok-9")  # read at each call, never stored
         assert cli.main(["mcp", "tools", "docs"]) == 0 and capsys.readouterr().out == "search  Search the docs.\n"
         assert cli.main(["mcp", "call", "docs", "search", '{"q": "sandbox"}']) == 0
         assert capsys.readouterr().out == "found: sandbox\n"
@@ -154,26 +186,32 @@ def test_tools_are_listed_and_called_over_http_with_json_and_event_stream_answer
     last = seen[-1]
     assert last["method"] == "tools/call" and last["session"] == "s-1" and last["version"] == "2025-03-26"
 
+
 def test_a_tool_s_image_is_saved_and_its_path_is_what_the_model_gets(tmp_path):
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-    text = mcp.result_text({"content": [{"type": "text", "text": "a chart"},
-                                        {"type": "image", "data": png, "mimeType": "image/png"}]}, save_dir=tmp_path)
+    text = mcp.result_text(
+        {"content": [{"type": "text", "text": "a chart"}, {"type": "image", "data": png, "mimeType": "image/png"}]},
+        save_dir=tmp_path,
+    )
     assert text == f"a chart\n[image (image/png) saved to {tmp_path / 'image-2.png'}]"
     assert (tmp_path / "image-2.png").read_bytes().startswith(b"\x89PNG")
     assert mcp.result_text({"content": [], "structuredContent": {"n": 1}}) == '{\n "n": 1\n}'
 
+
 def test_a_session_is_told_the_servers_names_and_how_bash_reaches_them(tmp_path):
-    assert "<mcp_servers>" not in session.context_block(tmp_path)             # none set up: nothing is added
+    assert "<mcp_servers>" not in session.context_block(tmp_path)  # none set up: nothing is added
     fhl_config.save_setting("mcp_servers", {"files": {"command": "x"}, "docs": {"url": "http://y"}, "broken": {}})
     block = session.context_block(tmp_path)
     assert "<mcp_servers>" in block and "\n- files\n- docs\n</mcp_servers>" in block and "broken" not in block
     assert f"`{session.own_command()} mcp call <server> <tool> '<JSON arguments>'`" in block
     assert "<mcp_servers>" in session.context_block(tmp_path, project=False)  # the person's own, whatever the folder
 
+
 def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     from fakes import FakeResponses, call, say
 
     from fhl import control
+
     work = tmp_path / "work"
     work.mkdir()
     command = session.own_command() + """ mcp call files echo '{"text": "from the model"}'"""
@@ -191,9 +229,10 @@ def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
         srv.close()
     first = srv.requests[0]["input"][0]["content"][0]["text"]
     assert "<mcp_servers>" in first and "\n- files\n" in first
-    assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]          # no tool was added
+    assert [t["name"] for t in srv.requests[0]["tools"]] == ["bash"]  # no tool was added
     output = next(i["output"] for i in srv.requests[1]["input"] if i.get("type") == "function_call_output")
     assert output.startswith("from the model | roots: -32601 | token: secret-1\n[exit 0")
+
 
 def test_persistent_server_timeout_and_closed_stdout_report_mcp_error(tmp_path, capsys):
     if not hasattr(socket, "AF_UNIX"):
@@ -258,8 +297,9 @@ def test_persistent_server_timeout_and_closed_stdout_report_mcp_error(tmp_path, 
             if sock.exists():
                 try:
                     mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
-                except (OSError, mcp.McpError):
+                except OSError, mcp.McpError:
                     pass
+
 
 def test_sock_call_wraps_socket_and_decode_errors_as_mcp_error():
     if not hasattr(socket, "AF_UNIX"):

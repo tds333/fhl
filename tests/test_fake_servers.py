@@ -1,4 +1,5 @@
 """Fake model services should clean up promptly without weakening their HTTP or shutdown contracts."""
+
 import json
 import threading
 from http.client import HTTPConnection
@@ -9,12 +10,15 @@ from fake_providers import FakeAnthropic, FakeChat, text
 from fakes import SERVER_POLL_INTERVAL, FakeAuth, FakeResponses, say
 
 
-@pytest.mark.parametrize('factory', [
-    pytest.param(lambda: FakeResponses([[say('fixture reply')]]), id='responses'),
-    pytest.param(FakeAuth, id='auth'),
-    pytest.param(lambda: FakeAnthropic([[text('fixture reply')]]), id='anthropic'),
-    pytest.param(lambda: FakeChat([{'content': 'fixture reply'}]), id='chat'),
-])
+@pytest.mark.parametrize(
+    "factory",
+    [
+        pytest.param(lambda: FakeResponses([[say("fixture reply")]]), id="responses"),
+        pytest.param(FakeAuth, id="auth"),
+        pytest.param(lambda: FakeAnthropic([[text("fixture reply")]]), id="anthropic"),
+        pytest.param(lambda: FakeChat([{"content": "fixture reply"}]), id="chat"),
+    ],
+)
 def test_fake_server_responds_then_releases_its_socket_and_thread(monkeypatch, factory):
     polls, threads = [], []
     original = ThreadingHTTPServer.serve_forever
@@ -24,15 +28,19 @@ def test_fake_server_responds_then_releases_its_socket_and_thread(monkeypatch, f
         threads.append(threading.current_thread())
         original(httpd, poll_interval=poll_interval)
 
-    monkeypatch.setattr(ThreadingHTTPServer, 'serve_forever', serve)
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", serve)
     server = factory()
     connection = HTTPConnection(*server.httpd.server_address, timeout=5)
     try:
         if isinstance(server, FakeAuth):
-            connection.request('GET', '/.well-known/openid-configuration')
+            connection.request("GET", "/.well-known/openid-configuration")
         else:
-            connection.request('POST', '/', json.dumps({'model': 'fake', 'input': [], 'messages': []}),
-                               {'Content-Type': 'application/json'})
+            connection.request(
+                "POST",
+                "/",
+                json.dumps({"model": "fake", "input": [], "messages": []}),
+                {"Content-Type": "application/json"},
+            )
         response = connection.getresponse()
         assert response.status == 200 and response.read()
     finally:

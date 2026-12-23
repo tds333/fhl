@@ -1,4 +1,5 @@
 """Tests for a user status-line command shown above the terminal footer (issue #697)."""
+
 from __future__ import annotations
 
 import json
@@ -61,9 +62,9 @@ def test_periodic_status_refresh_has_a_one_second_floor():
 
 
 def test_status_line_settings_do_not_change_existing_hook_timeouts():
-    fhl_config.save_setting("hooks", {"post_turn": [
-        {"command": "echo ok", "timeout_s": t} for t in (0, -5, 0.2, 10, 300, "invalid")
-    ]})
+    fhl_config.save_setting(
+        "hooks", {"post_turn": [{"command": "echo ok", "timeout_s": t} for t in (0, -5, 0.2, 10, 300, "invalid")]}
+    )
     assert [spec["timeout_s"] for spec in hooks.configured("post_turn")] == [1, 1, 1, 10, 120, 15]
 
 
@@ -109,7 +110,7 @@ def test_status_line_takes_the_first_line_and_clears_on_error_or_timeout(tmp_pat
         state_file.write_text("slow")
         t0 = time.monotonic()
         runner.trigger()
-        assert time.monotonic() - t0 < 0.1                  # trigger() never blocks on a slow command
+        assert time.monotonic() - t0 < 0.1  # trigger() never blocks on a slow command
         wait_until(lambda: runner.line() is None, what="cleared on timeout")
 
         state_file.write_text("empty")
@@ -131,8 +132,9 @@ def test_status_line_refreshes_while_idle_and_not_during_a_turn(tmp_path):
         "p.write_text(str(n))\n"
         "print(f'tick-{n}')\n"
     )
-    fhl_config.save_setting("status_line", {"command": f"{sys.executable} {script}", "timeout_s": 2.0,
-                                         "refresh_s": 0.12})
+    fhl_config.save_setting(
+        "status_line", {"command": f"{sys.executable} {script}", "timeout_s": 2.0, "refresh_s": 0.12}
+    )
     busy = {"on": False}
     runner = hooks.StatusLineCommand(lambda: {"session": "s"}, cwd=tmp_path, idle=lambda: not busy["on"])
     try:
@@ -151,21 +153,30 @@ def test_status_line_refreshes_while_idle_and_not_during_a_turn(tmp_path):
 def test_tui_status_row_preserves_ansi_and_truncates_to_width():
     row = "\x1b]8;;https://example.com\x07link\x1b]8;;\x07\x07 \x1b[1;34m中文测试row\x1b[0m extra"
     host = SimpleNamespace(
-        busy=False, palette=style.PALETTES["dark"],
+        busy=False,
+        palette=style.PALETTES["dark"],
         footer_parts=lambda: ("gpt-6.1-sol", 0.42, "≈$1.23"),
         status_line_text=lambda: row,
-        activity=list, interrupt=lambda: None, on_paste=lambda d: d,
-        paste_image=lambda: None, expand_last=lambda: None, take_back=lambda: None,
+        activity=list,
+        interrupt=lambda: None,
+        on_paste=lambda d: d,
+        paste_image=lambda: None,
+        expand_last=lambda: None,
+        take_back=lambda: None,
     )
     area = tui.InputArea(
-        cast(Any, host), commands={"/help": "help"}, files=None, history=InMemoryHistory(),
+        cast(Any, host),
+        commands={"/help": "help"},
+        files=None,
+        history=InMemoryHistory(),
         style=style.pt_style(style.PALETTES["dark"]),
-        input=create_pipe_input().__enter__(), output=Sized(20),
+        input=create_pipe_input().__enter__(),
+        output=Sized(20),
     )
     rendered = area._status_row()
     assert "\n" not in plain(rendered)
     assert get_cwidth(plain(rendered)) <= 20
-    assert plain(rendered) == "link 中文测试row ext"[:get_cwidth(plain(rendered))]
+    assert plain(rendered) == "link 中文测试row ext"[: get_cwidth(plain(rendered))]
     assert "\x07" not in plain(rendered)
     # ANSI colors are preserved in the fragments
     assert any("ansiblue" in st and "bold" in st and t == "中" for st, t in rendered)
@@ -194,10 +205,19 @@ def test_interactive_status_line_runs_on_start_and_post_turn_without_model_visib
 
     srv = FakeResponses([[say("all good")]])
     try:
-        d = session.create(tmp_path, interactive=True, overrides={
-            "provider": "openai-responses", "api_base": srv.url, "api_key_env": "", "auth": "none",
-            "model": "gpt-6.1-sol", "reasoning_effort": "high", "context_window": 400000,
-        })
+        d = session.create(
+            tmp_path,
+            interactive=True,
+            overrides={
+                "provider": "openai-responses",
+                "api_base": srv.url,
+                "api_key_env": "",
+                "auth": "none",
+                "model": "gpt-6.1-sol",
+                "reasoning_effort": "high",
+                "context_window": 400000,
+            },
+        )
         drv = Driver(d, tmp_path, width=100)
         try:
             wait_until(lambda: bool(drv.app.status_line_text()), what="session start status line")
@@ -216,9 +236,18 @@ def test_interactive_status_line_runs_on_start_and_post_turn_without_model_visib
     assert len(seen_payloads) >= 2
     first, last = seen_payloads[0], seen_payloads[-1]
     assert set(first) == {
-        "session", "cwd", "model", "provider", "effort",
-        "last_context_tokens", "context_window", "input_tokens", "output_tokens",
-        "cost_usd", "elapsed_s", "status",
+        "session",
+        "cwd",
+        "model",
+        "provider",
+        "effort",
+        "last_context_tokens",
+        "context_window",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "elapsed_s",
+        "status",
     }
     assert first["session"] == d.name
     assert first["cwd"] == str(tmp_path)

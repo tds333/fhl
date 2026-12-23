@@ -9,7 +9,14 @@ from fhl import attachments
 
 
 def png(w: int, h: int, extra: int = 0) -> bytes:
-    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00" + b"\x00" * extra
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", 13)
+        + b"IHDR"
+        + struct.pack(">II", w, h)
+        + b"\x08\x02\x00\x00\x00"
+        + b"\x00" * extra
+    )
 
 
 def test_budget_uses_valid_limits_and_clamps():
@@ -69,8 +76,9 @@ def test_run_tool_builds_commands_and_maps_failures(tmp_path, monkeypatch):
     source, target = tmp_path / "in.png", tmp_path / "out.png"
     source.write_bytes(b"in")
     seen = []
-    monkeypatch.setattr(attachments.subprocess, "run", lambda cmd, **kw: (
-        seen.append(cmd), SimpleNamespace(returncode=0))[1])
+    monkeypatch.setattr(
+        attachments.subprocess, "run", lambda cmd, **kw: (seen.append(cmd), SimpleNamespace(returncode=0))[1]
+    )
     attachments._run_tool("sips", "/bin/sips", source, target, 100, 50, False)
     assert seen[-1][:4] == ["/bin/sips", "-s", "format", "png"]
     attachments._run_tool("sips", "/bin/sips", source, target, 100, 50, True)

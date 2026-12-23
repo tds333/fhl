@@ -16,21 +16,26 @@ BASE = "https://opencode.ai/zen/v1"
 GO_BASE = "https://opencode.ai/inference/go/openai/v1"
 MODEL = "deepseek-v4.1-flash"
 
+
 class TTY(io.StringIO):
     def isatty(self):
         return True
+
 
 @pytest.fixture(autouse=True)
 def no_opencode_keys(monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
 
+
 def login(monkeypatch, *args, key=KEY, tty=False):
     monkeypatch.setattr(sys, "stdin", (TTY if tty else io.StringIO)(key + "\n"))
     return cli.main(["login", *args])
 
+
 def new_config(tmp_path):
     return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+
 
 def test_default_sessions_fall_back_to_opencode_zen_with_a_free_deepseek_model(tmp_path):
     cfg = fhl_config.new_config(tmp_path, interactive=True)
@@ -39,6 +44,7 @@ def test_default_sessions_fall_back_to_opencode_zen_with_a_free_deepseek_model(t
     assert cfg["model"] == "deepseek-v4.1-flash"
     assert "OpenCode Zen API key" in (fhl_config.credentials_problem(cfg) or "")
     assert "fhl login opencode-zen" in (fhl_config.credentials_problem(cfg) or "")
+
 
 def test_login_opencode_zen_saves_key_and_uses_chat_preset(tmp_path, monkeypatch, capsys):
     assert login(monkeypatch, "opencode-zen") == 0
@@ -49,6 +55,7 @@ def test_login_opencode_zen_saves_key_and_uses_chat_preset(tmp_path, monkeypatch
     assert cfg["provider"] == providers.CHAT and cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
     assert cfg["api_base"] == BASE and cfg["model"] == MODEL
     assert fhl_config.credentials_problem(cfg) is None
+
 
 def test_opencode_zen_and_go_are_separate_connections_with_separate_keys(monkeypatch):
     assert login(monkeypatch, "opencode-go", key=GO_KEY) == 0
@@ -66,16 +73,19 @@ def test_opencode_zen_and_go_are_separate_connections_with_separate_keys(monkeyp
     assert connections.label(configs["OpenCode Go"]) == "OpenCode Go"
     assert connections.label(configs["OpenCode Zen"]) == "OpenCode Zen"
 
+
 def test_logging_out_of_zen_keeps_the_go_key(monkeypatch):
     assert login(monkeypatch, "opencode-go", key=GO_KEY) == 0
     assert login(monkeypatch, "opencode-zen", key=KEY) == 0
     assert cli.main(["logout", "opencode-zen"]) == 0
     assert auth.Store().api_keys() == {"OPENCODE_API_KEY": GO_KEY}
 
+
 def test_zen_login_copies_the_existing_go_key_when_piped_a_blank_line(monkeypatch):
     assert login(monkeypatch, "opencode-go", key=GO_KEY) == 0
     assert login(monkeypatch, "opencode-zen", key="") == 0
     assert auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == GO_KEY
+
 
 def test_zen_login_offers_the_existing_go_key_on_a_terminal(monkeypatch):
     assert login(monkeypatch, "opencode-go", key=GO_KEY) == 0
@@ -83,21 +93,29 @@ def test_zen_login_offers_the_existing_go_key_on_a_terminal(monkeypatch):
     assert auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == GO_KEY
     assert fhl_config.load_settings()["api_base"] == BASE
 
+
 def test_zen_login_needs_no_copy_offer_without_a_go_key(tmp_path, monkeypatch, capsys):
     assert login(monkeypatch, "opencode-zen", key=KEY) == 0
     assert auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == KEY
     assert "OpenCode Go" not in capsys.readouterr().out
+
 
 def test_opencode_zen_is_listed_as_a_branded_service_preset():
     presets = {p["id"]: p for p in connections.overview()["presets"]}
     preset = presets["opencode-zen"]
     assert preset["name"] == "OpenCode Zen"
     assert preset["config"] == {
-        "provider": providers.CHAT, "api_key_env": "OPENCODE_ZEN_API_KEY", "api_base": BASE,
-        "model": MODEL, "auth": "api_key",
+        "provider": providers.CHAT,
+        "api_key_env": "OPENCODE_ZEN_API_KEY",
+        "api_base": BASE,
+        "model": MODEL,
+        "auth": "api_key",
     }
     assert preset["key_copy"] == {
-        "service": "opencode-go", "name": "OpenCode Go", "variable": "OPENCODE_API_KEY", "present": False,
+        "service": "opencode-go",
+        "name": "OpenCode Go",
+        "variable": "OPENCODE_API_KEY",
+        "present": False,
     }
     auth.Store().set_api_key("OPENCODE_API_KEY", GO_KEY)
     presets = {p["id"]: p for p in connections.overview()["presets"]}
@@ -108,6 +126,7 @@ def test_opencode_zen_is_listed_as_a_branded_service_preset():
     settings = fhl_config.load_settings()
     assert settings["provider"] == providers.CHAT and settings["api_base"] == BASE
     assert settings["api_key_env"] == "OPENCODE_ZEN_API_KEY" and settings["model"] == MODEL
+
 
 def test_a_connection_can_copy_the_go_key_server_side(monkeypatch):
     auth.Store().set_api_key("OPENCODE_API_KEY", GO_KEY)

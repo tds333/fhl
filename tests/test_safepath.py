@@ -90,7 +90,7 @@ def test_write_bytes_replaces_links_and_directories_without_touching_targets(tmp
 def test_remove_handles_missing_files_links_and_directories(tmp_path):
     root = tmp_path / "root"
     root.mkdir()
-    safepath.remove(root, root / "missing")                    # no-op
+    safepath.remove(root, root / "missing")  # no-op
     file = root / "file.txt"
     file.write_text("x", encoding="utf-8")
     safepath.remove(root, file)

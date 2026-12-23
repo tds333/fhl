@@ -57,7 +57,9 @@ def test_find_npm_uses_path_or_the_node_sibling(tmp_path, monkeypatch):
 def test_install_codex_handles_missing_npm_timeouts_errors_and_results(monkeypatch):
     monkeypatch.setattr(limits, "find_npm", lambda: None)
     assert limits.install_codex() == {
-        "ok": False, "detail": "npm was not found. Install Node.js first, then try again."}
+        "ok": False,
+        "detail": "npm was not found. Install Node.js first, then try again.",
+    }
 
     monkeypatch.setattr(limits, "find_npm", lambda: "/usr/bin/npm")
 
@@ -73,24 +75,34 @@ def test_install_codex_handles_missing_npm_timeouts_errors_and_results(monkeypat
     monkeypatch.setattr(limits.subprocess, "run", fail)
     assert limits.install_codex() == {"ok": False, "detail": "cannot run npm"}
 
-    monkeypatch.setattr(limits.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
-        a[0], 0, stdout="", stderr="one\ntwo\nthree\nfour\nfive\nsix\nseven"))
+    monkeypatch.setattr(
+        limits.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            a[0], 0, stdout="", stderr="one\ntwo\nthree\nfour\nfive\nsix\nseven"
+        ),
+    )
     monkeypatch.setattr(limits, "find_codex", lambda: "/usr/bin/codex")
     got = limits.install_codex()
     assert got == {"ok": True, "detail": "two\nthree\nfour\nfive\nsix\nseven"}
 
-    monkeypatch.setattr(limits.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
-        a[0], 1, stdout="failed output", stderr=""))
+    monkeypatch.setattr(
+        limits.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a[0], 1, stdout="failed output", stderr=""),
+    )
     assert limits.install_codex() == {"ok": False, "detail": "failed output"}
 
 
 def test_rpc_exchanges_json_lines_and_kills_the_server(monkeypatch):
-    proc = FakeProc([
-        json.dumps({"id": 0, "result": {"ok": True}}),
-        "not json",
-        json.dumps({"id": 1, "result": {"answer": 1}}),
-        json.dumps({"id": 2, "result": {"answer": 2}}),
-    ])
+    proc = FakeProc(
+        [
+            json.dumps({"id": 0, "result": {"ok": True}}),
+            "not json",
+            json.dumps({"id": 1, "result": {"answer": 1}}),
+            json.dumps({"id": 2, "result": {"answer": 2}}),
+        ]
+    )
     seen = []
     monkeypatch.setattr(limits.subprocess, "Popen", lambda command, **kw: (seen.append((command, kw)), proc)[1])
     result = limits._rpc(["/bin/codex", "app-server"], [("first", {"x": 1}), ("second", None)], 3)
@@ -139,8 +151,11 @@ def test_chatgpt_reports_each_state(monkeypatch, case):
         assert got["state"] == "error" and got["detail"] == "boom"
         return
     if case in ("signed_out", "error", "empty"):
-        error = {"message": "401 Unauthorized\nsecond line"} if case == "signed_out" else (
-            {"message": "other failure"} if case == "error" else None)
+        error = (
+            {"message": "401 Unauthorized\nsecond line"}
+            if case == "signed_out"
+            else ({"message": "other failure"} if case == "error" else None)
+        )
         payload = {"error": error} if error is not None else {"result": {"rateLimits": {"planType": "plus"}}}
         monkeypatch.setattr(limits, "_rpc", lambda *a: [{"result": {}}, payload])
         got = limits.chatgpt()

@@ -9,12 +9,15 @@ from fhl import hooks
 
 
 def test_configured_parses_strings_dicts_lists_and_clamps_timeouts():
-    fhl_config.save_setting("hooks", {
-        "pre_bash": [" echo hi ", {"command": "check", "timeout_s": 1000}, {"command": "x", "timeout_s": "bad"}],
-        "post_bash": "notify",
-        "post_turn": {"command": "single", "timeout_s": 0},
-        "ignored": [5, {"command": " "}, ""],
-    })
+    fhl_config.save_setting(
+        "hooks",
+        {
+            "pre_bash": [" echo hi ", {"command": "check", "timeout_s": 1000}, {"command": "x", "timeout_s": "bad"}],
+            "post_bash": "notify",
+            "post_turn": {"command": "single", "timeout_s": 0},
+            "ignored": [5, {"command": " "}, ""],
+        },
+    )
     assert hooks.configured("pre_bash") == [
         {"command": "echo hi", "timeout_s": 15.0},
         {"command": "check", "timeout_s": 120.0},

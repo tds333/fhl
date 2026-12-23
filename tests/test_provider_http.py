@@ -44,10 +44,11 @@ def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, pr
     assert meta(h)["finish_summary"] == "ok"
     assert len(srv.headers) == 1
     headers = {k.lower(): v for k, v in srv.headers[0].items()}
-    assert headers["user-agent"] == f"fhl/{package_version("fhl")}"
+    assert headers["user-agent"] == f"fhl/{package_version('fhl')}"
     assert headers["content-type"] == "application/json"
     path = "/chat/completions" if provider == "openai-chat" else "/responses"
     assert srv.paths == ["/v1" + path]
+
 
 @pytest.mark.parametrize("header_name", [None, "User-Agent", "user-agent", "USER-AGENT", "uSeR-aGeNt"])
 def test_post_user_agent_preserves_explicit_headers_and_uses_running_version(tmp_path, header_name):
@@ -77,6 +78,7 @@ def test_post_user_agent_preserves_explicit_headers_and_uses_running_version(tmp
     assert srv.headers[0]["content-type"] == "application/json"
     assert srv.requests == [body]
 
+
 def test_post_user_agent_does_not_hide_unrelated_forbidden_errors(tmp_path):
     def respond(handler, index, body):
         send_json(handler, 403, {"error": {"message": "permission denied"}})
@@ -89,7 +91,8 @@ def test_post_user_agent_does_not_hide_unrelated_forbidden_errors(tmp_path):
         srv.close()
     assert error.value.status == 403 and "permission denied" in error.value.body
     assert len(srv.requests) == 1
-    assert srv.headers[0]["user-agent"] == f"fhl/{package_version("fhl")}"
+    assert srv.headers[0]["user-agent"] == f"fhl/{package_version('fhl')}"
+
 
 @pytest.mark.parametrize("effort", ["none", "low"])
 def test_mistral_hosted_deepseek_passes_strict_schema_and_tool_round_trip(tmp_path, monkeypatch, effort):
@@ -108,8 +111,13 @@ def test_mistral_hosted_deepseek_passes_strict_schema_and_tool_round_trip(tmp_pa
 
     monkeypatch.setattr(providers, "_post", local_post)
     try:
-        h = make_session(tmp_path, "https://api.mistral.ai/v1", provider="openai-chat",
-                         model="deepseek-v4-1-flash-1017", reasoning_effort=effort)
+        h = make_session(
+            tmp_path,
+            "https://api.mistral.ai/v1",
+            provider="openai-chat",
+            model="deepseek-v4-1-flash-1017",
+            reasoning_effort=effort,
+        )
         assert runtime.Agent(h).run() == 0
     finally:
         srv.close()
@@ -120,6 +128,7 @@ def test_mistral_hosted_deepseek_passes_strict_schema_and_tool_round_trip(tmp_pa
     tool = next(m for m in messages if m["role"] == "tool")
     call = next(m for m in messages if m.get("tool_calls"))["tool_calls"][0]
     assert tool["tool_call_id"] == call["id"] and "fhl-check" in tool["content"]
+
 
 @pytest.fixture
 def gateway():
@@ -151,12 +160,16 @@ def gateway():
         httpd.shutdown()
         httpd.server_close()
 
+
 def test_model_list_and_sign_in_requests_pass_the_gateway_check(gateway):
     url, seen = gateway
     assert auth.get_json(f"{url}/v1/models", "key") == {"data": [{"id": "m1"}]}
     assert auth.post_form(f"{url}/oauth/token", {"grant_type": "refresh_token"}) == {"data": [{"id": "m1"}]}
-    assert seen == [("GET", "/v1/models", f"fhl/{package_version("fhl")}"),
-                    ("POST", "/oauth/token", f"fhl/{package_version("fhl")}")]
+    assert seen == [
+        ("GET", "/v1/models", f"fhl/{package_version('fhl')}"),
+        ("POST", "/oauth/token", f"fhl/{package_version('fhl')}"),
+    ]
+
 
 def test_reasoning_check_sends_the_user_agent(tmp_path):
     srv = FakeResponses([[say("17:45")], [say("17:45")]])
@@ -165,4 +178,4 @@ def test_reasoning_check_sends_the_user_agent(tmp_path):
     finally:
         srv.close()
     agents = [{k.lower(): v for k, v in h.items()}.get("user-agent") for h in srv.headers]
-    assert agents == [f"fhl/{package_version("fhl")}"] * 2
+    assert agents == [f"fhl/{package_version('fhl')}"] * 2

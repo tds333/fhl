@@ -17,11 +17,19 @@ from fhl import session
 
 class Peer:
     def __init__(self):
-        env = {k: v for k, v in os.environ.items()
-               if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))
+        }
         env["ACP_TEST_KEY"] = "offline-test"
-        self.proc = subprocess.Popen([sys.executable, "-m", "fhl", "acp"], env=env,
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "fhl", "acp"],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
         assert self.proc.stdin is not None and self.proc.stdout is not None and self.proc.stderr is not None
         self.stdin, self.stdout, self.stderr = self.proc.stdin, self.proc.stdout, self.proc.stderr
         self.inbox = queue.Queue()
@@ -49,7 +57,7 @@ class Peer:
     def until(self, predicate, timeout=15):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            msg = self.inbox.get(timeout=max(.01, deadline - time.monotonic()))
+            msg = self.inbox.get(timeout=max(0.01, deadline - time.monotonic()))
             self.seen.append(msg)
             assert not msg.get("invalid_stdout"), msg
             assert not msg.get("eof"), self.stderr.read().decode()
@@ -87,6 +95,7 @@ class Peer:
         assert "Traceback" not in err, err
         assert self.proc.returncode == 0, err
 
+
 @pytest.fixture
 def peers():
     made = []
@@ -100,13 +109,26 @@ def peers():
     for peer in made:
         peer.close()
 
+
 def configure(srv):
-    fhl_config.write_settings({"api_base": srv.url, "provider": "openai-responses", "api_key_env": "ACP_TEST_KEY",
-                            "model": "offline", "session_titles": "off"})
+    fhl_config.write_settings(
+        {
+            "api_base": srv.url,
+            "provider": "openai-responses",
+            "api_key_env": "ACP_TEST_KEY",
+            "model": "offline",
+            "session_titles": "off",
+        }
+    )
+
 
 def updates(peer, kind):
-    return [m["params"]["update"] for m in peer.seen if m.get("method") == "session/update"
-            and m["params"]["update"]["sessionUpdate"] == kind]
+    return [
+        m["params"]["update"]
+        for m in peer.seen
+        if m.get("method") == "session/update" and m["params"]["update"]["sessionUpdate"] == kind
+    ]
+
 
 def test_initialize_validation_and_stdout(peers, tmp_path):
     peer = peers()
@@ -123,9 +145,11 @@ def test_initialize_validation_and_stdout(peers, tmp_path):
     assert (session.sessions_dir() / sid / "config.json").is_file()
     assert not json.loads((session.sessions_dir() / sid / "config.json").read_text())["project_instructions"]
 
+
 def test_prompt_bash_stream_and_reload(peers, tmp_path):
-    srv = FakeResponses([[call("bash", 1, command="printf acp-demo > result.txt; printf running")],
-                         [say("Done ✓")], [say("Resumed")]])
+    srv = FakeResponses(
+        [[call("bash", 1, command="printf acp-demo > result.txt; printf running")], [say("Done ✓")], [say("Resumed")]]
+    )
     configure(srv)
     try:
         peer = peers()
@@ -149,6 +173,7 @@ def test_prompt_bash_stream_and_reload(peers, tmp_path):
     finally:
         srv.close()
 
+
 def test_cancel_running_command_and_continue(peers, tmp_path):
     command = "echo $$ > command.pid; printf started; sleep 20; touch should-not-exist"
     srv = FakeResponses([[call("bash", 1, command=command)], [say("Again")]])
@@ -159,9 +184,13 @@ def test_cancel_running_command_and_continue(peers, tmp_path):
         sid = peer.new(tmp_path)
         rid = peer.prompt(sid, "wait")
         peer.until(lambda m: m.get("params", {}).get("update", {}).get("sessionUpdate") == "tool_call")
-        peer.until(lambda m: any(c.get("content", {}).get("text") == "started"
-                                 for c in m.get("params", {}).get("update", {}).get("content", [])
-                                 if isinstance(c, dict)))
+        peer.until(
+            lambda m: any(
+                c.get("content", {}).get("text") == "started"
+                for c in m.get("params", {}).get("update", {}).get("content", [])
+                if isinstance(c, dict)
+            )
+        )
         pid = int((tmp_path / "command.pid").read_text())
         os.kill(pid, 0)
         busy = peer.response(peer.prompt(sid, "must not steer"))
@@ -175,22 +204,33 @@ def test_cancel_running_command_and_continue(peers, tmp_path):
     finally:
         srv.close()
 
+
 def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypatch):
     import shlex
 
     from test_mcp import STDIO_SERVER
+
     script = tmp_path / "mcp.py"
     script.write_text(STDIO_SERVER)
     # The host's literal ${...} must not be expanded using the agent's environment.
     monkeypatch.setenv("LOCAL_VALUE", "must-not-expand")
-    command = session.own_command() + ' mcp call host echo ' + shlex.quote('{"text": "from ACP"}')
+    command = session.own_command() + " mcp call host echo " + shlex.quote('{"text": "from ACP"}')
     srv = FakeResponses([[call("bash", 1, command=command)], [say("Called host")]])
     configure(srv)
     try:
         peer = peers()
         peer.initialize()
-        sid = peer.new(tmp_path, [{"name": "host", "command": sys.executable, "args": [str(script)],
-                                   "env": [{"name": "FAKE_TOKEN", "value": "${LOCAL_VALUE}"}]}])
+        sid = peer.new(
+            tmp_path,
+            [
+                {
+                    "name": "host",
+                    "command": sys.executable,
+                    "args": [str(script)],
+                    "env": [{"name": "FAKE_TOKEN", "value": "${LOCAL_VALUE}"}],
+                }
+            ],
+        )
         assert peer.response(peer.prompt(sid, "use host"))["result"]["stopReason"] == "end_turn"
         output = next(i["output"] for i in srv.requests[1]["input"] if i.get("type") == "function_call_output")
         assert "from ACP | roots: -32601 | token: ${LOCAL_VALUE}" in output
@@ -203,11 +243,13 @@ def test_session_mcp_stdio_is_real_private_and_literal(peers, tmp_path, monkeypa
         assert "mcp_servers" not in fhl_config.load_settings()
         peer.close()
         env = {**os.environ, "FHL_SESSION": str(directory)}
-        result = subprocess.run([sys.executable, "-m", "fhl", "mcp", "tools", "host"],
-                                env=env, capture_output=True, timeout=5, check=False)
+        result = subprocess.run(
+            [sys.executable, "-m", "fhl", "mcp", "tools", "host"], env=env, capture_output=True, timeout=5, check=False
+        )
         assert result.returncode == 1 and b"reconnect" in result.stderr
     finally:
         srv.close()
+
 
 def test_image_and_embedded_context_survive_reload(peers, tmp_path):
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
@@ -217,9 +259,11 @@ def test_image_and_embedded_context_survive_reload(peers, tmp_path):
         peer = peers()
         peer.initialize()
         sid = peer.new(tmp_path)
-        blocks = [{"type": "image", "mimeType": "image/png", "data": png},
-                  {"type": "resource", "resource": {"uri": "file:///demo.py", "text": "print('demo')"}},
-                  {"type": "resource_link", "uri": "file:///reference.md", "name": "reference"}]
+        blocks = [
+            {"type": "image", "mimeType": "image/png", "data": png},
+            {"type": "resource", "resource": {"uri": "file:///demo.py", "text": "print('demo')"}},
+            {"type": "resource_link", "uri": "file:///reference.md", "name": "reference"},
+        ]
         peer.request("session/prompt", {"sessionId": sid, "prompt": blocks})
         parts = srv.requests[0]["input"][0]["content"]
         assert any(p["type"] == "input_image" for p in parts)
@@ -232,6 +276,7 @@ def test_image_and_embedded_context_survive_reload(peers, tmp_path):
     finally:
         srv.close()
 
+
 def test_load_refreshes_only_session_mcp_names(peers, tmp_path):
     srv = FakeResponses([[say("First")], [say("Second")], [say("Third")]])
     configure(srv)
@@ -242,8 +287,7 @@ def test_load_refreshes_only_session_mcp_names(peers, tmp_path):
         peer.initialize()
         sid = peer.new(tmp_path, [spec])
         peer.response(peer.prompt(sid, "one"))
-        peer.request("session/load", {"sessionId": sid, "cwd": str(tmp_path),
-                                      "mcpServers": [{**spec, "name": "new"}]})
+        peer.request("session/load", {"sessionId": sid, "cwd": str(tmp_path), "mcpServers": [{**spec, "name": "new"}]})
         peer.response(peer.prompt(sid, "two"))
         latest = [i for i in srv.requests[1]["input"] if i.get("role") == "user"][-1]["content"][0]["text"]
         assert "\n- new\n" in latest and "\n- old\n" not in latest and latest.endswith("two")
@@ -255,12 +299,13 @@ def test_load_refreshes_only_session_mcp_names(peers, tmp_path):
     finally:
         srv.close()
 
+
 def test_load_replays_a_history_longer_than_the_output_queue(peers, tmp_path):
     peer = peers()
     peer.initialize()
     sid = peer.new(tmp_path)
     peer.close()
-    turns = 150                      # 300 replayed messages, more than the 128 the output queue holds at once
+    turns = 150  # 300 replayed messages, more than the 128 the output queue holds at once
     with open(session.sessions_dir() / sid / "log" / "journal.jsonl", "a", encoding="utf-8") as f:
         for n in range(turns):
             f.write(json.dumps({"kind": "user", "text": f"question {n}"}) + "\n")
@@ -273,13 +318,18 @@ def test_load_replays_a_history_longer_than_the_output_queue(peers, tmp_path):
     assert asked == [f"question {n}" for n in range(turns)]
     assert answered == [f"answer {n}" for n in range(turns)]
 
+
 def test_prompt_rejects_bad_content_and_load_rejects_traversal(peers, tmp_path):
     peer = peers()
     peer.initialize()
     sid = peer.new(tmp_path)
-    for blocks in ([], [{"type": "audio", "data": "AA==", "mimeType": "audio/wav"}],
-                   [{"type": "image", "data": "not base64", "mimeType": "image/png"}],
-                   [{"type": "text", "text": 1}], [{"type": "resource", "resource": {}}]):
+    for blocks in (
+        [],
+        [{"type": "audio", "data": "AA==", "mimeType": "audio/wav"}],
+        [{"type": "image", "data": "not base64", "mimeType": "image/png"}],
+        [{"type": "text", "text": 1}],
+        [{"type": "resource", "resource": {}}],
+    ):
         reply = peer.response(peer.send("session/prompt", {"sessionId": sid, "prompt": blocks}))
         assert reply["error"]["code"] == -32602
     for bad in ("../elsewhere", "..", "/tmp", "not-found"):
@@ -289,8 +339,10 @@ def test_prompt_rejects_bad_content_and_load_rejects_traversal(peers, tmp_path):
     assert reply["error"]["code"] == -32602
     assert peer.response(peer.prompt(sid, "no credentials"))["error"]["code"] == -32000
 
+
 def test_cancel_model_wait_and_stream_then_continue(peers, tmp_path, monkeypatch):
     import fakes
+
     original = fakes.stream_events
     entered, release = threading.Event(), threading.Event()
     count = 0
@@ -322,6 +374,7 @@ def test_cancel_model_wait_and_stream_then_continue(peers, tmp_path, monkeypatch
         release.set()
         srv.close()
 
+
 def test_eof_during_a_command_stops_it(peers, tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 20; touch should-not-exist")]])
     configure(srv)
@@ -336,8 +389,10 @@ def test_eof_during_a_command_stops_it(peers, tmp_path):
     finally:
         srv.close()
 
+
 def test_two_prompts_run_concurrently_with_distinct_cwds_and_mcp(peers, tmp_path):
     from test_acp_mcp import http_server
+
     barrier = threading.Barrier(2)
     command = session.own_command() + ' mcp call host echo "{}"; pwd > cwd.txt'
 
@@ -364,8 +419,9 @@ def test_two_prompts_run_concurrently_with_distinct_cwds_and_mcp(peers, tmp_path
                 assert msg["result"]["stopReason"] == "end_turn"
                 pending.remove(msg["id"])
             for provider, word, folder in ((left, "left-only", a), (right, "right-only", b)):
-                output = next(i["output"] for i in provider.requests[1]["input"]
-                              if i.get("type") == "function_call_output")
+                output = next(
+                    i["output"] for i in provider.requests[1]["input"] if i.get("type") == "function_call_output"
+                )
                 assert word in output
                 assert (folder / "cwd.txt").read_text().strip() == str(folder)
             assert {m["params"]["sessionId"] for m in peer.seen if m.get("method") == "session/update"} == {sid1, sid2}
@@ -373,9 +429,10 @@ def test_two_prompts_run_concurrently_with_distinct_cwds_and_mcp(peers, tmp_path
         left.close()
         right.close()
 
+
 def test_bad_json_notifications_and_large_frame(peers):
     peer = peers()
-    peer.proc.stdin.write(b'{bad json}\n[]\n')
+    peer.proc.stdin.write(b"{bad json}\n[]\n")
     peer.proc.stdin.flush()
     assert peer.until(lambda m: m.get("error", {}).get("code") == -32700)["id"] is None
     assert peer.until(lambda m: m.get("error", {}).get("code") == -32600)["id"] is None
@@ -389,6 +446,7 @@ def test_bad_json_notifications_and_large_frame(peers):
     peer.proc.stdin.flush()
     assert peer.until(lambda m: m.get("error", {}).get("code") == -32600)["id"] is None
     peer.close()
+
 
 def test_cancel_while_waiting_for_model_response(peers, tmp_path):
     entered, release = threading.Event(), threading.Event()
@@ -414,11 +472,18 @@ def test_cancel_while_waiting_for_model_response(peers, tmp_path):
         release.set()
         srv.close()
 
+
 def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
-    env = {k: v for k, v in os.environ.items()
-           if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))}
-    proc = subprocess.Popen([sys.executable, "-m", "fhl", "acp"], env=env,
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    env = {
+        k: v for k, v in os.environ.items() if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "fhl", "acp"],
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     assert proc.stdin is not None and proc.stderr is not None
     try:
         payload = b'{"jsonrpc":"2.0","id":1,"method":"unknown"}\n' * 2000
@@ -434,10 +499,12 @@ def test_a_client_that_does_not_read_stdout_cannot_hold_the_agent_open():
             proc.kill()
         proc.wait()
 
+
 def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
     import fcntl
 
     from fhl import acp, control
+
     srv = FakeResponses([[say("sent the second time")]])
     configure(srv)
     out = []
@@ -448,7 +515,7 @@ def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
         deadline = time.monotonic() + 10
         while not any(m.get("id") == rid for m in out):
             assert time.monotonic() < deadline, "ACP response did not arrive"
-            time.sleep(.01)
+            time.sleep(0.01)
         return next(m for m in out if m.get("id") == rid)
 
     try:
@@ -478,15 +545,18 @@ def test_a_prompt_another_process_took_first_is_reported_as_not_sent(tmp_path):
         server.close()
         srv.close()
 
+
 def test_a_sender_waiting_for_room_is_released_when_the_client_stops_reading(monkeypatch):
     from fhl import acp
-    read_end, write_end = os.pipe()                    # a client that never reads: the pipe fills, then nothing moves
+
+    read_end, write_end = os.pipe()  # a client that never reads: the pipe fills, then nothing moves
     monkeypatch.setattr(sys, "stdout", os.fdopen(write_end, "w"))
-    monkeypatch.setattr(acp.Stdio, "STALL_S", .3)
+    monkeypatch.setattr(acp.Stdio, "STALL_S", 0.3)
     wire = acp.Stdio()
     # far more than the pipe and the queue hold; in a thread, so that a sender left waiting fails the test, not hangs it
-    sender = threading.Thread(target=lambda: [wire.send({"n": n, "text": "x" * 1000}) for n in range(1000)],
-                              daemon=True)
+    sender = threading.Thread(
+        target=lambda: [wire.send({"n": n, "text": "x" * 1000}) for n in range(1000)], daemon=True
+    )
     try:
         sender.start()
         sender.join(3)
@@ -497,11 +567,13 @@ def test_a_sender_waiting_for_room_is_released_when_the_client_stops_reading(mon
         os.close(read_end)
         sys.stdout.close()
 
+
 @pytest.mark.parametrize("event", ["retry", "transport_fallback"])
 def test_retry_notice_separates_repeated_partial_text_without_echoing_errors(tmp_path, event):
     from types import SimpleNamespace
 
     from fhl.acp import Conversation
+
     messages = []
     ctl = SimpleNamespace(dir=tmp_path, listeners=[])
     conv = Conversation(ctl, None, messages.append)  # ty: ignore[invalid-argument-type]

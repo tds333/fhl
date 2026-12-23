@@ -15,18 +15,26 @@ def add(name, config, default=False):
     assert result["ok"]
     return result["id"]
 
+
 def test_provider_switches_the_session_and_new_sessions_to_a_saved_connection(tmp_path):
-    first = add("First", {"provider": providers.CHAT, "api_base": "https://first.example/v1",
-                          "model": "first-model", "auth": "none"})
-    add("Second", {"provider": providers.CHAT, "api_base": "https://second.example/v1",
-                   "model": "second-model", "auth": "none"}, default=True)
+    first = add(
+        "First",
+        {"provider": providers.CHAT, "api_base": "https://first.example/v1", "model": "first-model", "auth": "none"},
+    )
+    add(
+        "Second",
+        {"provider": providers.CHAT, "api_base": "https://second.example/v1", "model": "second-model", "auth": "none"},
+        default=True,
+    )
     work = tmp_path / "work"
     work.mkdir()
     drv = Session(session.create(work, interactive=True), work)
     drv.back()
     drv.send("/provider First\r")
-    wait_until(lambda: drv.app.agent.cfg.get("api_base") == "https://first.example/v1"
-               and "Provider: First" in drv.out, what="the provider switch")
+    wait_until(
+        lambda: drv.app.agent.cfg.get("api_base") == "https://first.example/v1" and "Provider: First" in drv.out,
+        what="the provider switch",
+    )
     drv.back()
     cfg = drv.app.agent.cfg
     assert cfg["api_base"] == "https://first.example/v1" and cfg["model"] == "first-model"
@@ -36,11 +44,17 @@ def test_provider_switches_the_session_and_new_sessions_to_a_saved_connection(tm
     assert "Provider: First" in drv.out
     drv.quit()
 
+
 def test_provider_picker_switches_to_the_picked_connection(tmp_path):
-    add("First", {"provider": providers.CHAT, "api_base": "https://first.example/v1",
-                  "model": "first-model", "auth": "none"})
-    add("Second", {"provider": providers.CHAT, "api_base": "https://second.example/v1",
-                   "model": "second-model", "auth": "none"}, default=True)
+    add(
+        "First",
+        {"provider": providers.CHAT, "api_base": "https://first.example/v1", "model": "first-model", "auth": "none"},
+    )
+    add(
+        "Second",
+        {"provider": providers.CHAT, "api_base": "https://second.example/v1", "model": "second-model", "auth": "none"},
+        default=True,
+    )
     work = tmp_path / "work"
     work.mkdir()
     drv = Session(session.create(work, interactive=True), work)
@@ -55,12 +69,24 @@ def test_provider_picker_switches_to_the_picked_connection(tmp_path):
     assert "Provider: First" in drv.out
     drv.quit()
 
+
 def test_provider_moves_the_session_to_another_api_format(tmp_path):
     auth.Store().set_api_key("ANTHROPIC_API_KEY", "fixture-account-only")
-    add("Fast", {"provider": providers.CHAT, "api_base": "https://fast.example/v1",
-                 "model": "fast-model", "auth": "none"}, default=True)
-    add("Claude", {"provider": providers.ANTHROPIC, "api_base": "https://api.anthropic.com",
-                   "model": "claude-sonnet-5-5", "auth": "api_key", "api_key_env": "ANTHROPIC_API_KEY"})
+    add(
+        "Fast",
+        {"provider": providers.CHAT, "api_base": "https://fast.example/v1", "model": "fast-model", "auth": "none"},
+        default=True,
+    )
+    add(
+        "Claude",
+        {
+            "provider": providers.ANTHROPIC,
+            "api_base": "https://api.anthropic.com",
+            "model": "claude-sonnet-5-5",
+            "auth": "api_key",
+            "api_key_env": "ANTHROPIC_API_KEY",
+        },
+    )
     work = tmp_path / "work"
     work.mkdir()
     drv = Session(session.create(work, interactive=True), work)

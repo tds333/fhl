@@ -19,6 +19,7 @@ from fhl.runtime import auth
 
 PRIVATE = "fixture-private-response"
 
+
 @pytest.fixture
 def model_service():
     release = threading.Event()
@@ -34,8 +35,7 @@ def model_service():
             if srv.silent:
                 release.wait(15)
                 return
-            data = json.dumps({"type": "error", "error": {
-                "type": "authentication_error", "message": PRIVATE}}).encode()
+            data = json.dumps({"type": "error", "error": {"type": "authentication_error", "message": PRIVATE}}).encode()
             self.send_response(srv.status, PRIVATE)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -58,10 +58,13 @@ def model_service():
         thread.join(timeout=2)
         assert all(path.startswith("/v1/models") for path in paths), paths
 
+
 def command():
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
-    return subprocess.run([sys.executable, "-m", "fhl", "models"],
-                          capture_output=True, text=True, env=env, timeout=12, check=False)
+    return subprocess.run(
+        [sys.executable, "-m", "fhl", "models"], capture_output=True, text=True, env=env, timeout=12, check=False
+    )
+
 
 def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     fhl_config.write_settings({"provider": "openai-responses", "auth": "chatgpt"})
@@ -73,6 +76,7 @@ def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
             bound.apply_defaults()
             calls.append((name, bound.arguments["timeout"]))
             return result
+
         return wrapped
 
     monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
@@ -82,4 +86,3 @@ def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     assert cli.cmd_models(argparse.Namespace(provider=None, sync=False)) == 0
     assert calls == [("token", 60), ("list", 5), ("metadata", 5)]
     assert not capsys.readouterr().err
-

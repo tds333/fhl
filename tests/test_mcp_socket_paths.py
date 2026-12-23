@@ -14,6 +14,7 @@ def test_unicode_home_uses_the_short_socket_fallback(monkeypatch):
     assert path.parent == Path("/tmp")
     assert len(os.fsencode(path)) <= 96
 
+
 def test_short_ascii_home_keeps_its_private_socket_directory(monkeypatch):
     monkeypatch.setattr(mcp.auth, "data_home", lambda: Path("/home/test/data"))
     monkeypatch.setattr(Path, "mkdir", lambda *args, **kwargs: None)

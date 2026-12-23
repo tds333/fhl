@@ -20,7 +20,8 @@ def test_estimate_prices_known_and_gateway_models_and_ignores_unknown():
     )
     assert stats.estimate("gpt-6.1-sol", 1_000_000, 100_000, 50_000, 10_000) == pytest.approx(expected)
     assert stats.estimate("gw-gpt-6-astra", 1_000_000, 0, 0, 0) == pytest.approx(
-        1_000_000 * PRICING["gpt-6-astra"]["input"])
+        1_000_000 * PRICING["gpt-6-astra"]["input"]
+    )
     assert stats.estimate("no-such-model", 100, 0, 0, 0) is None
     assert stats.estimate(None, 100, 0, 0, 0) is None
 
@@ -51,12 +52,26 @@ def test_fhl_collects_sessions_with_prices_and_unknown_models(tmp_path, monkeypa
     (bad / "config.json").write_text("{broken", encoding="utf-8")
     sessions = [
         {"id": "old", "updated": 5, "meta": {}, "path": good},
-        {"id": "good", "updated": 50, "path": good,
-         "meta": {"model_calls": 3, "input_tokens": 1000, "cached_tokens": 100,
-                  "cache_write_tokens": 50, "output_tokens": 20, "cost_usd": 1.25, "cost_known": True}},
-        {"id": "priced-elsewhere", "updated": 50, "path": good,
-         "meta": {"model_calls": 1, "input_tokens": 100, "output_tokens": 10, "cost_usd": 9.0,
-                  "cost_known": False}},
+        {
+            "id": "good",
+            "updated": 50,
+            "path": good,
+            "meta": {
+                "model_calls": 3,
+                "input_tokens": 1000,
+                "cached_tokens": 100,
+                "cache_write_tokens": 50,
+                "output_tokens": 20,
+                "cost_usd": 1.25,
+                "cost_known": True,
+            },
+        },
+        {
+            "id": "priced-elsewhere",
+            "updated": 50,
+            "path": good,
+            "meta": {"model_calls": 1, "input_tokens": 100, "output_tokens": 10, "cost_usd": 9.0, "cost_known": False},
+        },
         {"id": "bad", "updated": 50, "path": bad, "meta": {"input_tokens": 500, "cost_known": False}},
     ]
     monkeypatch.setattr(stats.session, "all_sessions", lambda: sessions)
@@ -77,10 +92,34 @@ def test_codex_reads_latest_token_count_and_skips_old_files(tmp_path):
     recent = root / "rollout-recent.jsonl"
     events = [
         {"type": "turn_context", "payload": {"model": "gpt-5-codex"}},
-        {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
-            "input_tokens": 100, "cached_input_tokens": 10, "cache_write_input_tokens": 5, "output_tokens": 20}}}},
-        {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
-            "input_tokens": 500, "cached_input_tokens": 50, "cache_write_input_tokens": 25, "output_tokens": 80}}}},
+        {
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {
+                    "total_token_usage": {
+                        "input_tokens": 100,
+                        "cached_input_tokens": 10,
+                        "cache_write_input_tokens": 5,
+                        "output_tokens": 20,
+                    }
+                },
+            },
+        },
+        {
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {
+                    "total_token_usage": {
+                        "input_tokens": 500,
+                        "cached_input_tokens": 50,
+                        "cache_write_input_tokens": 25,
+                        "output_tokens": 80,
+                    }
+                },
+            },
+        },
         {"type": "event_msg", "payload": {"type": "token_count", "info": None}},
     ]
     recent.write_text("\n".join(json.dumps(e) for e in events) + "\nnot json\n", encoding="utf-8")
@@ -104,18 +143,48 @@ def test_claude_code_deduplicates_messages_and_combines_cache_tokens(tmp_path):
     log = project / "session.jsonl"
     entries = [
         {"type": "user", "message": {"usage": {"input_tokens": 999}}},
-        {"type": "assistant", "requestId": "r1", "message": {
-            "id": "m1", "model": "claude-opus-5-5",
-            "usage": {"input_tokens": 100, "cache_read_input_tokens": 20,
-                      "cache_creation_input_tokens": 30, "output_tokens": 40}}},
-        {"type": "assistant", "requestId": "r1", "message": {
-            "id": "m1", "model": "claude-opus-5-5",
-            "usage": {"input_tokens": 100, "cache_read_input_tokens": 20,
-                      "cache_creation_input_tokens": 30, "output_tokens": 40}}},
-        {"type": "assistant", "requestId": "r2", "message": {
-            "id": "m2", "model": "claude-opus-5-5",
-            "usage": {"input_tokens": 10, "cache_read_input_tokens": 2,
-                      "cache_creation_input_tokens": 3, "output_tokens": 4}}},
+        {
+            "type": "assistant",
+            "requestId": "r1",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "usage": {
+                    "input_tokens": 100,
+                    "cache_read_input_tokens": 20,
+                    "cache_creation_input_tokens": 30,
+                    "output_tokens": 40,
+                },
+            },
+        },
+        {
+            "type": "assistant",
+            "requestId": "r1",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "usage": {
+                    "input_tokens": 100,
+                    "cache_read_input_tokens": 20,
+                    "cache_creation_input_tokens": 30,
+                    "output_tokens": 40,
+                },
+            },
+        },
+        {
+            "type": "assistant",
+            "requestId": "r2",
+            "message": {
+                "id": "m2",
+                "model": "claude-opus-5-5",
+                "usage": {
+                    "input_tokens": 10,
+                    "cache_read_input_tokens": 2,
+                    "cache_creation_input_tokens": 3,
+                    "output_tokens": 4,
+                },
+            },
+        },
     ]
     log.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
     by: dict[str, stats.Totals] = {}
@@ -126,12 +195,27 @@ def test_claude_code_deduplicates_messages_and_combines_cache_tokens(tmp_path):
 
 
 def test_collect_sums_all_sources_and_report_groups_or_splits_by_model(monkeypatch):
-    monkeypatch.setattr(stats, "fhl", lambda since, out: out.setdefault("fhl|m1", stats.Totals()).add(
-        "s1", "m1", 1, 1_000_000, 500_000, 0, 100_000, cost=2.0))
-    monkeypatch.setattr(stats, "codex", lambda since, out: out.setdefault("Codex|m2", stats.Totals()).add(
-        "s2", "m2", 2, 500_000, 0, 0, 50_000, cost=None))
-    monkeypatch.setattr(stats, "claude_code", lambda since, out: out.setdefault("Claude Code|m3", stats.Totals()).add(
-        "s3", "m3", 3, 250_000, 0, 0, 25_000, cost=1.0))
+    monkeypatch.setattr(
+        stats,
+        "fhl",
+        lambda since, out: out.setdefault("fhl|m1", stats.Totals()).add(
+            "s1", "m1", 1, 1_000_000, 500_000, 0, 100_000, cost=2.0
+        ),
+    )
+    monkeypatch.setattr(
+        stats,
+        "codex",
+        lambda since, out: out.setdefault("Codex|m2", stats.Totals()).add(
+            "s2", "m2", 2, 500_000, 0, 0, 50_000, cost=None
+        ),
+    )
+    monkeypatch.setattr(
+        stats,
+        "claude_code",
+        lambda since, out: out.setdefault("Claude Code|m3", stats.Totals()).add(
+            "s3", "m3", 3, 250_000, 0, 0, 25_000, cost=1.0
+        ),
+    )
     got = stats.collect(1)
     assert set(got) == {"fhl|m1", "Codex|m2", "Claude Code|m3"}
     rows = stats.report(got, by_model=True)

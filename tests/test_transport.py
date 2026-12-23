@@ -21,8 +21,14 @@ from test_runtime import serve
 
 
 def finish_response(k=0):
-    return {"id": f"r{k}", "status": "completed", "model": "fake",
-            "output": [say("ok")], "usage": {"input_tokens": 10, "output_tokens": 1}}
+    return {
+        "id": f"r{k}",
+        "status": "completed",
+        "model": "fake",
+        "output": [say("ok")],
+        "usage": {"input_tokens": 10, "output_tokens": 1},
+    }
+
 
 def test_requests_stream_and_share_one_prompt_cache_key(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="true")], [say("ok")]])
@@ -34,8 +40,11 @@ def test_requests_stream_and_share_one_prompt_cache_key(tmp_path):
     keys = {r["prompt_cache_key"] for r in srv.requests}
     assert all(r["stream"] is True for r in srv.requests)
     assert keys == {meta(h)["session_id"]} and meta(h)["auth"] == "none"
-    affinity = {{k.lower(): v for k, v in hd.items()}.get("session_id") for hd in srv.headers}   # names are case-insensitive
+    affinity = {
+        {k.lower(): v for k, v in hd.items()}.get("session_id") for hd in srv.headers
+    }  # names are case-insensitive
     assert affinity == {str(uuid.UUID(meta(h)["session_id"]))}
+
 
 def test_stream_off_and_cache_key_off_send_plain_requests(tmp_path):
     srv = FakeResponses([[say("ok")]])
@@ -47,6 +56,7 @@ def test_stream_off_and_cache_key_off_send_plain_requests(tmp_path):
     assert srv.requests[0]["stream"] is False and "prompt_cache_key" not in srv.requests[0]
     assert "session_id" not in {k.lower() for k in srv.headers[0]}
 
+
 def test_usage_limit_stops_without_retrying(tmp_path):
     hits = []
 
@@ -57,8 +67,12 @@ def test_usage_limit_stops_without_retrying(tmp_path):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
             hits.append(1)
-            send_json(self, 429, {"error": {"code": "subscription_sharing_usage_limit_exceeded",
-                                            "message": "usage limit"}}, {"Retry-After": "0"})
+            send_json(
+                self,
+                429,
+                {"error": {"code": "subscription_sharing_usage_limit_exceeded", "message": "usage limit"}},
+                {"Retry-After": "0"},
+            )
 
     server, url = serve(Handler)
     try:
@@ -71,8 +85,11 @@ def test_usage_limit_stops_without_retrying(tmp_path):
     m = meta(h)
     assert m["status"] == "stopped_usage_limit" and "chatgpt.com/settings/usage" in m["finish_summary"]
 
-@pytest.mark.parametrize("code, retried", [("subscription_sharing_usage_unavailable", True),
-                                           ("subscription_sharing_usage_limit_exceeded", False)])
+
+@pytest.mark.parametrize(
+    "code, retried",
+    [("subscription_sharing_usage_unavailable", True), ("subscription_sharing_usage_limit_exceeded", False)],
+)
 def test_failure_inside_the_stream(tmp_path, code, retried):
     hits = []
 
@@ -84,8 +101,13 @@ def test_failure_inside_the_stream(tmp_path, code, retried):
             self.rfile.read(int(self.headers["Content-Length"]))
             hits.append(1)
             if len(hits) == 1:
-                send_sse(self, [{"type": "response.created", "response": {"id": "r0"}},
-                                {"type": "response.failed", "response": {"error": {"code": code, "message": "x"}}}])
+                send_sse(
+                    self,
+                    [
+                        {"type": "response.created", "response": {"id": "r0"}},
+                        {"type": "response.failed", "response": {"error": {"code": code, "message": "x"}}},
+                    ],
+                )
             else:
                 send_sse(self, stream_events(finish_response(1)))
 
@@ -103,6 +125,7 @@ def test_failure_inside_the_stream(tmp_path, code, retried):
     else:
         assert rc == 1 and len(hits) == 1 and meta(h)["status"] == "stopped_usage_limit"
 
+
 def test_a_stream_that_ends_early_is_retried(tmp_path):
     hits = []
 
@@ -114,7 +137,7 @@ def test_a_stream_that_ends_early_is_retried(tmp_path):
             self.rfile.read(int(self.headers["Content-Length"]))
             hits.append(1)
             events = list(stream_events(finish_response(len(hits))))
-            send_sse(self, events[:-1] if len(hits) == 1 else events)       # first stream misses response.completed
+            send_sse(self, events[:-1] if len(hits) == 1 else events)  # first stream misses response.completed
 
     server, url = serve(Handler)
     try:
@@ -127,14 +150,16 @@ def test_a_stream_that_ends_early_is_retried(tmp_path):
         server.server_close()
     assert len(hits) == 2 and meta(h)["model_calls"] == 1
 
+
 def test_chatgpt_sign_in_forces_streaming_and_drops_rejected_fields(tmp_path, isolated_home, monkeypatch):
     signed_in_store(isolated_home, access="plan-token")
     monkeypatch.setenv("OPENAI_API_KEY", "should-not-be-used")
     srv = FakeResponses([[say("ok")]])
     try:
         # auth "chatgpt": in "auto" only OpenAI's own address gets the sign-in, and this fake is not it
-        h = make_session(tmp_path, srv.url, auth="chatgpt", api_key_env="OPENAI_API_KEY", stream=False,
-                         max_output_tokens=500)
+        h = make_session(
+            tmp_path, srv.url, auth="chatgpt", api_key_env="OPENAI_API_KEY", stream=False, max_output_tokens=500
+        )
         assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()
@@ -142,6 +167,7 @@ def test_chatgpt_sign_in_forces_streaming_and_drops_rejected_fields(tmp_path, is
     assert srv.headers[0]["Authorization"] == "Bearer plan-token"
     assert req["stream"] is True and req["store"] is False and "max_output_tokens" not in req
     assert meta(h)["auth"] == "chatgpt"
+
 
 def test_api_key_is_used_when_auto_finds_no_sign_in(tmp_path, monkeypatch):
     monkeypatch.setenv("FHL_TEST_KEY", "key-1")
@@ -153,6 +179,7 @@ def test_api_key_is_used_when_auto_finds_no_sign_in(tmp_path, monkeypatch):
         srv.close()
     assert srv.headers[0]["Authorization"] == "Bearer key-1" and srv.requests[0]["max_output_tokens"] == 500
     assert meta(h)["auth"] == "api_key"
+
 
 def test_401_refreshes_the_sign_in_once_and_retries(tmp_path, isolated_home, monkeypatch):
     fake_auth = FakeAuth()
@@ -183,6 +210,7 @@ def test_401_refreshes_the_sign_in_once_and_retries(tmp_path, isolated_home, mon
     assert seen == ["Bearer stale-token", "Bearer access-1"]
     assert fake_auth.forms[0]["grant_type"] == "refresh_token"
 
+
 def test_signed_out_run_stops_with_a_login_hint(tmp_path, isolated_home):
     srv = FakeResponses([[say("ok")]])
     try:
@@ -194,8 +222,10 @@ def test_signed_out_run_stops_with_a_login_hint(tmp_path, isolated_home):
     m = meta(h)
     assert m["status"] == "error" and "run `fhl login`" in m["finish_summary"]
 
+
 def test_a_stream_without_content_type_is_read_as_a_stream(tmp_path):
     """Seen live on the ChatGPT sign-in route (2026-10-11): 200, no Content-Type header, an SSE body."""
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
@@ -212,6 +242,7 @@ def test_a_stream_without_content_type_is_read_as_a_stream(tmp_path):
         server.shutdown()
         server.server_close()
     assert meta(h)["status"] == "done" and meta(h)["model_calls"] == 1
+
 
 def test_an_unreadable_response_is_retried_once_then_reported(tmp_path):
     hits = []
@@ -242,6 +273,7 @@ def test_an_unreadable_response_is_retried_once_then_reported(tmp_path):
     assert len(hits) == 2
     assert meta(h)["status"] == "error" and "could not be parsed" in meta(h)["finish_summary"]
 
+
 def test_an_https_request_reaches_the_network_on_every_python():
     # Every request to a real service is HTTPS. A closed local port must give a connection error, not a failure of
     # the handler itself (Python 3.12 removed what it once passed on: every HTTPS call failed there).
@@ -249,6 +281,7 @@ def test_an_https_request_reaches_the_network_on_every_python():
     import urllib.error
 
     from fhl.runtime import providers
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

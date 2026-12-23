@@ -24,8 +24,14 @@ from fhl.runtime import shellenv, wsclient
 
 # ---- 1. Environment policy and folder trust ------------------------------------------------------------------------ #
 def test_shell_environment_policy_filtering():
-    base = {"PATH": "/usr/bin", "HOME": "/tmp/u", "OPENAI_API_KEY": "sk-1", "MY_TOKEN": "t",
-            "AWS_SECRET_ACCESS_KEY": "s", "NORMAL_VAR": "ok"}
+    base = {
+        "PATH": "/usr/bin",
+        "HOME": "/tmp/u",
+        "OPENAI_API_KEY": "sk-1",
+        "MY_TOKEN": "t",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "NORMAL_VAR": "ok",
+    }
     # default: inherit all
     assert shellenv.filter_env(base, None) == base
     # ignore_default_excludes=False scrubs *KEY*, *SECRET*, *TOKEN*
@@ -38,6 +44,7 @@ def test_shell_environment_policy_filtering():
     # include_only
     only = shellenv.filter_env(base, {"inherit": "all", "include_only": ["NORMAL_*"]})
     assert only == {"NORMAL_VAR": "ok"}
+
 
 def test_undecided_folder_does_not_load_agents_md_or_project_skills(tmp_path, monkeypatch, capsys):
     work = tmp_path / "untrusted-repo"
@@ -59,6 +66,7 @@ def test_undecided_folder_does_not_load_agents_md_or_project_skills(tmp_path, mo
     first = srv.requests[0]["input"][0]["content"][0]["text"]
     assert "SECRET_INJECTION_INSTRUCTION" not in first and "evil" not in first
 
+
 # ---- 2. Hooks ------------------------------------------------------------------------------------------------------ #
 def test_pre_and_post_bash_hooks_block_and_record(tmp_path):
     log_file = tmp_path / "hook.log"
@@ -71,18 +79,21 @@ def test_pre_and_post_bash_hooks_block_and_record(tmp_path):
         "    sys.exit(2)\n"
     )
     post_script = tmp_path / "post.py"
-    post_script.write_text(
-        f"import json, sys\nopen({str(log_file)!r}, 'a').write(sys.stdin.read())\n"
+    post_script.write_text(f"import json, sys\nopen({str(log_file)!r}, 'a').write(sys.stdin.read())\n")
+    fhl_config.save_setting(
+        "hooks",
+        {
+            "pre_bash": [f"{sys.executable} {pre_script}"],
+            "post_bash": [f"{sys.executable} {post_script}"],
+        },
     )
-    fhl_config.save_setting("hooks", {
-        "pre_bash": [f"{sys.executable} {pre_script}"],
-        "post_bash": [f"{sys.executable} {post_script}"],
-    })
-    srv = FakeResponses([
-        [call("bash", 1, command="echo forbidden")],
-        [call("bash", 2, command="echo allowed")],
-        [say("done")],
-    ])
+    srv = FakeResponses(
+        [
+            [call("bash", 1, command="echo forbidden")],
+            [call("bash", 2, command="echo allowed")],
+            [say("done")],
+        ]
+    )
     try:
         h = make_session(tmp_path, srv.url)
         agent = runtime.Agent(h)
@@ -96,33 +107,39 @@ def test_pre_and_post_bash_hooks_block_and_record(tmp_path):
     records = [json.loads(line) for line in log_file.read_text().splitlines()]
     assert any(r["event"] == "post_bash" and r["command"] == "echo allowed" for r in records)
 
+
 @pytest.mark.skipif(os.name == "nt", reason="background processes behave differently under cmd.exe")
 def test_a_pre_bash_hook_that_starts_a_background_process_returns_at_once(tmp_path, monkeypatch):
     pid_file = tmp_path / "hook.pid"
-    monkeypatch.setattr(hooks, "configured",
-                        lambda event: [{"command": f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}",
-                                        "timeout_s": 6.0}])
+    monkeypatch.setattr(
+        hooks,
+        "configured",
+        lambda event: [{"command": f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}", "timeout_s": 6.0}],
+    )
     started = time.monotonic()
     try:
         assert hooks.run_event("pre_bash", {"command": "echo hi"}, blocking=True) is None
-        assert time.monotonic() - started < 3.0          # the hook itself exited at once
+        assert time.monotonic() - started < 3.0  # the hook itself exited at once
     finally:
         if pid_file.exists():
             try:
                 os.kill(int(pid_file.read_text().strip()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
 
 @pytest.mark.skipif(os.name == "nt", reason="background processes behave differently under cmd.exe")
 def test_an_observational_hook_that_starts_a_background_process_returns_at_once(tmp_path, monkeypatch):
     pid_file = tmp_path / "hook.pid"
-    monkeypatch.setattr(hooks, "configured",
-                        lambda event: [{"command": f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}",
-                                        "timeout_s": 6.0}])
+    monkeypatch.setattr(
+        hooks,
+        "configured",
+        lambda event: [{"command": f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}", "timeout_s": 6.0}],
+    )
     started = time.monotonic()
     try:
         assert hooks.run_event("post_turn", {"command": "echo hi"}, blocking=False) is None
-        assert time.monotonic() - started < 3.0          # no stall for the background process
+        assert time.monotonic() - started < 3.0  # no stall for the background process
     finally:
         if pid_file.exists():
             try:
@@ -130,18 +147,22 @@ def test_an_observational_hook_that_starts_a_background_process_returns_at_once(
             except ProcessLookupError:
                 pass
 
+
 def test_a_blocking_hook_reason_comes_from_stdout_when_stderr_is_silent(tmp_path, monkeypatch):
     script = tmp_path / "refuse.py"
     script.write_text("import sys\nprint('refused on stdout')\nsys.exit(1)\n")
-    monkeypatch.setattr(hooks, "configured",
-                        lambda event: [{"command": f"{sys.executable} {script}", "timeout_s": 5.0}])
+    monkeypatch.setattr(
+        hooks, "configured", lambda event: [{"command": f"{sys.executable} {script}", "timeout_s": 5.0}]
+    )
     assert hooks.run_event("pre_bash", {"command": "echo hi"}, blocking=True) == "refused on stdout"
+
 
 def test_a_blocking_hook_that_never_reads_stdin_returns_promptly_with_a_large_event(monkeypatch):
     monkeypatch.setattr(hooks, "configured", lambda event: [{"command": "exit 0", "timeout_s": 5.0}])
     started = time.monotonic()
     assert hooks.run_event("pre_bash", {"command": "x" * 1_000_000}, blocking=True) is None
-    assert time.monotonic() - started < 3.0              # the 1 MB event never blocks the hook run
+    assert time.monotonic() - started < 3.0  # the 1 MB event never blocks the hook run
+
 
 # ---- 3. Proxy CONNECT & WebSocket fallback to HTTP ----------------------------------------------------------------- #
 def test_wsclient_connect_proxy_and_responses_fallback_on_network_error(tmp_path, monkeypatch):
@@ -192,12 +213,14 @@ def test_wsclient_connect_proxy_and_responses_fallback_on_network_error(tmp_path
         srv.close()
     assert len(srv.requests) == 1
 
+
 # ---- 4. Concurrency lock, Content-Length validation, timeout bounds ------------------------------------------------ #
 def test_session_lock_rejects_concurrent_writer(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     a1, a2 = runtime.Agent(h), runtime.Agent(h)
     with a1._session_lock(), pytest.raises(runtime.SessionBusy), a2._session_lock():
         pass
+
 
 def test_main_leaves_a_busy_session_untouched(tmp_path, monkeypatch):
     h = make_session(tmp_path, "http://127.0.0.1:1")
@@ -215,6 +238,7 @@ def test_main_leaves_a_busy_session_untouched(tmp_path, monkeypatch):
     assert (h / ".state" / "meta.json").read_text() == meta_before
     assert not (h / ".state" / "last_error.txt").exists()
 
+
 def test_main_does_not_truncate_when_metadata_is_malformed(tmp_path, monkeypatch):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     (h / ".state").mkdir(exist_ok=True)
@@ -228,6 +252,7 @@ def test_main_does_not_truncate_when_metadata_is_malformed(tmp_path, monkeypatch
     assert (h / "transcript.json").read_text() == transcript_before
     assert "JSONDecodeError" in (h / ".state" / "last_error.txt").read_text()
 
+
 def test_tool_bash_validates_timeout_bounds(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
     agent = runtime.Agent(h)
@@ -235,6 +260,7 @@ def test_tool_bash_validates_timeout_bounds(tmp_path):
     assert "between 1 and 86400" in agent.tool_bash({"command": "echo hi", "timeout_s": 0}, 1)
     assert "between 1 and 86400" in agent.tool_bash({"command": "echo hi", "timeout_s": -5}, 2)
     assert "between 1 and 86400" in agent.tool_bash({"command": "echo hi", "timeout_s": 999999}, 3)
+
 
 # ---- 5. Doctor, GC, Catalog sync, Stats, Snapshots, MCP sanitization & persistent daemon --------------------------- #
 def test_doctor_and_gc_run_offline_and_clean_expected_artifacts(tmp_path, isolated_home, capsys, monkeypatch):
@@ -266,6 +292,7 @@ def test_doctor_and_gc_run_offline_and_clean_expected_artifacts(tmp_path, isolat
     assert "Freed" in gc_out
     assert not old_trash.exists() and not orphan_trace.exists() and not stale_snap.exists()
 
+
 def test_doctor_redacts_proxy_userinfo(tmp_path, isolated_home, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HTTPS_PROXY", "http://user:password@proxy.example:8080")
@@ -280,9 +307,11 @@ def test_doctor_redacts_proxy_userinfo(tmp_path, isolated_home, capsys, monkeypa
     assert "ALL_PROXY=socks5://proxy.example:1080" in out
     assert "user:password" not in out
 
+
 @pytest.mark.parametrize("secret", ["pa#ss", "pa?ss", "pa/ss", "p@ss", "pa://ss"])
-def test_doctor_redacts_a_proxy_password_that_is_not_percent_encoded(secret, tmp_path, isolated_home, capsys,
-                                                                     monkeypatch):
+def test_doctor_redacts_a_proxy_password_that_is_not_percent_encoded(
+    secret, tmp_path, isolated_home, capsys, monkeypatch
+):
     # urllib takes everything up to the last "@" of the authority as user information, so these settings work
     monkeypatch.chdir(tmp_path)
     for name in ("HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
@@ -293,6 +322,7 @@ def test_doctor_redacts_a_proxy_password_that_is_not_percent_encoded(secret, tmp
     out = capsys.readouterr().out
     assert "HTTPS_PROXY=http://***@proxy.example:8080" in out
     assert secret not in out and "user:" not in out
+
 
 def test_doctor_shows_a_malformed_proxy_instead_of_failing(tmp_path, isolated_home, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -305,6 +335,7 @@ def test_doctor_shows_a_malformed_proxy_instead_of_failing(tmp_path, isolated_ho
     out = capsys.readouterr().out
     assert "HTTPS_PROXY=http://***@[::1:8080" in out and "NO_PROXY=localhost,127.0.0.1,.corp.example" in out
     assert "password" not in out
+
 
 def test_gc_retention_starts_when_session_moves_to_trash(tmp_path, isolated_home):
     folder = session.create(None, interactive=True)
@@ -320,15 +351,16 @@ def test_gc_retention_starts_when_session_moves_to_trash(tmp_path, isolated_home
     assert cli.main(["gc"]) == 0
     assert not dest.exists()
 
+
 def test_gc_keeps_a_recent_snapshot_of_a_missing_workdir_and_the_trace_of_a_trashed_session(tmp_path, isolated_home):
-    unmounted = isolated_home / "snapshots" / "usb-1234"          # a project on a drive that is not plugged in
+    unmounted = isolated_home / "snapshots" / "usb-1234"  # a project on a drive that is not plugged in
     unmounted.mkdir(parents=True)
     (unmounted / "workdir").write_text(str(tmp_path / "Volumes" / "usb" / "project") + "\n")
     folder = session.create(None, interactive=True)
     trace = isolated_home / "trace" / folder.name
     trace.mkdir(parents=True)
     session.trash(folder)
-    clash = isolated_home / "trace" / "20261201-000000-abcdef"    # trashed twice under one name
+    clash = isolated_home / "trace" / "20261201-000000-abcdef"  # trashed twice under one name
     clash.mkdir(parents=True)
     (isolated_home / "trash" / "20261201-000000-abcdef-1764547200").mkdir(parents=True)
 
@@ -340,9 +372,11 @@ def test_gc_keeps_a_recent_snapshot_of_a_missing_workdir_and_the_trace_of_a_tras
     assert cli.main(["gc"]) == 0
     assert not unmounted.exists()
 
+
 @pytest.mark.parametrize("has_lock_file", [True, False], ids=["ran", "never-ran"])
 def test_trash_keeps_the_session_lock_until_the_folder_has_moved(has_lock_file, isolated_home, monkeypatch):
     import fcntl
+
     folder = session.create(None, interactive=True)
     lock = folder / ".state" / "session.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
@@ -353,7 +387,7 @@ def test_trash_keeps_the_session_lock_until_the_folder_has_moved(has_lock_file, 
     real_move = shutil.move
 
     def move(src, dst):
-        with open(lock, "a+") as f:                               # what a turn starting in another fhl does
+        with open(lock, "a+") as f:  # what a turn starting in another fhl does
             try:
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 held.append(False)
@@ -365,6 +399,7 @@ def test_trash_keeps_the_session_lock_until_the_folder_has_moved(has_lock_file, 
     monkeypatch.setattr(shutil, "move", move)
     assert session.trash(folder).is_dir()
     assert held == [True]
+
 
 def test_models_catalog_sync_updates_context_window_and_pricing_and_stats(capsys):
     catalog = {
@@ -407,10 +442,12 @@ def test_models_catalog_sync_updates_context_window_and_pricing_and_stats(capsys
     # Gateway-prefixed built-in model also resolves via base_model
     assert stats.estimate("gw-gpt-6-astra", 1_000_000, 0, 0, 0) == pytest.approx(10.0)
 
+
 def test_mcp_sanitizes_mime_extension_and_persistent_daemon_keeps_state(tmp_path, capsys):
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-    text = mcp.result_text({"content": [{"type": "image", "data": png, "mimeType": "image/../../evil;x=1"}]},
-                           save_dir=tmp_path)
+    text = mcp.result_text(
+        {"content": [{"type": "image", "data": png, "mimeType": "image/../../evil;x=1"}]}, save_dir=tmp_path
+    )
     assert (tmp_path / "image-1.bin").is_file() and "image-1.bin" in text
 
     if not hasattr(socket, "AF_UNIX"):

@@ -1,5 +1,6 @@
 """A skill marked `disable-model-invocation: true` stays available to the person but is not put in the model's
 context, the same way Claude Code and Pi treat that frontmatter field."""
+
 from fhl import commands, session
 
 
@@ -11,10 +12,12 @@ def _skill(root, name, front):
 
 
 def test_disable_model_invocation_keeps_skill_out_of_context(tmp_path, isolated_home):
-    _skill(isolated_home / "skills", "manual-skill",
-           "name: manual-skill\ndescription: only run by hand\ndisable-model-invocation: true")
-    _skill(isolated_home / "skills", "normal-skill",
-           "name: normal-skill\ndescription: for the model")
+    _skill(
+        isolated_home / "skills",
+        "manual-skill",
+        "name: manual-skill\ndescription: only run by hand\ndisable-model-invocation: true",
+    )
+    _skill(isolated_home / "skills", "normal-skill", "name: normal-skill\ndescription: for the model")
 
     block = session.context_block(tmp_path)
 

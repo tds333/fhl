@@ -37,6 +37,7 @@ def test_killing_part_of_a_paste_removes_the_whole_token_and_yanks_it_intact(tmp
     finally:
         srv.close()
 
+
 def test_typing_inside_a_collapsed_paste_preserves_the_original_and_the_new_text(tmp_path):
     srv, drv = started(tmp_path, [[say("received")]])
     try:
@@ -51,6 +52,7 @@ def test_typing_inside_a_collapsed_paste_preserves_the_original_and_the_new_text
         drv.quit()
     finally:
         srv.close()
+
 
 def test_editor_receives_the_pasted_body_to_edit_not_its_placeholder(tmp_path, monkeypatch):
     monkeypatch.setenv("VISUAL", "sh -c 'printf EDITED >> \"$0\"'")
@@ -68,6 +70,7 @@ def test_editor_receives_the_pasted_body_to_edit_not_its_placeholder(tmp_path, m
     finally:
         srv.close()
 
+
 def test_image_tokens_and_multiple_pastes_stay_whole_under_document_edits():
     text = "[Pasted text #1 +30 lines] [Image #1] [Pasted text #2 +40 lines]"
     buffer = tui.InputBuffer(document=Document(text, len(text)))
@@ -75,8 +78,9 @@ def test_image_tokens_and_multiple_pastes_stay_whole_under_document_edits():
     assert removed == "[Pasted text #2 +40 lines]"
     assert buffer.text == "[Pasted text #1 +30 lines] [Image #1] "
     start = buffer.text.index("Image")
-    buffer.document = Document(buffer.text[:start] + buffer.text[start + 1:], start)
+    buffer.document = Document(buffer.text[:start] + buffer.text[start + 1 :], start)
     assert buffer.text == "[Pasted text #1 +30 lines]  "
+
 
 def test_removing_the_first_token_preserves_the_next_and_undo_redo_restore_complete_documents():
     text = "[Image #1] [Image #2]"
@@ -89,11 +93,13 @@ def test_removing_the_first_token_preserves_the_next_and_undo_redo_restore_compl
     buffer.redo()
     assert buffer.text == " [Image #2]"
 
+
 def test_cutting_a_partial_selection_copies_the_whole_token_for_yank():
     buffer = tui.InputBuffer(document=Document("[Image #1] [Image #2]", 5))
     buffer.selection_state = SelectionState(1)
     assert buffer.cut_selection().text == "[Image #1]"
     assert buffer.text == " [Image #2]"
+
 
 def test_returning_a_paste_before_a_pasted_draft_preserves_both_placeholders(tmp_path):
     srv, drv = started(tmp_path, [])
@@ -109,6 +115,7 @@ def test_returning_a_paste_before_a_pasted_draft_preserves_both_placeholders(tmp
         drv.quit()
     finally:
         srv.close()
+
 
 @pytest.mark.parametrize("keys", ["dw", '"adw'])
 def test_vi_word_delete_and_put_preserve_a_paste_and_the_next_token(tmp_path, keys):
@@ -131,6 +138,7 @@ def test_vi_word_delete_and_put_preserve_a_paste_and_the_next_token(tmp_path, ke
     finally:
         srv.close()
 
+
 @pytest.mark.parametrize("text", ["/quitt now", "/modle gpt", "/notreal\nargument"])
 def test_unknown_commands_with_arguments_stay_in_the_input_and_do_not_call_the_model(tmp_path, text):
     srv, drv = started(tmp_path, [])
@@ -143,8 +151,10 @@ def test_unknown_commands_with_arguments_stay_in_the_input_and_do_not_call_the_m
     finally:
         srv.close()
 
-@pytest.mark.parametrize("text", [" /quit", " /review something", " /unknown arg", " !printf ignored",
-                                "/usr/local/bin is not on my PATH"])
+
+@pytest.mark.parametrize(
+    "text", [" /quit", " /review something", " /unknown arg", " !printf ignored", "/usr/local/bin is not on my PATH"]
+)
 def test_a_leading_space_sends_literal_text_and_absolute_paths_remain_messages(tmp_path, text):
     srv, drv = started(tmp_path, [[say("literal")]])
     try:
@@ -154,6 +164,7 @@ def test_a_leading_space_sends_literal_text_and_absolute_paths_remain_messages(t
         drv.quit()
     finally:
         srv.close()
+
 
 @pytest.mark.parametrize("status", [401, 500])
 @pytest.mark.parametrize("picker", [False, True])
@@ -172,8 +183,18 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
                 release.wait(10)
                 send_json(self, status, {"error": {"message": "test failure"}})
             else:
-                send_sse(self, stream_events({"id": "recovered", "status": "completed", "model": "fake",
-                                             "output": [say("recovered")], "usage": {}}))
+                send_sse(
+                    self,
+                    stream_events(
+                        {
+                            "id": "recovered",
+                            "status": "completed",
+                            "model": "fake",
+                            "output": [say("recovered")],
+                            "usage": {},
+                        }
+                    ),
+                )
 
     server, url = serve(Handler)
     fhl_config.save_setting("provider", "openai-responses")
@@ -213,15 +234,27 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
         server.shutdown()
         server.server_close()
 
+
 def test_small_picker_keeps_the_selected_choice_and_cancel_hint_visible():
-    rows = [("Continue with ChatGPT", "Open a browser and finish signing in"),
-            ("Paste an OpenAI API key", "Kept locally, never shown"),
-            ("Paste an Anthropic API key", "Use Claude models"),
-            ("Another service or gateway", "Configure the URL and credential")]
+    rows = [
+        ("Continue with ChatGPT", "Open a browser and finish signing in"),
+        ("Paste an OpenAI API key", "Kept locally, never shown"),
+        ("Paste an Anthropic API key", "Use Claude models"),
+        ("Another service or gateway", "Configure the URL and credential"),
+    ]
     for selected in range(len(rows)):
-        body = plain(tui.picker_body("Set up fhl", rows, list(range(len(rows))), selected, 40,
-                                    subtitle="Choose how to reach a model service from this terminal.",
-                                    hint="↑↓ move · enter select · esc cancel", height=10))
+        body = plain(
+            tui.picker_body(
+                "Set up fhl",
+                rows,
+                list(range(len(rows))),
+                selected,
+                40,
+                subtitle="Choose how to reach a model service from this terminal.",
+                hint="↑↓ move · enter select · esc cancel",
+                height=10,
+            )
+        )
         assert len(body.splitlines()) <= 10
         assert "❯ " + rows[selected][0] in body
         assert "esc cancel" in body

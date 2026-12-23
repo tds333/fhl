@@ -38,6 +38,7 @@ def api():
         server.shutdown()
         server.server_close()
 
+
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 @pytest.mark.parametrize("request_kind", ["get", "form", "model"])
 def test_api_requests_require_the_final_url(api, status, request_kind):
@@ -65,6 +66,7 @@ def test_api_requests_require_the_final_url(api, status, request_kind):
         error.value.close()
     assert paths == [f"/{status}"]
 
+
 def test_anthropic_transport_stops_at_redirects(api):
     url, paths = api
     with providers.anthropic_client("", url, timeout=2) as client:
@@ -73,6 +75,7 @@ def test_anthropic_transport_stops_at_redirects(api):
         paths.clear()
         assert client._client.get(url + "/307").status_code == 307
         assert paths == ["/307"]
+
 
 def test_anthropic_remote_transport_uses_the_same_policy():
     with providers.anthropic_client("", "https://example.invalid") as client:

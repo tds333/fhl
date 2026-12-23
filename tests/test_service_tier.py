@@ -14,8 +14,9 @@ from fhl.runtime import providers
 
 
 @pytest.mark.parametrize("plan", [False, True])
-@pytest.mark.parametrize("tier", [None, "auto", "default", "priority", "flex", "fast", "scale",
-                                 "ultrafast", "future-tier"])
+@pytest.mark.parametrize(
+    "tier", [None, "auto", "default", "priority", "flex", "fast", "scale", "ultrafast", "future-tier"]
+)
 def test_responses_tier_is_explicit_and_independent(plan, tier):
     agent = _dummy_agent("custom-model", effort="high")
     agent.cfg.update(stream=False, max_output_tokens=123, request_extra={"service_tier": "ignored"})
@@ -28,12 +29,14 @@ def test_responses_tier_is_explicit_and_independent(plan, tier):
     assert body["store"] is False and body["stream"] is plan
     assert ("max_output_tokens" in body) is not plan
 
+
 def test_other_providers_do_not_take_the_responses_tier():
     agent = _dummy_agent("claude-opus-5-5")
     chat, anthropic = providers.Chat().body(agent), providers.Anthropic().params(agent)
     agent.cfg["service_tier"] = "priority"
     assert providers.Chat().body(agent) == chat
     assert providers.Anthropic().params(agent) == anthropic
+
 
 @pytest.mark.parametrize("auth", ["api_key", "chatgpt"])
 @pytest.mark.parametrize("transport", ["http", "websocket", "fallback"])
@@ -44,9 +47,17 @@ def test_tier_reaches_the_wire_with_either_credential(tmp_path, monkeypatch, aut
     else:
         srv = FakeResponsesWS([[say("ok")]], refuse=404 if transport == "fallback" else None)
     try:
-        h = make_session(tmp_path, srv.url, auth=auth, service_tier=tier, reasoning_effort="high",
-                         stream=False, mid_turn_steering=transport != "http", max_output_tokens=123,
-                         api_key_env="OPENAI_API_KEY")
+        h = make_session(
+            tmp_path,
+            srv.url,
+            auth=auth,
+            service_tier=tier,
+            reasoning_effort="high",
+            stream=False,
+            mid_turn_steering=transport != "http",
+            max_output_tokens=123,
+            api_key_env="OPENAI_API_KEY",
+        )
         mod = load_runtime(h)
         monkeypatch.setenv("OPENAI_API_KEY", "fixture-api-key")
         monkeypatch.setattr(mod._auth.Store, "access_token", lambda self, force=False: "fixture-plan-token")
@@ -71,6 +82,7 @@ def test_tier_reaches_the_wire_with_either_credential(tmp_path, monkeypatch, aut
     else:
         assert "stream" not in body
 
+
 @pytest.mark.parametrize("auth", ["api_key", "chatgpt"])
 def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, monkeypatch, auth):
     requests, headers = [], []
@@ -82,8 +94,17 @@ def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, 
         def do_POST(self):
             requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             headers.append(self.headers["Authorization"])
-            send_json(self, 400, {"error": {"type": "invalid_request_error", "param": "service_tier",
-                                           "message": "service_tier priority is not supported"}})
+            send_json(
+                self,
+                400,
+                {
+                    "error": {
+                        "type": "invalid_request_error",
+                        "param": "service_tier",
+                        "message": "service_tier priority is not supported",
+                    }
+                },
+            )
 
     srv, url = serve(Handler)
     try:
@@ -99,4 +120,3 @@ def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, 
     assert headers == ["Bearer " + ("fixture-plan-token" if auth == "chatgpt" else "fixture-api-key")]
     assert json.loads((h / "config.json").read_text())["service_tier"] == "priority"
     assert "service_tier priority is not supported" in meta(h)["finish_summary"]
-

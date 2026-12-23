@@ -23,9 +23,11 @@ def test_http_returns_the_matching_reply_before_a_long_lived_stream_closes(faile
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             reply = {"error": {"code": -32603, "message": "tool failed"}} if failed else {"result": {"ok": True}}
-            events = [{"jsonrpc": "2.0", "method": "notifications/progress"},
-                      {"jsonrpc": "2.0", "id": 999, "result": {"wrong": True}},
-                      {"jsonrpc": "2.0", "id": message["id"], **reply}]
+            events = [
+                {"jsonrpc": "2.0", "method": "notifications/progress"},
+                {"jsonrpc": "2.0", "id": 999, "result": {"wrong": True}},
+                {"jsonrpc": "2.0", "id": message["id"], **reply},
+            ]
             for event in events:
                 self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
             self.wfile.flush()

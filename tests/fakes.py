@@ -20,11 +20,13 @@ from fhl.runtime import agent as runtime_agent
 RETRY_DELAY_S = runtime_agent.RETRY_DELAY_S
 TEST_PRICING = {"input": 1e-5, "cached_input": 1e-6, "output": 5e-5}
 
+
 def load_runtime(session: Path):
     os.environ["FHL_SESSION"] = str(session)
     runtime_agent.H = session
     runtime_agent.RETRY_DELAY_S = RETRY_DELAY_S
     return runtime_agent
+
 
 def send_json(handler, status, payload, headers=None):
     data = json.dumps(payload).encode()
@@ -35,6 +37,7 @@ def send_json(handler, status, payload, headers=None):
         handler.send_header(k, v)
     handler.end_headers()
     handler.wfile.write(data)
+
 
 def stream_events(resp):
     """The event sequence a streamed Responses call produces for *resp*. The final response.completed carries usage
@@ -48,14 +51,16 @@ def stream_events(resp):
         yield {"type": "response.output_item.done", "output_index": i, "item": item}
     yield {"type": "response.completed", "response": {**resp, "output": []}}
 
+
 def send_sse(handler, events, content_type="text/event-stream"):
     handler.send_response(200)
-    if content_type:                      # the ChatGPT sign-in route sends no Content-Type at all
+    if content_type:  # the ChatGPT sign-in route sends no Content-Type at all
         handler.send_header("Content-Type", content_type)
     handler.end_headers()
     for ev in events:
         handler.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
     handler.wfile.flush()
+
 
 class FakeResponses:
     """Scripted Responses API: each entry is a list of output items (or a callable returning one) for one request.
@@ -83,10 +88,21 @@ class FakeResponses:
                     output = [say("script exhausted")]
                 else:
                     output = srv.script[k](body) if callable(srv.script[k]) else srv.script[k]
-                output = [{"type": "reasoning", "id": f"rs{k}", "summary": [], "encrypted_content": f"enc{k}"}] + list(output)
-                resp = {"id": f"resp{k}", "status": "completed", "model": "fake", "output": output,
-                        "usage": {"input_tokens": 1000 + k, "input_tokens_details": {"cached_tokens": 900},
-                                  "output_tokens": 50, "output_tokens_details": {"reasoning_tokens": 20}}}
+                output = [{"type": "reasoning", "id": f"rs{k}", "summary": [], "encrypted_content": f"enc{k}"}] + list(
+                    output
+                )
+                resp = {
+                    "id": f"resp{k}",
+                    "status": "completed",
+                    "model": "fake",
+                    "output": output,
+                    "usage": {
+                        "input_tokens": 1000 + k,
+                        "input_tokens_details": {"cached_tokens": 900},
+                        "output_tokens": 50,
+                        "output_tokens_details": {"reasoning_tokens": 20},
+                    },
+                }
                 if body.get("stream"):
                     send_sse(self, stream_events(resp))
                 else:
@@ -94,20 +110,34 @@ class FakeResponses:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL},
-                         daemon=True).start()
+        threading.Thread(
+            target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL}, daemon=True
+        ).start()
 
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
 
+
 def call(name, k, **args):
-    return {"type": "function_call", "id": f"fc_{name}_{k}", "call_id": f"call_{name}_{k}", "name": name,
-            "arguments": json.dumps(args)}
+    return {
+        "type": "function_call",
+        "id": f"fc_{name}_{k}",
+        "call_id": f"call_{name}_{k}",
+        "name": name,
+        "arguments": json.dumps(args),
+    }
+
 
 def say(text):
-    return {"type": "message", "id": "msg1", "role": "assistant", "status": "completed",
-            "content": [{"type": "output_text", "text": text, "annotations": []}]}
+    return {
+        "type": "message",
+        "id": "msg1",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []}],
+    }
+
 
 def make_session(tmp_path: Path, url: str, **config) -> Path:
     """A session dir: prompt.md, task.md, config.json."""
@@ -117,47 +147,65 @@ def make_session(tmp_path: Path, url: str, **config) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(PROMPT, h / "prompt.md")
     (h / "task.md").write_text("Create hello.txt containing hello.\n")
-    cfg = {"api_base": url, "model": "fake", "workdir": str(work), "bash_timeout_s": 20,
-           "api_key_env": None, "pricing_per_token": TEST_PRICING}
+    cfg = {
+        "api_base": url,
+        "model": "fake",
+        "workdir": str(work),
+        "bash_timeout_s": 20,
+        "api_key_env": None,
+        "pricing_per_token": TEST_PRICING,
+    }
     cfg.update(config)
     (h / "config.json").write_text(json.dumps(cfg))
     return h
 
+
 def expected_prompt(h: Path, image_part: str = "an input_image part") -> str:
-    return PROMPT.read_text().replace("{transcript_path}", str(h / "transcript.json")).replace("{image_part}", image_part)
+    return (
+        PROMPT.read_text().replace("{transcript_path}", str(h / "transcript.json")).replace("{image_part}", image_part)
+    )
+
 
 def transcript(h: Path):
     return json.loads((h / "transcript.json").read_text())["items"]
 
+
 def meta(h: Path):
     return json.loads((h / ".state" / "meta.json").read_text())
 
+
 def developer_texts(items):
     return [c.get("text", "") for i in items if i.get("role") == "developer" for c in i["content"]]
+
 
 def fake_jwt(claims):
     enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
     return f"{enc({'alg': 'none'})}.{enc(claims)}.sig"
 
+
 class FakeAuth:
     """OpenAI's sign-in endpoints as far as fhl uses them: token (code exchange and refresh), OIDC discovery,
     revocation, and the plan's model list. Records every form it receives."""
 
-    def __init__(self, scope="openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
-                 rotate_refresh_tokens=False, refresh_delay=0):
+    def __init__(
+        self,
+        scope="openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
+        rotate_refresh_tokens=False,
+        refresh_delay=0,
+    ):
         self.scope = scope
         self.forms: list[dict] = []
         self.revoked: list[dict] = []
-        self.nonce = None                     # set by the test from the authorize URL
+        self.nonce = None  # set by the test from the authorize URL
         self.client_id = "oaiapp_test"
-        self.refresh_error = None             # e.g. "invalid_grant" to make refreshes fail terminally
+        self.refresh_error = None  # e.g. "invalid_grant" to make refreshes fail terminally
         self.issued = 0
         # Optional slow-token-endpoint knobs, off by default: rotate_refresh_tokens retires each refresh token
         # when it accepts it (reuse then answers refresh_token_reused, as the real endpoint does) and
         # refresh_delay sleeps that long before answering, as a slow network would.
         self.rotate_refresh_tokens = rotate_refresh_tokens
         self.refresh_delay = refresh_delay
-        self.valid_refresh = "refresh-0"      # what signed_in_store writes; rotated per issue when enabled
+        self.valid_refresh = "refresh-0"  # what signed_in_store writes; rotated per issue when enabled
         srv = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -168,15 +216,26 @@ class FakeAuth:
                 if self.path == "/.well-known/openid-configuration":
                     send_json(self, 200, {"revocation_endpoint": srv.url + "/oauth/revoke"})
                 elif self.path == "/v1/models":
-                    send_json(self, 200, {"models": [
-                        {"slug": "gpt-6.1-sol", "display_name": "GPT-6.1 Sol", "visibility": "list"},
-                        {"slug": "internal-x", "display_name": "X", "visibility": "hide"}]})
+                    send_json(
+                        self,
+                        200,
+                        {
+                            "models": [
+                                {"slug": "gpt-6.1-sol", "display_name": "GPT-6.1 Sol", "visibility": "list"},
+                                {"slug": "internal-x", "display_name": "X", "visibility": "hide"},
+                            ]
+                        },
+                    )
                 else:
                     send_json(self, 404, {"error": "not found"})
 
             def do_POST(self):
-                form = {k: v[0] for k, v in urllib.parse.parse_qs(
-                    self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()).items()}
+                form = {
+                    k: v[0]
+                    for k, v in urllib.parse.parse_qs(
+                        self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                    ).items()
+                }
                 if self.path == "/oauth/revoke":
                     srv.revoked.append(form)
                     self.send_response(200)
@@ -187,35 +246,63 @@ class FakeAuth:
                 if form.get("grant_type") == "refresh_token" and srv.refresh_error:
                     send_json(self, 400, {"error": srv.refresh_error})
                     return
-                if (form.get("grant_type") == "refresh_token" and srv.rotate_refresh_tokens
-                        and form.get("refresh_token") != srv.valid_refresh):
+                if (
+                    form.get("grant_type") == "refresh_token"
+                    and srv.rotate_refresh_tokens
+                    and form.get("refresh_token") != srv.valid_refresh
+                ):
                     send_json(self, 400, {"error": "refresh_token_reused"})
                     return
                 srv.issued += 1
                 if srv.rotate_refresh_tokens:
-                    srv.valid_refresh = f"refresh-{srv.issued}"    # retired before the answer leaves the server
+                    srv.valid_refresh = f"refresh-{srv.issued}"  # retired before the answer leaves the server
                 if form.get("grant_type") == "refresh_token":
                     time.sleep(srv.refresh_delay)
-                send_json(self, 200, {
-                    "access_token": f"access-{srv.issued}", "refresh_token": f"refresh-{srv.issued}",
-                    "id_token": fake_jwt({"iss": srv.url, "aud": srv.client_id, "sub": "user-1",
-                                          "email": "dev@example.com", "nonce": srv.nonce, "exp": time.time() + 3600}),
-                    "token_type": "Bearer", "expires_in": 3600, "scope": srv.scope})
+                send_json(
+                    self,
+                    200,
+                    {
+                        "access_token": f"access-{srv.issued}",
+                        "refresh_token": f"refresh-{srv.issued}",
+                        "id_token": fake_jwt(
+                            {
+                                "iss": srv.url,
+                                "aud": srv.client_id,
+                                "sub": "user-1",
+                                "email": "dev@example.com",
+                                "nonce": srv.nonce,
+                                "exp": time.time() + 3600,
+                            }
+                        ),
+                        "token_type": "Bearer",
+                        "expires_in": 3600,
+                        "scope": srv.scope,
+                    },
+                )
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL},
-                         daemon=True).start()
+        threading.Thread(
+            target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL}, daemon=True
+        ).start()
 
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
 
+
 def signed_in_store(home: Path, *, access="access-0", expires_in=3600.0, client_id="oaiapp_test", plan=True):
     """Write an auth.json for an already signed-in account."""
     home.mkdir(parents=True, exist_ok=True)
-    record = {"subject": "user-1", "email": "dev@example.com", "client_id": client_id, "access_token": access,
-              "refresh_token": "refresh-0", "expires_at": time.time() + expires_in, "plan_usage": plan,
-              "scopes": ["chatgpt.tokens.use.direct"] if plan else []}
+    record = {
+        "subject": "user-1",
+        "email": "dev@example.com",
+        "client_id": client_id,
+        "access_token": access,
+        "refresh_token": "refresh-0",
+        "expires_at": time.time() + expires_in,
+        "plan_usage": plan,
+        "scopes": ["chatgpt.tokens.use.direct"] if plan else [],
+    }
     (home / "auth.json").write_text(json.dumps({"active": "user-1", "accounts": {"user-1": record}}))
     return home / "auth.json"

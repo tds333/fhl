@@ -8,7 +8,7 @@ do the same.
 ```bash
 uv sync                                 # set up
 uvx ruff check src tests        # lint source and tests
-uvx ruff format src             # format source
+uvx ruff format src tests       # format source and tests
 uvx ty check src tests          # type check source and tests
 uv run pytest -q tests/test_runtime.py -k <name>   # targeted test (fast: run this while iterating)
 # Broad local check (pytest-xdist runs workers automatically):
@@ -37,7 +37,7 @@ parallel suite to GitHub CI rather than running `uv run pytest -q` after every e
   compaction or approval prompt.
 - A change in behaviour comes with a test. Never call a real model API from a test.
 - The version comes from the Git tag and is recorded in the package metadata.
-- Format `src` with `uvx ruff format src` (line length 120, configured in `pyproject.toml`). Keep formatting-only
+- Format `src` and `tests` with `uvx ruff format src tests` (line length 120, configured in `pyproject.toml`). Keep formatting-only
   changes separate from behavioural changes when practical. Comments say why, not what.
 - Never write credentials, tokens or the contents of `~/.config/fhl/auth.json` to a log, transcript or test fixture.
 - Do not commit temporary debugging or reproduction artifacts (such as local `reproductions/` scripts or screenshots).

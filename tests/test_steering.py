@@ -14,12 +14,15 @@ def steerable_agent(tmp_path, url, **config):
     agent.steerable = True
     return h, agent
 
+
 def run_and_steer(agent, srv, text, message):
     def steer():
         srv.holding.wait(10)
         agent.queue_message(message)
+
     threading.Thread(target=steer, daemon=True).start()
     return agent.submit(text)
+
 
 def test_a_message_sent_while_the_model_writes_steers_the_running_response(tmp_path):
     srv = FakeResponsesWS([{"output": [say("Half a poem.")], "hold": True, "continue": [say("Steered.")]}])
@@ -31,16 +34,21 @@ def test_a_message_sent_while_the_model_writes_steers_the_running_response(tmp_p
     assert status == "replied" and reply.endswith("Steered.")
     assert len(srv.creates) == 1 and srv.steers[0]["previous_response_id"] == "resp1"
     assert srv.steers[0]["input"] == "stop, say steered" and "stream" not in srv.creates[0]
-    kinds = [(i.get("type"), i.get("role")) for i in transcript(h)
-             if i.get("type") == "message" and i.get("role") != "developer"]
+    kinds = [
+        (i.get("type"), i.get("role"))
+        for i in transcript(h)
+        if i.get("type") == "message" and i.get("role") != "developer"
+    ]
     assert kinds[-3:] == [("message", "assistant"), ("message", "user"), ("message", "assistant")]
     assert agent.take_inbox() == [] and agent.meta["model_calls"] == 2
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert any(e["kind"] == "user" and e.get("steered") and e["text"] == "stop, say steered" for e in journal)
 
+
 def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
-    srv = FakeResponsesWS([{"output": [call("bash", 1, command="echo hi")], "hold": True, "continue": None},
-                           [say("Done, and noted.")]])
+    srv = FakeResponsesWS(
+        [{"output": [call("bash", 1, command="echo hi")], "hold": True, "continue": None}, [say("Done, and noted.")]]
+    )
     try:
         _h, agent = steerable_agent(tmp_path, srv.url)
         status, reply = run_and_steer(agent, srv, "run it", "also note this")
@@ -50,6 +58,7 @@ def test_a_message_steered_at_a_tool_call_waits_for_the_next_call(tmp_path):
     second = json.dumps(srv.creates[1]["input"])
     assert "also note this" in second and second.index("function_call_output") < second.index("also note this")
     assert agent.take_inbox() == []
+
 
 def test_a_service_without_websocket_mode_is_used_over_http(tmp_path):
     srv = FakeResponsesWS([[say("Over HTTP.")], [say("Still HTTP.")]], refuse=404)
@@ -61,21 +70,24 @@ def test_a_service_without_websocket_mode_is_used_over_http(tmp_path):
         srv.close()
     assert len(srv.http) == 2 and agent._ws_off
 
+
 def test_steering_is_on_by_default_only_for_gpt_6_at_openai_and_an_interface(tmp_path):
     from fhl.runtime import providers
+
     h = make_session(tmp_path, "https://api.openai.com/v1", model="gpt-6.1-sol")
     agent = load_runtime(h).Agent(h)
     agent.start()
     r = providers.Responses()
-    assert not r.steerable(agent)                                   # headless and benchmark runs: plain HTTP
+    assert not r.steerable(agent)  # headless and benchmark runs: plain HTTP
     agent.steerable = True
     assert r.steerable(agent)
     agent.cfg["model"] = "gpt-5.6"
-    assert not r.steerable(agent)                                   # the API steers the GPT-6 family only
+    assert not r.steerable(agent)  # the API steers the GPT-6 family only
     agent.cfg.update(model="gpt-6.1-sol", api_base="http://localhost:4000/v1")
-    assert not r.steerable(agent)                                   # a gateway: unless mid_turn_steering is true
+    assert not r.steerable(agent)  # a gateway: unless mid_turn_steering is true
     agent.cfg["mid_turn_steering"] = True
     assert r.steerable(agent)
+
 
 def test_image_messages_wait_whole_and_later_text_does_not_overtake_them(tmp_path):
     from fhl.runtime.agent import image_part

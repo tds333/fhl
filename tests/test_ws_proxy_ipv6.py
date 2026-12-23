@@ -7,8 +7,9 @@ import pytest
 from fhl.runtime import wsclient
 
 
-@pytest.mark.parametrize("host, authority", [("2001:db8::1", "[2001:db8::1]:443"),
-                                            ("api.example.test", "api.example.test:443")])
+@pytest.mark.parametrize(
+    "host, authority", [("2001:db8::1", "[2001:db8::1]:443"), ("api.example.test", "api.example.test:443")]
+)
 def test_proxy_connect_uses_an_unambiguous_authority(monkeypatch, host, authority):
     class ProxySocket:
         def __init__(self):

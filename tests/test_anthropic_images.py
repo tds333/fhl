@@ -15,24 +15,36 @@ from fhl.runtime import providers
 
 # Keep provider replay tests independent of the optional terminal image decoder.
 PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP8z4AATAxEcQAz0QEH0oWRNwAAAABJRU5ErkJggg==")
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP8z4AATAxEcQAz0QEH0oWRNwAAAABJRU5ErkJggg=="
+)
 JPEG = base64.b64decode(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0"
     "Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
     "MjL/wAARCAAEAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAA"
-    "AAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCLAGVxf//Z")
-GIF = base64.b64decode(
-    "R0lGODdhBAAEAIEAAP8AAAAAAAAAAAAAACwAAAAABAAEAAAICQABCBxIsCCAgAA7")
-WEBP = base64.b64decode(
-    "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=")
+    "AAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCLAGVxf//Z"
+)
+GIF = base64.b64decode("R0lGODdhBAAEAIEAAP8AAAAAAAAAAAAAACwAAAAABAAEAAAICQABCBxIsCCAgAA7")
+WEBP = base64.b64decode("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=")
 MISSING_SOURCE = "Failed to deserialize the JSON body into the target type: messages[1].content: missing field `source`"
+
 
 def messages(block, nested=False):
     if nested:
-        return [{"role": "assistant", "content": [tool_use("bash", 99, command="true")]},
-                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_bash_99",
-                                               "content": [text("Keep this result."), block]}]}]
+        return [
+            {"role": "assistant", "content": [tool_use("bash", 99, command="true")]},
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "toolu_bash_99",
+                        "content": [text("Keep this result."), block],
+                    }
+                ],
+            },
+        ]
     return [{"role": "user", "content": [text("Keep this message."), block]}]
+
 
 def blocks(items):
     for item in items:
@@ -42,16 +54,25 @@ def blocks(items):
             else:
                 yield b
 
+
 def params(items, workdir):
-    agent = SimpleNamespace(items=items, cfg={"model": "claude-opus-5-5", "workdir": str(workdir)},
-                            prompt="test", tools=[])
+    agent = SimpleNamespace(
+        items=items, cfg={"model": "claude-opus-5-5", "workdir": str(workdir)}, prompt="test", tools=[]
+    )
     return providers.Anthropic().params(agent)["messages"]
 
+
 @pytest.mark.parametrize("nested", [False, True])
-@pytest.mark.parametrize("data,mime", [
-    (PNG, "image/png"), (JPEG, "image/jpeg"), (WEBP, "image/webp"),
-    (b"GIF87a" + GIF[6:], "image/gif"), (b"GIF89a" + GIF[6:], "image/gif"),
-])
+@pytest.mark.parametrize(
+    "data,mime",
+    [
+        (PNG, "image/png"),
+        (JPEG, "image/jpeg"),
+        (WEBP, "image/webp"),
+        (b"GIF87a" + GIF[6:], "image/gif"),
+        (b"GIF89a" + GIF[6:], "image/gif"),
+    ],
+)
 @pytest.mark.parametrize("relative", [False, True])
 def test_path_images_are_sniffed_and_materialized_without_editing_items(tmp_path, nested, data, mime, relative):
     path = tmp_path / "wrong-extension.txt"
@@ -61,16 +82,30 @@ def test_path_images_are_sniffed_and_materialized_without_editing_items(tmp_path
     original = copy.deepcopy(items)
     sent = params(items, tmp_path)
     assert list(blocks(sent))[-1] == {
-        "type": "image", "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(data).decode()},
-        "cache_control": {"type": "ephemeral"}}
+        "type": "image",
+        "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(data).decode()},
+        "cache_control": {"type": "ephemeral"},
+    }
     assert items == original
     assert params(items, tmp_path) == sent
 
-@pytest.mark.parametrize("source", [None, {}, [], "invalid", {"type": "base64"},
-    {"type": "base64", "media_type": "image/png", "data": ""},
-    {"type": "base64", "media_type": "image/png", "data": 42},
-    {"type": "base64", "media_type": "image/svg+xml", "data": "AAAA"},
-    {"type": "url"}, {"type": "url", "url": ""}, {"type": "url", "url": 42}])
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        None,
+        {},
+        [],
+        "invalid",
+        {"type": "base64"},
+        {"type": "base64", "media_type": "image/png", "data": ""},
+        {"type": "base64", "media_type": "image/png", "data": 42},
+        {"type": "base64", "media_type": "image/svg+xml", "data": "AAAA"},
+        {"type": "url"},
+        {"type": "url", "url": ""},
+        {"type": "url", "url": 42},
+    ],
+)
 @pytest.mark.parametrize("has_path", [False, True])
 def test_malformed_sources_are_converted_or_replaced(tmp_path, source, has_path):
     path = tmp_path / "image.png"
@@ -87,11 +122,19 @@ def test_malformed_sources_are_converted_or_replaced(tmp_path, source, has_path)
         assert "source" in sent["text"] and "path" in sent["text"]
     assert items == original
 
+
 @pytest.mark.parametrize("nested", [False, True])
-@pytest.mark.parametrize("case,reason", [
-    ("missing", "does not exist"), ("directory", "not a regular file"), ("nonimage", "not a supported"),
-    ("empty", "not a supported"), ("bad-path", "no local image path"), ("nul-path", "NUL"),
-])
+@pytest.mark.parametrize(
+    "case,reason",
+    [
+        ("missing", "does not exist"),
+        ("directory", "not a regular file"),
+        ("nonimage", "not a supported"),
+        ("empty", "not a supported"),
+        ("bad-path", "no local image path"),
+        ("nul-path", "NUL"),
+    ],
+)
 def test_unusable_paths_become_explanatory_text(tmp_path, nested, case, reason):
     path = tmp_path / "image.png"
     if case == "directory":
@@ -106,19 +149,26 @@ def test_unusable_paths_become_explanatory_text(tmp_path, nested, case, reason):
     assert reason in sent["text"] and sent["cache_control"] == {"type": "ephemeral"}
     assert items == original
 
+
 def test_unreadable_image_is_a_note_not_an_exception(tmp_path, monkeypatch):
     path = tmp_path / "image.png"
     path.write_bytes(PNG)
+
     def denied(*args, **kwargs):
         raise PermissionError(errno.EACCES, "Permission denied")
+
     monkeypatch.setattr(Path, "open", denied)
     sent = list(blocks(params(messages({"type": "image", "path": str(path)}), tmp_path)))[-1]
     assert sent["type"] == "text" and "Permission denied" in sent["text"]
 
-@pytest.mark.parametrize("source", [
-    {"type": "base64", "media_type": "image/png", "data": base64.b64encode(PNG).decode()},
-    {"type": "url", "url": "https://example.invalid/image.png"},
-])
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"type": "base64", "media_type": "image/png", "data": base64.b64encode(PNG).decode()},
+        {"type": "url", "url": "https://example.invalid/image.png"},
+    ],
+)
 def test_native_sources_and_unrelated_blocks_are_unchanged(tmp_path, monkeypatch, source):
     native = {"type": "image", "source": source, "cache_control": {"type": "ephemeral"}}
     items = messages(native, nested=True)
@@ -127,35 +177,54 @@ def test_native_sources_and_unrelated_blocks_are_unchanged(tmp_path, monkeypatch
     items.append({"role": "user", "content": "Keep this string."})
     items[-2]["content"][0]["is_error"] = True
     original = copy.deepcopy(items)
+
     def no_reads(*args, **kwargs):
         pytest.fail("Native images and tool arguments must not read local files")
+
     monkeypatch.setattr(Path, "open", no_reads)
     assert params(items, tmp_path) == original
     assert items == original
+
 
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("readable", [False, True])
 @pytest.mark.parametrize("edited", [False, True], ids=["resumed", "edited"])
 def test_strict_gateway_accepts_snapshots_without_embedding_bytes_in_history(
-        tmp_path, monkeypatch, nested, readable, edited):
+    tmp_path, monkeypatch, nested, readable, edited
+):
     path = tmp_path / "image.png"
     if readable:
         path.write_bytes(PNG)
     additions = messages({"type": "image", "path": str(path)}, nested)
-    edit = "\n".join([
-        "python3 - <<'PY'", "import json, os", "from pathlib import Path",
-        "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'", "t = json.loads(p.read_text())",
-        f"t['items'].extend(json.loads({json.dumps(additions)!r}))", "p.write_text(json.dumps(t))", "PY"])
+    edit = "\n".join(
+        [
+            "python3 - <<'PY'",
+            "import json, os",
+            "from pathlib import Path",
+            "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'",
+            "t = json.loads(p.read_text())",
+            f"t['items'].extend(json.loads({json.dumps(additions)!r}))",
+            "p.write_text(json.dumps(t))",
+            "PY",
+        ]
+    )
+
     def strict(body):
-        if any(b.get("type") == "image" and "source" not in b
-               for b in blocks(body["messages"])):
+        if any(b.get("type") == "image" and "source" not in b for b in blocks(body["messages"])):
             return "error", 422, {"error": {"message": MISSING_SOURCE}}
         return [text("accepted")]
+
     srv = FakeAnthropic(([[tool_use("bash", 1, command=edit)]] if edited else []) + [strict])
     try:
         monkeypatch.setenv("FH_ANTHROPIC_KEY", "test-key")
-        h = make_session(tmp_path, srv.url, provider="anthropic", model="claude-opus-5-5",
-                         api_key_env="FH_ANTHROPIC_KEY", max_turns=5)
+        h = make_session(
+            tmp_path,
+            srv.url,
+            provider="anthropic",
+            model="claude-opus-5-5",
+            api_key_env="FH_ANTHROPIC_KEY",
+            max_turns=5,
+        )
         agent = load_runtime(h).Agent(h)
         agent.start()
         if not edited:
@@ -184,6 +253,7 @@ def test_strict_gateway_accepts_snapshots_without_embedding_bytes_in_history(
         assert any("does not exist" in b.get("text", "") for b in saved)
     assert not any(b.get("type") == "image" and "path" in b for b in saved)
 
+
 @pytest.mark.parametrize("status", [400, 422])
 @pytest.mark.parametrize("nested", [False, True])
 def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, nested):
@@ -191,12 +261,22 @@ def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, 
     srv = FakeAnthropic([error, [text("recovered")]])
     try:
         monkeypatch.setenv("FH_ANTHROPIC_KEY", "test-key")
-        h = make_session(tmp_path, srv.url, provider="anthropic", model="claude-opus-5-5",
-                         api_key_env="FH_ANTHROPIC_KEY", max_turns=5)
+        h = make_session(
+            tmp_path,
+            srv.url,
+            provider="anthropic",
+            model="claude-opus-5-5",
+            api_key_env="FH_ANTHROPIC_KEY",
+            max_turns=5,
+        )
         agent = load_runtime(h).Agent(h)
         agent.start()
-        agent.items.extend(messages({"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                                                 "data": "invalid-payload"}}, nested))
+        agent.items.extend(
+            messages(
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "invalid-payload"}},
+                nested,
+            )
+        )
         agent.save_transcript()
         agent.save_meta()
         assert agent.run() == 0
@@ -210,6 +290,7 @@ def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, 
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert len([item for item in journal if item["kind"] == "image_strip"]) == 1
 
+
 @pytest.mark.parametrize("message", ["invalid image data", "tools[0]: missing field `name`", MISSING_SOURCE])
 @pytest.mark.parametrize("has_image", [False, True])
 def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monkeypatch, message, has_image):
@@ -217,13 +298,20 @@ def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monk
     srv = FakeAnthropic([error, error, error])
     try:
         monkeypatch.setenv("FH_ANTHROPIC_KEY", "test-key")
-        h = make_session(tmp_path, srv.url, provider="anthropic", model="claude-opus-5-5",
-                         api_key_env="FH_ANTHROPIC_KEY", max_turns=5)
+        h = make_session(
+            tmp_path,
+            srv.url,
+            provider="anthropic",
+            model="claude-opus-5-5",
+            api_key_env="FH_ANTHROPIC_KEY",
+            max_turns=5,
+        )
         agent = load_runtime(h).Agent(h)
         agent.start()
         if has_image:
-            agent.items.extend(messages({"type": "image", "source": {"type": "url",
-                                                                     "url": "https://example.invalid/image.png"}}))
+            agent.items.extend(
+                messages({"type": "image", "source": {"type": "url", "url": "https://example.invalid/image.png"}})
+            )
             agent.save_transcript()
             agent.save_meta()
         assert agent.run() == 1

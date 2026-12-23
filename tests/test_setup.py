@@ -25,9 +25,10 @@ def test_settings_that_are_not_valid_json_stop_the_command_line_and_are_never_wr
     err = capsys.readouterr().err
     assert "config.json is not valid JSON (line 2, column " in err and "Fix it" in err
     with pytest.raises(fhl_config.SettingsError):
-        fhl_config.save_setting("theme", "light")          # e.g. /theme in a session that was already open
+        fhl_config.save_setting("theme", "light")  # e.g. /theme in a session that was already open
     assert (isolated_home / "config.json").read_text() == broken
     assert fhl_config.load_settings() == {}
+
 
 def test_settings_must_be_a_json_object(isolated_home, capsys):
     isolated_home.mkdir(parents=True)
@@ -35,12 +36,14 @@ def test_settings_must_be_a_json_object(isolated_home, capsys):
     assert cli.main(["status"]) == 2
     assert "must hold a JSON object" in capsys.readouterr().err
 
+
 def test_a_setting_is_saved_next_to_the_others(isolated_home):
     fhl_config.save_setting("model", "gpt-6-astra")
     fhl_config.save_setting("theme", "light")
     assert json.loads((isolated_home / "config.json").read_text()) == {"model": "gpt-6-astra", "theme": "light"}
     names = sorted(p.name for p in isolated_home.iterdir())
-    assert "config.json" in names and not any(n.endswith(".tmp") for n in names)   # no temporary file is left
+    assert "config.json" in names and not any(n.endswith(".tmp") for n in names)  # no temporary file is left
+
 
 # ---- credentials --------------------------------------------------------------------------------------------------- #
 def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(tmp_path, monkeypatch, capsys):
@@ -51,14 +54,18 @@ def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(t
     assert "fhl login " in err and "fhl login openai" in err and "fhl login anthropic" in err
     assert cli.main(["--provider", "anthropic", "-p", "say hi"]) == 2
     assert "fhl login anthropic" in capsys.readouterr().err
-    assert not list(session.sessions_dir().iterdir())                         # no session is left behind
+    assert not list(session.sessions_dir().iterdir())  # no session is left behind
+
 
 def test_a_gateway_or_a_local_server_needs_no_credentials():
-    assert fhl_config.credentials_problem({"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"}) is None
+    assert (
+        fhl_config.credentials_problem({"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"}) is None
+    )
     assert fhl_config.credentials_problem({"provider": "openai-chat", "api_base": "http://127.0.0.1:11434/v1"}) is None
     assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "none"}) is None
     problem = fhl_config.credentials_problem({"provider": "openai-responses"})
     assert problem is not None and "fhl login" in problem
+
 
 def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypatch, capsys, isolated_home):
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-saved-key\n"))
@@ -74,11 +81,11 @@ def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypat
     try:
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
-        fhl_config.save_setting("api_key_env", "OPENAI_API_KEY")       # named: another address is not sent it otherwise
+        fhl_config.save_setting("api_key_env", "OPENAI_API_KEY")  # named: another address is not sent it otherwise
         monkeypatch.chdir(tmp_path)
         assert cli.main(["-p", "say hi"]) == 0
         assert srv.headers[0]["Authorization"] == "Bearer sk-saved-key"
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-from-env")                   # the environment comes first
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-from-env")  # the environment comes first
         assert cli.main(["-p", "say hi"]) == 0
         assert srv.headers[1]["Authorization"] == "Bearer sk-from-env"
     finally:
@@ -87,9 +94,10 @@ def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypat
     assert cli.main(["logout", "openai"]) == 0 and "Removed" in capsys.readouterr().out
     assert auth.Store().api_keys() == {}
 
+
 def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    fhl_config.save_setting("model", "gpt-6-astra")                              # set for the provider before it
+    fhl_config.save_setting("model", "gpt-6-astra")  # set for the provider before it
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-ant-saved\n"))
     assert cli.main(["login", "anthropic"]) == 0
     assert "New sessions use Anthropic" in capsys.readouterr().out
@@ -99,12 +107,13 @@ def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monk
     cfg = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
     assert cfg["provider"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
 
-    monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))             # a second one changes nothing by itself
+    monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))  # a second one changes nothing by itself
     assert cli.main(["login", "openai"]) == 0
     assert fhl_config.load_settings()["provider"] == "anthropic" and "--default" in capsys.readouterr().out
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))
     assert cli.main(["login", "openai", "--default"]) == 0
     assert fhl_config.load_settings()["provider"] == "openai-responses"
+
 
 def test_a_key_for_another_service_is_saved_under_the_name_config_json_uses(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("gw-key\n"))
@@ -113,43 +122,50 @@ def test_a_key_for_another_service_is_saved_under_the_name_config_json_uses(monk
     assert '"api_key_env": "GATEWAY_API_KEY"' in capsys.readouterr().out
     assert cli.main(["logout", "--key-env", "GATEWAY_API_KEY"]) == 0 and providers.api_key("GATEWAY_API_KEY") is None
 
+
 def test_a_message_without_credentials_is_kept_in_the_input_and_nothing_is_sent(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
-    auth.Store().set_api_key("OPENCODE_ZEN_API_KEY", "sk-about-to-go")       # so the session starts at the input
+    auth.Store().set_api_key("OPENCODE_ZEN_API_KEY", "sk-about-to-go")  # so the session starts at the input
     d = session.create(tmp_path, interactive=True)
     drv = Driver(d, tmp_path)
     auth.Store().set_api_key("OPENCODE_ZEN_API_KEY", None)
     drv.send("hello there\r")
     wait_until(lambda: drv.app.asking == "Set up fhl", what="the ways to sign in")
-    drv.send("\x1b")                                                          # not now
-    wait_until(lambda: drv.prompt.app.is_running and drv.prompt.buffer.text == "hello there",
-               what="the message back in the input")
+    drv.send("\x1b")  # not now
+    wait_until(
+        lambda: drv.prompt.app.is_running and drv.prompt.buffer.text == "hello there",
+        what="the message back in the input",
+    )
     assert not drv.app.busy and drv.app.prefill == "" and drv.app.turns_started == 0
     assert "Nothing to sign requests with yet: /login brings the choices back." in drv.out
-    drv.send("\x15")                                                          # ctrl+u: clear the input, then leave
+    drv.send("\x15")  # ctrl+u: clear the input, then leave
     drv.quit()
+
 
 # ---- what the first message carries -------------------------------------------------------------------------------- #
 def test_the_persons_own_instructions_come_before_the_projects(tmp_path, isolated_home):
     (tmp_path / "AGENTS.md").write_text("project rules")
     plain = session.context_block(tmp_path)
-    assert "user_instructions" not in plain and "<skills>" not in plain       # nothing there, nothing added
+    assert "user_instructions" not in plain and "<skills>" not in plain  # nothing there, nothing added
     isolated_home.mkdir(parents=True, exist_ok=True)
     (isolated_home / "AGENTS.md").write_text("always answer in French\n")
     block = session.context_block(tmp_path)
     mine = isolated_home / "AGENTS.md"
     assert f'<user_instructions path="{mine}">\nalways answer in French\n</user_instructions>' in block
     assert block.index("always answer in French") < block.index("project rules")
-    assert "always answer in French" in session.context_block(tmp_path, project=False)   # theirs, whatever the folder
+    assert "always answer in French" in session.context_block(tmp_path, project=False)  # theirs, whatever the folder
+
 
 def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trusted_folder(
-        tmp_path, isolated_home, capsys, monkeypatch):
+    tmp_path, isolated_home, capsys, monkeypatch
+):
     mine = isolated_home / "skills" / "release"
     mine.mkdir(parents=True)
-    (mine / "SKILL.md").write_text("---\nname: release\ndescription: >\n  Cut a release:\n  tag, build, publish.\n"
-                                   "---\n# Steps\n")
+    (mine / "SKILL.md").write_text(
+        "---\nname: release\ndescription: >\n  Cut a release:\n  tag, build, publish.\n---\n# Steps\n"
+    )
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     shared = tmp_path / "home" / ".agents" / "skills" / "shared"
     shared.mkdir(parents=True)
@@ -161,29 +177,32 @@ def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trus
 
     found = session.skills(tmp_path)
     assert [(s["name"], s["description"]) for s in found] == [
-        ("release", "Cut a release: tag, build, publish."), ("shared", "from the shared folder"),
-        ("db-migrations", "Write and test a schema migration")]
+        ("release", "Cut a release: tag, build, publish."),
+        ("shared", "from the shared folder"),
+        ("db-migrations", "Write and test a schema migration"),
+    ]
     ignored = tmp_path / ".fhl" / "skills" / "project-only"
     ignored.mkdir(parents=True)
     (ignored / "SKILL.md").write_text("---\nname: project-only\ndescription: not read\n---\n")
     found = session.skills(tmp_path)
-    assert [s["name"] for s in found] == ["release", "shared", "db-migrations"]   # .fhl/skills is not a skill dir
+    assert [s["name"] for s in found] == ["release", "shared", "db-migrations"]  # .fhl/skills is not a skill dir
     block = session.context_block(tmp_path)
     assert f"- shared: from the shared folder ({shared / 'SKILL.md'})" in block
     assert f"- release: Cut a release: tag, build, publish. ({mine / 'SKILL.md'})" in block
     assert f"- db-migrations: Write and test a schema migration ({theirs / 'SKILL.md'})" in block
-    assert "# Steps" not in block                                             # the model reads a skill when it wants it
+    assert "# Steps" not in block  # the model reads a skill when it wants it
     untrusted = session.context_block(tmp_path, project=False)
     assert "release" in untrusted and "db-migrations" not in untrusted
 
     monkeypatch.chdir(tmp_path)
     assert cli.main(["skills"]) == 0
     out = capsys.readouterr().out
-    assert "release" in out and "shared" in out and "db-migrations" not in out   # undecided: project skills omitted
+    assert "release" in out and "shared" in out and "db-migrations" not in out  # undecided: project skills omitted
     session.set_trust(tmp_path, True)
     assert cli.main(["skills"]) == 0
     out = capsys.readouterr().out
     assert "release" in out and "db-migrations" in out and str(theirs / "SKILL.md") in out
+
 
 def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home):
     home = tmp_path / "home"
@@ -205,22 +224,31 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home
     assert [(s["name"], s["description"]) for s in session.skills(repo)] == [("shared", "root")]
     assert [(s["name"], s["description"]) for s in session.skills(home)] == [("shared", "home")]
     assert session.skill_dirs(sub) == [
-        isolated_home / "skills", home / ".agents" / "skills", home / ".agents" / "skills",
-        home / "code" / ".agents" / "skills", repo / ".agents" / "skills", repo / "pkg" / ".agents" / "skills",
-        sub / ".agents" / "skills"]
+        isolated_home / "skills",
+        home / ".agents" / "skills",
+        home / ".agents" / "skills",
+        home / "code" / ".agents" / "skills",
+        repo / ".agents" / "skills",
+        repo / "pkg" / ".agents" / "skills",
+        sub / ".agents" / "skills",
+    ]
     outside = tmp_path / "outside" / "project"
     deep = outside / "pkg" / "mod"
     deep.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(outside)], check=True)
-    for base, body in [(tmp_path / "outside", "above"), (outside, "root"), (outside / "pkg", "pkg"),
-                       (deep, "mod")]:
+    for base, body in [(tmp_path / "outside", "above"), (outside, "root"), (outside / "pkg", "pkg"), (deep, "mod")]:
         skill = base / ".agents" / "skills" / "shared"
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(f"---\nname: shared\ndescription: {body}\n---\n")
     assert session.skill_dirs(deep) == [
-        isolated_home / "skills", home / ".agents" / "skills", outside / ".agents" / "skills",
-        outside / "pkg" / ".agents" / "skills", deep / ".agents" / "skills"]
+        isolated_home / "skills",
+        home / ".agents" / "skills",
+        outside / ".agents" / "skills",
+        outside / "pkg" / ".agents" / "skills",
+        deep / ".agents" / "skills",
+    ]
     assert [(s["name"], s["description"]) for s in session.skills(deep)] == [("shared", "mod")]
+
 
 # ---- headless ------------------------------------------------------------------------------------------------------ #
 def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
@@ -236,6 +264,7 @@ def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
     users = [i["content"][0]["text"] for i in srv.requests[1]["input"] if i.get("role") == "user"]
     assert "Review my uncommitted changes" in users[0] and not users[0].startswith("/review")
     assert users[1].startswith("Look through this repository") and "$ARGUMENTS" not in users[1]
+
 
 def test_command_files_are_not_loaded(tmp_path, monkeypatch):
     (tmp_path / ".fhl" / "commands").mkdir(parents=True)
@@ -253,6 +282,7 @@ def test_command_files_are_not_loaded(tmp_path, monkeypatch):
         srv.close()
     task = srv.requests[0]["input"][0]["content"][0]["text"]
     assert task.endswith("/theirs now\n") and "project's own way" not in task
+
 
 def test_print_mode_continues_the_last_session_of_the_directory(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("first done")], [say("The second answer.")]])
@@ -272,6 +302,7 @@ def test_print_mode_continues_the_last_session_of_the_directory(tmp_path, monkey
     assert len(found) == 1 and found[0]["meta"]["status"] == "idle"
 
     assert cli.main(["--resume", "no-such-session", "-p", "x"]) == 2
+
 
 @pytest.mark.parametrize("previous_calls", [1, 2, 3])
 def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, capsys, previous_calls):
@@ -304,8 +335,11 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
     assert meta(d)["status"] == "idle"
     users = [i["content"][0]["text"] for i in srv.requests[previous_calls]["input"] if i.get("role") == "user"]
     assert len(users) == 2 and users[0].endswith("first task\n") and users[1] == "second task"
-    assert any(i.get("role") == "assistant" and i["content"][0]["text"] == "first done"
-               for i in srv.requests[previous_calls]["input"])
+    assert any(
+        i.get("role") == "assistant" and i["content"][0]["text"] == "first done"
+        for i in srv.requests[previous_calls]["input"]
+    )
+
 
 def test_print_mode_reads_the_task_from_standard_input(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("read it")]])
@@ -321,6 +355,7 @@ def test_print_mode_reads_the_task_from_standard_input(tmp_path, monkeypatch, ca
         srv.close()
     assert srv.requests[0]["input"][0]["content"][0]["text"].endswith("explain this failure:\nTraceback ...\n")
     assert len(srv.requests) == 1
+
 
 def test_the_json_stream_opens_with_the_session_and_closes_with_the_result(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")], [say("Again.")]])
@@ -340,14 +375,17 @@ def test_the_json_stream_opens_with_the_session_and_closes_with_the_result(tmp_p
     assert second[0]["id"] == first[0]["id"] and second[0]["resumed"] is True
     assert second[-1]["status"] == "replied" and second[-1]["summary"] == "Again."
 
+
 def test_signing_in_over_ssh_says_how_the_browser_gets_back_and_opens_none(monkeypatch, capsys):
     # The sign-in ends at 127.0.0.1 on the machine fhl runs on; a browser on another computer cannot reach it.
     from fhl.runtime import auth
+
     seen = {}
 
     def fake_login(store, **kw):
         seen.update(kw)
         raise auth.AuthError("stopped by the test")
+
     monkeypatch.setattr(auth, "login", fake_login)
     monkeypatch.setenv("SSH_CONNECTION", "10.0.0.2 50000 10.0.0.3 22")
     assert cli.main(["login"]) == 1
@@ -355,7 +393,7 @@ def test_signing_in_over_ssh_says_how_the_browser_gets_back_and_opens_none(monke
     assert "ssh -L 1455:127.0.0.1:1455" in err
     opened = []
     seen["open_browser"]("https://example.invalid/") if seen["open_browser"] else opened.append(1)
-    assert not opened                                    # nothing tries to open a browser on the remote machine
+    assert not opened  # nothing tries to open a browser on the remote machine
     monkeypatch.delenv("SSH_CONNECTION")
     monkeypatch.delenv("SSH_TTY", raising=False)
     sign_in = cli.remote_sign_in()

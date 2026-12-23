@@ -25,12 +25,12 @@ class DemoClient(Client):
     async def session_update(self, session_id, update, **kwargs):
         self.updates.append(update)
         if update.session_update == "tool_call_update" and any(
-            getattr(getattr(item, "content", None), "text", "") == "SDK-running"
-            for item in (update.content or [])
+            getattr(getattr(item, "content", None), "text", "") == "SDK-running" for item in (update.content or [])
         ):
             self.started.set()
         if update.session_update == "user_message_chunk":
             self.replayed.set()
+
 
 async def check(root: Path):
     os.environ["FHL_CONFIG_HOME"] = str(root / "home")
@@ -38,12 +38,25 @@ async def check(root: Path):
     os.environ["FHL_CACHE_HOME"] = str(root / "home")
     work = root / "work"
     work.mkdir()
-    srv = FakeResponses([[say("SDK connected")],
-                         [call("bash", 1, command="printf SDK-running; sleep 20; touch should-not-exist")],
-                         [say("SDK resumed")]])
-    fhl_config.write_settings({"provider": "openai-responses", "api_base": srv.url, "model": "offline", "auth": "none", "session_titles": "off"})
-    env = {k: v for k, v in os.environ.items()
-           if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))}
+    srv = FakeResponses(
+        [
+            [say("SDK connected")],
+            [call("bash", 1, command="printf SDK-running; sleep 20; touch should-not-exist")],
+            [say("SDK resumed")],
+        ]
+    )
+    fhl_config.write_settings(
+        {
+            "provider": "openai-responses",
+            "api_base": srv.url,
+            "model": "offline",
+            "auth": "none",
+            "session_titles": "off",
+        }
+    )
+    env = {
+        k: v for k, v in os.environ.items() if not any(s in k for s in ("TOKEN", "API_KEY", "SECRET", "FHL_SESSION"))
+    }
     client = DemoClient()
     try:
         async with spawn_agent_process(client, sys.executable, "-m", "fhl", "acp", env=env) as (agent, _):
@@ -68,6 +81,7 @@ async def check(root: Path):
         print("ACP SDK 0.8.1: initialize, new, text, tool updates, actual cancellation, load and continue passed.")
     finally:
         srv.close()
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="fhl-acp-sdk-") as temp:

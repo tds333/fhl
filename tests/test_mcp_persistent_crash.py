@@ -13,7 +13,7 @@ import pytest
 from fhl import cli, mcp
 from fhl import config as fhl_config
 
-CRASHABLE_SERVER = r'''
+CRASHABLE_SERVER = r"""
 import json, os, sys
 
 count = 0
@@ -45,16 +45,19 @@ for line in sys.stdin:
         continue
     sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": res}) + "\n")
     sys.stdout.flush()
-'''
+"""
+
 
 def _parse_pid_count(text: str) -> tuple[int, int]:
     parts = dict(item.split("=", 1) for item in text.strip().split())
     return int(parts["pid"]), int(parts["n"])
 
+
 def _stop_daemon(sock) -> None:
     if sock.exists():
         with contextlib.suppress(Exception):
             mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
+
 
 def _wait_process_gone(pid: int, timeout: float = 5.0) -> None:
     deadline = time.time() + timeout
@@ -64,6 +67,7 @@ def _wait_process_gone(pid: int, timeout: float = 5.0) -> None:
         except ProcessLookupError:
             return
         time.sleep(0.02)
+
 
 @pytest.fixture()
 def crashable_server(tmp_path, capsys):
@@ -79,6 +83,7 @@ def crashable_server(tmp_path, capsys):
         yield spec, sock
     finally:
         _stop_daemon(sock)
+
 
 def test_persistent_server_restarts_after_crashing_during_a_call(crashable_server, capsys):
     _, sock = crashable_server
@@ -102,6 +107,7 @@ def test_persistent_server_restarts_after_crashing_during_a_call(crashable_serve
     assert (pid2_again, n_after_2) == (pid2, 2)
     assert sock.exists()
 
+
 def test_persistent_server_restarts_after_child_exits_while_idle(crashable_server, capsys):
     _, _ = crashable_server
     assert cli.main(["mcp", "call", "crashy", "ping_pid", "--timeout", "10"]) == 0
@@ -114,6 +120,7 @@ def test_persistent_server_restarts_after_child_exits_while_idle(crashable_serve
     assert cli.main(["mcp", "call", "crashy", "ping_pid", "--timeout", "10"]) == 0
     pid2, n2 = _parse_pid_count(capsys.readouterr().out)
     assert pid2 != pid1 and n2 == 1
+
 
 def test_persistent_daemon_exits_promptly_when_child_dies_while_idle(crashable_server):
     spec, sock = crashable_server
@@ -134,6 +141,7 @@ def test_persistent_daemon_exits_promptly_when_child_dies_while_idle(crashable_s
     assert not daemon.is_alive()
     assert not sock.exists()
 
+
 def test_normal_tool_error_keeps_persistent_server_alive(crashable_server, capsys):
     assert cli.main(["mcp", "call", "crashy", "ping_pid", "--timeout", "10"]) == 0
     pid1, n1 = _parse_pid_count(capsys.readouterr().out)
@@ -145,6 +153,7 @@ def test_normal_tool_error_keeps_persistent_server_alive(crashable_server, capsy
     assert cli.main(["mcp", "call", "crashy", "ping_pid", "--timeout", "10"]) == 0
     pid2, n2 = _parse_pid_count(capsys.readouterr().out)
     assert (pid2, n2) == (pid1, 2)
+
 
 def test_unlink_socket_keeps_a_replacement_file_at_the_same_path(tmp_path):
     path = tmp_path / "server.sock"
@@ -158,4 +167,3 @@ def test_unlink_socket_keeps_a_replacement_file_at_the_same_path(tmp_path):
     assert path.exists() and path.read_text() == "new"
     mcp._unlink_socket(path, mcp._socket_id(path))
     assert not path.exists()
-

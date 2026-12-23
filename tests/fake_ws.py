@@ -15,12 +15,17 @@ from fakes import stream_events
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+
 def _frame(obj):
     data = json.dumps(obj).encode()
     n = len(data)
-    head = struct.pack("!BB", 0x81, n) if n < 126 else (struct.pack("!BBH", 0x81, 126, n) if n < 65536
-                                                         else struct.pack("!BBQ", 0x81, 127, n))
+    head = (
+        struct.pack("!BB", 0x81, n)
+        if n < 126
+        else (struct.pack("!BBH", 0x81, 126, n) if n < 65536 else struct.pack("!BBQ", 0x81, 127, n))
+    )
     return head + data
+
 
 def _read_frame(rfile):
     b1, b2 = rfile.read(2)
@@ -33,13 +38,14 @@ def _read_frame(rfile):
     data = bytes(b ^ mask[i % 4] for i, b in enumerate(rfile.read(n)))
     return b1 & 0x0F, data
 
+
 class FakeResponsesWS:
     def __init__(self, script, refuse=None):
         self.script = list(script)
-        self.creates: list[dict] = []          # every response.create body
+        self.creates: list[dict] = []  # every response.create body
         self.steers: list[dict] = []
-        self.http: list[dict] = []             # bodies POSTed over HTTP (the fallback)
-        self.holding = threading.Event()       # a held response is waiting for a steer
+        self.http: list[dict] = []  # bodies POSTed over HTTP (the fallback)
+        self.holding = threading.Event()  # a held response is waiting for a steer
         srv = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -51,10 +57,24 @@ class FakeResponsesWS:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 srv.http.append(body)
-                entry = srv.script.pop(0) if srv.script else [{"type": "message", "role": "assistant", "content": [
-                    {"type": "output_text", "text": "script exhausted"}]}]
-                resp = {"id": f"http{len(srv.http)}", "status": "completed", "model": "fake", "output": entry,
-                        "usage": {"input_tokens": 10, "output_tokens": 1}}
+                entry = (
+                    srv.script.pop(0)
+                    if srv.script
+                    else [
+                        {
+                            "type": "message",
+                            "role": "assistant",
+                            "content": [{"type": "output_text", "text": "script exhausted"}],
+                        }
+                    ]
+                )
+                resp = {
+                    "id": f"http{len(srv.http)}",
+                    "status": "completed",
+                    "model": "fake",
+                    "output": entry,
+                    "usage": {"input_tokens": 10, "output_tokens": 1},
+                }
                 data = "".join(f"data: {json.dumps(e)}\n\n" for e in stream_events(resp)).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -88,6 +108,7 @@ class FakeResponsesWS:
                                 inbox.put(json.loads(data))
                     except Exception:  # noqa: BLE001
                         inbox.put(None)
+
                 threading.Thread(target=reader, daemon=True).start()
                 send = lambda ev: (self.wfile.write(_frame(ev)), self.wfile.flush())
                 k = 0
@@ -96,13 +117,26 @@ class FakeResponsesWS:
                     if msg is None or msg.get("type") != "response.create":
                         return
                     srv.creates.append(msg)
-                    entry = srv.script.pop(0) if srv.script else [{"type": "message", "role": "assistant",
-                                                                   "content": [{"type": "output_text",
-                                                                                "text": "script exhausted"}]}]
+                    entry = (
+                        srv.script.pop(0)
+                        if srv.script
+                        else [
+                            {
+                                "type": "message",
+                                "role": "assistant",
+                                "content": [{"type": "output_text", "text": "script exhausted"}],
+                            }
+                        ]
+                    )
                     spec = entry if isinstance(entry, dict) else {"output": entry}
                     k += 1
-                    resp = {"id": f"resp{k}", "status": "completed", "model": "fake", "output": spec["output"],
-                            "usage": {"input_tokens": 100, "output_tokens": 5}}
+                    resp = {
+                        "id": f"resp{k}",
+                        "status": "completed",
+                        "model": "fake",
+                        "output": spec["output"],
+                        "usage": {"input_tokens": 100, "output_tokens": 5},
+                    }
                     events = list(stream_events(resp))
                     for ev in events[:-1]:
                         send(ev)
@@ -116,13 +150,22 @@ class FakeResponsesWS:
                         steer = None
                     if steer and steer.get("type") == "response.steer":
                         srv.steers.append(steer)
-                        send({"type": "response.steer.accepted", "steer": {"id": "steer1",
-                                                                         "previous_response_id": steer.get("previous_response_id")}})
+                        send(
+                            {
+                                "type": "response.steer.accepted",
+                                "steer": {"id": "steer1", "previous_response_id": steer.get("previous_response_id")},
+                            }
+                        )
                     send(events[-1])
                     if steer and spec.get("continue") is not None:
                         k += 1
-                        nxt = {"id": f"resp{k}", "status": "completed", "model": "fake", "output": spec["continue"],
-                               "usage": {"input_tokens": 120, "output_tokens": 3}}
+                        nxt = {
+                            "id": f"resp{k}",
+                            "status": "completed",
+                            "model": "fake",
+                            "output": spec["continue"],
+                            "usage": {"input_tokens": 120, "output_tokens": 3},
+                        }
                         for ev in stream_events(nxt):
                             send(ev)
 

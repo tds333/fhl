@@ -17,6 +17,7 @@ def _sse(handler, events, content_type="text/event-stream"):
         handler.wfile.write(f"{line}data: {payload if isinstance(payload, str) else json.dumps(payload)}\n\n".encode())
     handler.wfile.flush()
 
+
 class _Server:
     def __init__(self, respond: Any) -> None:
         self.requests: list[dict] = []
@@ -37,21 +38,26 @@ class _Server:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL},
-                         daemon=True).start()
+        threading.Thread(
+            target=self.httpd.serve_forever, kwargs={"poll_interval": SERVER_POLL_INTERVAL}, daemon=True
+        ).start()
 
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
 
+
 def thinking(text, signature):
     return {"type": "thinking", "thinking": text, "signature": signature}
+
 
 def text(t):
     return {"type": "text", "text": t}
 
+
 def tool_use(name, n, **inp):
     return {"type": "tool_use", "id": f"toolu_{name}_{n}", "name": name, "input": inp}
+
 
 class FakeAnthropic(_Server):
     """Each script entry is a list of content blocks, (blocks, stop_reason[, stop_details]), ("error", status, payload),
@@ -64,8 +70,8 @@ class FakeAnthropic(_Server):
         # Prompt-cache keep-alives (max_tokens 0) are answered beside the script and collected here.
         self.keepalives: list[dict] = []
         self.keepalive_usage = {"input_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 995}
-        self.refuse_empty = False             # answer max_tokens 0 with HTTP 400, as the API does for some settings
-        self.keepalive_error = None           # (status, payload) for every keep-alive
+        self.refuse_empty = False  # answer max_tokens 0 with HTTP 400, as the API does for some settings
+        self.keepalive_error = None  # (status, payload) for every keep-alive
 
         def respond(handler: Any, k: int, body: dict[str, Any]) -> None:
             if body.get("max_tokens") == 0:
@@ -82,9 +88,15 @@ class FakeAnthropic(_Server):
                 send_json(handler, entry[1], entry[2])
                 return
             if isinstance(entry, tuple) and entry and entry[0] == "cut":
-                _sse(handler, [e for e in self.events(entry[1], "end_turn", body.get("model"))
-                               if e[0] not in ("message_delta", "message_stop")
-                               and (e[1].get("delta") or {}).get("type") != "signature_delta"])
+                _sse(
+                    handler,
+                    [
+                        e
+                        for e in self.events(entry[1], "end_turn", body.get("model"))
+                        if e[0] not in ("message_delta", "message_stop")
+                        and (e[1].get("delta") or {}).get("type") != "signature_delta"
+                    ],
+                )
                 return
             blocks: Any
             stop: Any
@@ -105,35 +117,103 @@ class FakeAnthropic(_Server):
         elif self.refuse_empty or body.get("stream"):
             send_json(handler, 400, bad)
         else:
-            send_json(handler, 200, {"id": "msg_k", "type": "message", "role": "assistant", "model": body.get("model"),
-                                     "content": [], "stop_reason": "max_tokens", "stop_sequence": None,
-                                     "usage": {**self.keepalive_usage, "output_tokens": 0}})
+            send_json(
+                handler,
+                200,
+                {
+                    "id": "msg_k",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": body.get("model"),
+                    "content": [],
+                    "stop_reason": "max_tokens",
+                    "stop_sequence": None,
+                    "usage": {**self.keepalive_usage, "output_tokens": 0},
+                },
+            )
 
     def events(self, blocks, stop, model, details=None):
-        yield "message_start", {"type": "message_start", "message": {
-            "id": "msg_1", "type": "message", "role": "assistant", "model": model, "content": [],
-            "stop_reason": None, "stop_sequence": None, "usage": {**self.usage, "output_tokens": 1}}}
+        yield (
+            "message_start",
+            {
+                "type": "message_start",
+                "message": {
+                    "id": "msg_1",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": model,
+                    "content": [],
+                    "stop_reason": None,
+                    "stop_sequence": None,
+                    "usage": {**self.usage, "output_tokens": 1},
+                },
+            },
+        )
         for i, b in enumerate(blocks):
             if b["type"] == "text":
-                yield "content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}}
-                yield "content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": b["text"]}}
+                yield (
+                    "content_block_start",
+                    {"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}},
+                )
+                yield (
+                    "content_block_delta",
+                    {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": b["text"]}},
+                )
             elif b["type"] == "thinking":
-                yield "content_block_start", {"type": "content_block_start", "index": i,
-                                              "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
-                yield "content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "thinking_delta", "thinking": b["thinking"]}}
-                yield "content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "signature_delta", "signature": b["signature"]}}
+                yield (
+                    "content_block_start",
+                    {
+                        "type": "content_block_start",
+                        "index": i,
+                        "content_block": {"type": "thinking", "thinking": "", "signature": ""},
+                    },
+                )
+                yield (
+                    "content_block_delta",
+                    {
+                        "type": "content_block_delta",
+                        "index": i,
+                        "delta": {"type": "thinking_delta", "thinking": b["thinking"]},
+                    },
+                )
+                yield (
+                    "content_block_delta",
+                    {
+                        "type": "content_block_delta",
+                        "index": i,
+                        "delta": {"type": "signature_delta", "signature": b["signature"]},
+                    },
+                )
             elif b["type"] == "tool_use":
-                yield "content_block_start", {"type": "content_block_start", "index": i,
-                                              "content_block": {"type": "tool_use", "id": b["id"], "name": b["name"], "input": {}}}
+                yield (
+                    "content_block_start",
+                    {
+                        "type": "content_block_start",
+                        "index": i,
+                        "content_block": {"type": "tool_use", "id": b["id"], "name": b["name"], "input": {}},
+                    },
+                )
                 raw = json.dumps(b["input"])
-                for piece in (raw[: len(raw) // 2], raw[len(raw) // 2:]):
-                    yield "content_block_delta", {"type": "content_block_delta", "index": i,
-                                                  "delta": {"type": "input_json_delta", "partial_json": piece}}
+                for piece in (raw[: len(raw) // 2], raw[len(raw) // 2 :]):
+                    yield (
+                        "content_block_delta",
+                        {
+                            "type": "content_block_delta",
+                            "index": i,
+                            "delta": {"type": "input_json_delta", "partial_json": piece},
+                        },
+                    )
             yield "content_block_stop", {"type": "content_block_stop", "index": i}
-        yield "message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None,
-                                                                   **({"stop_details": details} if details else {})},
-                                "usage": {"output_tokens": 40}}
+        yield (
+            "message_delta",
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": stop, "stop_sequence": None, **({"stop_details": details} if details else {})},
+                "usage": {"output_tokens": 40},
+            },
+        )
         yield "message_stop", {"type": "message_stop"}
+
 
 class FakeChat(_Server):
     """Each script entry is a dict {"content": str, "tool_calls": [(name, args[, extra])], "reasoning": str,
@@ -149,20 +229,44 @@ class FakeChat(_Server):
             if isinstance(entry, tuple) and entry and entry[0] == "error":
                 send_json(handler, entry[1], entry[2])
                 return
-            u = dict(usage) if usage is not None else {
-                "prompt_tokens": 1000 + k, "completion_tokens": 30,
-                "prompt_tokens_details": {"cached_tokens": 800}, "completion_tokens_details": {"reasoning_tokens": 5},
-            }
+            u = (
+                dict(usage)
+                if usage is not None
+                else {
+                    "prompt_tokens": 1000 + k,
+                    "completion_tokens": 30,
+                    "prompt_tokens_details": {"cached_tokens": 800},
+                    "completion_tokens_details": {"reasoning_tokens": 5},
+                }
+            )
             if isinstance(entry, tuple) and entry[0] == "json":
                 e = entry[1]
                 msg = {"role": "assistant", "content": e.get("content")}
                 if e.get("tool_calls"):
-                    msg["tool_calls"] = [{"id": f"call_{k}_{n}", "type": "function",
-                                          "function": {"name": t[0], "arguments": json.dumps(t[1])},
-                                          **(t[2] if len(t) > 2 else {})}
-                                         for n, t in enumerate(e["tool_calls"])]
-                send_json(handler, 200, {"model": body["model"], "usage": u, "choices": [
-                    {"index": 0, "message": msg, "finish_reason": "tool_calls" if e.get("tool_calls") else "stop"}]})
+                    msg["tool_calls"] = [
+                        {
+                            "id": f"call_{k}_{n}",
+                            "type": "function",
+                            "function": {"name": t[0], "arguments": json.dumps(t[1])},
+                            **(t[2] if len(t) > 2 else {}),
+                        }
+                        for n, t in enumerate(e["tool_calls"])
+                    ]
+                send_json(
+                    handler,
+                    200,
+                    {
+                        "model": body["model"],
+                        "usage": u,
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": msg,
+                                "finish_reason": "tool_calls" if e.get("tool_calls") else "stop",
+                            }
+                        ],
+                    },
+                )
                 return
             data: dict[str, Any] = entry if isinstance(entry, dict) else {}
             chunks = []
@@ -176,12 +280,40 @@ class FakeChat(_Server):
                 name, args = t[0], t[1]
                 extra = t[2] if len(t) > 2 else {}
                 raw = json.dumps(args)
-                chunks.append({"choices": [{"index": 0, "delta": {"tool_calls": [
-                    {"index": n, "id": f"call_{k}_{n}", "type": "function",
-                     "function": {"name": name, "arguments": raw[:5]}, **extra}]}}]})
-                chunks.append({"choices": [{"index": 0, "delta": {"tool_calls": [
-                    {"index": n, "function": {"arguments": raw[5:]}}]}}]})
-            chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if data.get("tool_calls") else "stop"}]})
+                chunks.append(
+                    {
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "tool_calls": [
+                                        {
+                                            "index": n,
+                                            "id": f"call_{k}_{n}",
+                                            "type": "function",
+                                            "function": {"name": name, "arguments": raw[:5]},
+                                            **extra,
+                                        }
+                                    ]
+                                },
+                            }
+                        ]
+                    }
+                )
+                chunks.append(
+                    {
+                        "choices": [
+                            {"index": 0, "delta": {"tool_calls": [{"index": n, "function": {"arguments": raw[5:]}}]}}
+                        ]
+                    }
+                )
+            chunks.append(
+                {
+                    "choices": [
+                        {"index": 0, "delta": {}, "finish_reason": "tool_calls" if data.get("tool_calls") else "stop"}
+                    ]
+                }
+            )
             chunks.append({"choices": [], "usage": u, "model": body["model"]})
             _sse(handler, [(None, c) for c in chunks] + [(None, "[DONE]")])
 

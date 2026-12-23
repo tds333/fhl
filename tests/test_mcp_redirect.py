@@ -14,6 +14,7 @@ def serve(handler):
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return server
 
+
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(status):
     seen: list[dict] = []
@@ -48,9 +49,14 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
 
     origin = serve(Origin)
     try:
-        client = mcp.Client("redirect", {"url": f"http://127.0.0.1:{origin.server_port}/mcp",
-                                         "headers": {"Authorization": "Bearer secret", "X-Api-Key": "key"}},
-                            timeout=2)
+        client = mcp.Client(
+            "redirect",
+            {
+                "url": f"http://127.0.0.1:{origin.server_port}/mcp",
+                "headers": {"Authorization": "Bearer secret", "X-Api-Key": "key"},
+            },
+            timeout=2,
+        )
         with pytest.raises(mcp.McpError, match=rf"redirected \(HTTP {status}\) to http://127\.0\.0\.1:\d+/elsewhere;"):
             client.request("initialize")
     finally:
@@ -58,6 +64,7 @@ def test_a_redirect_is_reported_and_its_target_never_receives_the_credentials(st
             server.shutdown()
             server.server_close()
     assert seen == []
+
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_a_relative_location_is_reported_as_given_and_not_offered_as_a_url(status):

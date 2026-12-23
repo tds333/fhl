@@ -1,4 +1,5 @@
 """Counting the person's turns for the next message number must agree with the timeline."""
+
 import json
 
 from fhl import control, export, session

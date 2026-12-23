@@ -5,6 +5,7 @@ def pytest_sessionstart(session):
     # A shell without job control starts a background job (`pytest &`) with SIGINT ignored, and every process the
     # tests start would inherit that: the tests that interrupt one would then wait for an exit that never comes.
     import signal
+
     if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
         signal.signal(signal.SIGINT, signal.default_int_handler)
 
@@ -22,7 +23,7 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.delenv("FHL_AUTH_BASE", raising=False)
     for key in ("GH_TOKEN", "GITHUB_TOKEN"):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)      # tests talk to fake servers only
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)  # tests talk to fake servers only
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
     # naming a session takes a model call of its own, which scripted fake servers do not expect; tests of it turn it on

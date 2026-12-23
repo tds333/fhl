@@ -16,13 +16,14 @@ class Clock:
     def __call__(self):
         return self.now
 
+
 def test_reminders_wait_for_silence_rearm_and_stop_after_three():
     clock = Clock()
     r = progress.Reminder(clock)
     clock.now = 100
-    assert r.note() is None                       # no reminder before the first response
+    assert r.note() is None  # no reminder before the first response
     r.observe("")
-    assert r.note() == progress.REMINDER          # elapsed time after at least one silent response
+    assert r.note() == progress.REMINDER  # elapsed time after at least one silent response
     assert r.note() is None
     for n in range(2):
         for _ in range(4):
@@ -43,6 +44,7 @@ def test_reminders_wait_for_silence_rearm_and_stop_after_three():
     clock.now += 1
     assert r.note() == progress.REMINDER
 
+
 def fake(provider, steps):
     """One entry per response: None for tool-only, text for text plus a tool; the last entry is final text."""
     script = []
@@ -58,8 +60,10 @@ def fake(provider, steps):
             if not final:
                 entry["tool_calls"] = [("bash", args)]
             script.append(entry)
-    return {providers.RESPONSES: FakeResponses, providers.ANTHROPIC: FakeAnthropic,
-            providers.CHAT: FakeChat}[provider](script)
+    return {providers.RESPONSES: FakeResponses, providers.ANTHROPIC: FakeAnthropic, providers.CHAT: FakeChat}[provider](
+        script
+    )
+
 
 def agent(tmp_path, srv, provider=providers.RESPONSES, **cfg):
     h = make_session(tmp_path, srv.url, provider=provider, status_line=False, **cfg)
@@ -68,6 +72,7 @@ def agent(tmp_path, srv, provider=providers.RESPONSES, **cfg):
     a.start()
     a.credentials = lambda force_refresh=False: ("test-key", "api_key")
     return a
+
 
 @pytest.mark.parametrize("provider", [providers.RESPONSES, providers.CHAT, providers.ANTHROPIC])
 @pytest.mark.parametrize("enabled", [False, True])
@@ -89,6 +94,7 @@ def test_opt_in_prompt_and_reminder_reach_all_providers_without_extra_calls(tmp_
     finally:
         srv.close()
 
+
 def test_unset_preserves_prompt_and_a_final_reply_does_not_trigger_continuation(tmp_path):
     srv = fake(providers.RESPONSES, ["Done."])
     try:
@@ -101,6 +107,7 @@ def test_unset_preserves_prompt_and_a_final_reply_does_not_trigger_continuation(
     finally:
         srv.close()
 
+
 def test_updates_and_new_user_turns_reset_silence(tmp_path):
     srv = fake(providers.RESPONSES, [None] * 4 + ["Found it."] + [None] * 4 + ["Done."])
     try:
@@ -111,6 +118,7 @@ def test_updates_and_new_user_turns_reset_silence(tmp_path):
         assert progress.REMINDER not in json.dumps(srv.requests[-1])
     finally:
         srv.close()
+
 
 def test_elapsed_time_counts_tool_work_but_never_interrupts_it(tmp_path, monkeypatch):
     clock = Clock()
@@ -133,6 +141,7 @@ def test_elapsed_time_counts_tool_work_but_never_interrupts_it(tmp_path, monkeyp
         assert "the long operation finished" in json.dumps(srv.requests[1])
     finally:
         srv.close()
+
 
 def test_prompt_reloads_do_not_duplicate_and_disabling_restores_original(tmp_path):
     srv = fake(providers.RESPONSES, ["Done."])
