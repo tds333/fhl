@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 - 2026-12-24
+
+### Changed
+
+- Model API and sign-in HTTP connections are now pooled and reused across calls, including between turns; idle
+  connections are kept for up to five minutes.
+- Service-scoped pricing metadata is loaded once per process instead of re-read on every model call.
+- The model's bash tool runs commands with `bash -c` instead of `bash -lc`, so login profiles are not sourced for
+  every command; it falls back to POSIX `sh -c` when bash is not installed. The first message's context names
+  your login shell separately from the shell that runs commands.
+- Hooks are read from `config.json` once when a session starts instead of on every command; changes to hook
+  configuration take effect in new sessions.
+- Status and activity lines keep fixed layout as labels, timers, token counts, and command output change.
+
+### Fixed
+
+- Terminal output no longer flickers or jumps when a short command finishes, while `!` command output arrives, or
+  when streamed command output grows and shrinks.
+- Socket tracking for cancellation and stall handling now follows the socket doing the I/O on reused HTTPS
+  connections and proxy tunnels.
+
 ## 0.4.0 - 2026-12-23
 
 ### Added
