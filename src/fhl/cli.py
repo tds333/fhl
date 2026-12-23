@@ -58,8 +58,8 @@ CHECK_TASK = (
     "'echo fhl-check && cat check_token.txt' right now, then reply with its output."
 )
 
-# ACP stays implemented but is not exposed until the feature is re-enabled.
-ACP_ENABLED = False
+# ACP is experimental; set this to False to hide and refuse the command.
+ACP_ENABLED = True
 
 
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:

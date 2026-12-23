@@ -14,7 +14,6 @@ from fakes import FakeResponses, call, say
 from fhl import config as fhl_config
 from fhl import session
 
-pytestmark = pytest.mark.skip(reason="ACP is disabled (cli.ACP_ENABLED is False)")
 
 class Peer:
     def __init__(self):

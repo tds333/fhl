@@ -14,7 +14,6 @@ import pytest
 from fhl import acp_mcp, mcp
 from fhl import config as fhl_config
 
-pytestmark = pytest.mark.skip(reason="ACP is disabled (cli.ACP_ENABLED is False)")
 
 @contextlib.contextmanager
 def http_server(label, *, slow=False, fail=False):
