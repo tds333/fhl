@@ -106,3 +106,37 @@ def test_attach_wires_pre_post_and_start_hooks(tmp_path, monkeypatch):
     assert events[1][0][1] == {"session": "session-id", "cwd": str(tmp_path), "command": "ls"}
     assert events[2][0][0] == "post_bash" and events[2][1]["blocking"] is False
     assert events[2][0][1]["exit_code"] == 2 and events[2][0][1]["duration_s"] == 1.235
+
+
+def test_attach_reads_hook_config_once_for_all_commands(tmp_path, monkeypatch):
+    fhl_config.save_setting(
+        "hooks",
+        {
+            "pre_bash": [{"command": "check", "timeout_s": 4}],
+            "post_bash": [{"command": "log"}],
+        },
+    )
+    reads = 0
+    original = fhl_config.load_settings
+
+    def load_settings():
+        nonlocal reads
+        reads += 1
+        return original()
+
+    monkeypatch.setattr(fhl_config, "load_settings", load_settings)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        kwargs["stdin"].seek(0)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(hooks.subprocess, "run", fake_run)
+    agent = SimpleNamespace()
+    hooks.attach(agent, tmp_path / "session-id", tmp_path)
+    for i in range(3):
+        assert agent.pre_bash_hook(f"echo {i}") is None
+        agent.post_bash_hook(f"echo {i}", 0, 0.1)
+    assert reads == 1
+    assert calls == ["check", "log", "check", "log", "check", "log"]

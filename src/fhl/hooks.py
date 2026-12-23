@@ -41,9 +41,7 @@ def _clamp_timeout(raw: Any, default: float = DEFAULT_TIMEOUT_S, *, minimum: flo
     return max(minimum, min(value, MAX_TIMEOUT_S))
 
 
-def configured(event: str) -> list[dict[str, Any]]:
-    """Hook specs for *event* from user config.json: [{"command": str, "timeout_s": float}, ...]."""
-    raw = fhl_config.load_settings().get("hooks")
+def _specs(raw: Any, event: str) -> list[dict[str, Any]]:
     if not isinstance(raw, dict):
         return []
     entries = raw.get(event)
@@ -59,6 +57,11 @@ def configured(event: str) -> list[dict[str, Any]]:
             t = _clamp_timeout(item.get("timeout_s", DEFAULT_TIMEOUT_S), DEFAULT_TIMEOUT_S)
             out.append({"command": item["command"].strip(), "timeout_s": t})
     return out
+
+
+def configured(event: str) -> list[dict[str, Any]]:
+    """Hook specs for *event* from user config.json: [{"command": str, "timeout_s": float}, ...]."""
+    return _specs(fhl_config.load_settings().get("hooks"), event)
 
 
 def _command_spec(raw: Any) -> dict[str, Any] | None:
@@ -136,9 +139,18 @@ def _run_shell_json(
         return done.returncode, _read_stream(stdout, strip=False), _read_stream(stderr, strip=True)
 
 
-def run_event(event: str, payload: dict[str, Any], cwd: Path | None = None, *, blocking: bool = False) -> str | None:
-    """Run all configured hooks for *event*. When *blocking* is True, the first non-zero exit returns its reason."""
-    specs = configured(event)
+def run_event(
+    event: str,
+    payload: dict[str, Any],
+    cwd: Path | None = None,
+    *,
+    blocking: bool = False,
+    specs: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """Run all hooks for *event* (*specs*, or the configured ones). When *blocking* is True, the first non-zero exit
+    returns its reason."""
+    if specs is None:
+        specs = configured(event)
     if not specs:
         return None
     full_payload = {"event": event, **payload}
@@ -282,9 +294,18 @@ class StatusLineCommand:
 def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
     """Wire user hooks onto *agent* without making runtime/ depend on hooks.py."""
     sid = session_dir.name
+    # Hooks are read once when the session starts; changing them takes a new session.
+    raw = fhl_config.load_settings().get("hooks")
+    specs = {event: _specs(raw, event) for event in EVENTS}
 
     def pre_bash(command: str) -> str | None:
-        return run_event("pre_bash", {"session": sid, "cwd": str(cwd), "command": command}, cwd=cwd, blocking=True)
+        return run_event(
+            "pre_bash",
+            {"session": sid, "cwd": str(cwd), "command": command},
+            cwd=cwd,
+            blocking=True,
+            specs=specs["pre_bash"],
+        )
 
     def post_bash(command: str, exit_code: int, duration_s: float) -> None:
         run_event(
@@ -298,8 +319,15 @@ def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
             },
             cwd=cwd,
             blocking=False,
+            specs=specs["post_bash"],
         )
 
     agent.pre_bash_hook = pre_bash
     agent.post_bash_hook = post_bash
-    run_event("on_session_start", {"session": sid, "cwd": str(cwd)}, cwd=cwd, blocking=False)
+    run_event(
+        "on_session_start",
+        {"session": sid, "cwd": str(cwd)},
+        cwd=cwd,
+        blocking=False,
+        specs=specs["on_session_start"],
+    )
