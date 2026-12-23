@@ -154,6 +154,39 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
     assert got and got[0][0] is True
 
 
+def test_the_wait_preview_reserves_its_rows_as_output_appears():
+    tail: list[str] = []
+    with create_pipe_input() as inp:
+        release = threading.Event()
+        th = threading.Thread(
+            target=lambda: tui.wait(
+                "Running x",
+                lambda: release.wait(10),
+                style=style.pt_style(DARK),
+                input=inp,
+                output=Sized(80),
+                tail=lambda: "\n".join(tail),
+            ),
+            daemon=True,
+        )
+        th.start()
+        wait_question("the wait")
+        app = tui._questions[-1]
+        window = cast(Any, app.layout.container).children[0]
+
+        def rows() -> int:
+            return len(plain(window.content.text()).splitlines())
+
+        heights = {rows()}  # no output yet
+        tail.extend(["one", "two", "three"])
+        heights.add(rows())
+        tail[:] = [str(i) for i in range(10)]  # more than the preview keeps
+        heights.add(rows())
+        release.set()
+        th.join(10)
+    assert len(heights) == 1
+
+
 # ---- 2. a question open while the model works ---------------------------------------------------------------------- #
 def test_a_picker_open_during_a_turn_is_drawn_again_as_the_log_grows(tmp_path, monkeypatch):
     srv, drv = started(

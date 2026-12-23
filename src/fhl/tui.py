@@ -1974,6 +1974,8 @@ def wait(
         keep = max(rows - 6, 3) if whole[0] else TAIL_LINES
         if len(lines) > keep:
             lines = [f"… +{len(lines) - keep + 1} lines"] + lines[-(keep - 1) :]
+        if tail:
+            lines += [""] * (keep - len(lines))  # keep the height fixed as output arrives: no jumping log
         for line in lines:
             out += [
                 ("", "\n"),
