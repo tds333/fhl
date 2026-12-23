@@ -1,18 +1,14 @@
-"""The workbench helpers still used by the runtime: path checks, settings validation and Git reads."""
-
-import subprocess
-from pathlib import Path
-from types import SimpleNamespace
+"""Connection settings validation."""
 
 import pytest
 
-from fhl import attachments, workbench
+from fhl import attachments, connections
 
 
-def test_require_workbench_error_carries_status_and_code():
-    with pytest.raises(workbench.WorkbenchError) as got:
-        workbench.require(False, "nope", 409)
-    assert str(got.value) == "nope" and got.value.status == 409 and got.value.code == "workbench"
+def test_require_connection_request_error_carries_status_and_code():
+    with pytest.raises(connections.ConnectionRequestError) as got:
+        connections.require(False, "nope", 409)
+    assert str(got.value) == "nope" and got.value.status == 409 and got.value.code == "connection"
 
 
 
@@ -24,7 +20,7 @@ def test_require_workbench_error_carries_status_and_code():
     "http://[::1]/v1",
 ])
 def test_endpoint_accepts_valid_urls_and_strips_trailing_slash(value):
-    assert workbench.endpoint(value) == value.rstrip("/")
+    assert connections.endpoint(value) == value.rstrip("/")
 
 
 @pytest.mark.parametrize("value", [
@@ -33,8 +29,8 @@ def test_endpoint_accepts_valid_urls_and_strips_trailing_slash(value):
     "http://[broken",
 ])
 def test_endpoint_rejects_invalid_urls(value):
-    with pytest.raises(workbench.WorkbenchError):
-        workbench.endpoint(value)
+    with pytest.raises(connections.ConnectionRequestError):
+        connections.endpoint(value)
 
 
 @pytest.mark.parametrize("values", [
@@ -63,7 +59,7 @@ def test_endpoint_rejects_invalid_urls(value):
     {"provider": None},
 ])
 def test_validate_advanced_accepts_supported_settings(values):
-    workbench.validate_advanced(values)
+    connections.validate_advanced(values)
 
 
 @pytest.mark.parametrize("values", [
@@ -98,38 +94,5 @@ def test_validate_advanced_accepts_supported_settings(values):
     {"model": 5},
 ])
 def test_validate_advanced_rejects_invalid_settings(values):
-    with pytest.raises((workbench.WorkbenchError, ValueError)):
-        workbench.validate_advanced(values)
-
-
-
-def test_run_maps_timeouts_missing_programs_and_failures(monkeypatch):
-    class Failed:
-        returncode = 1
-        stdout = ""
-        stderr = "failure detail"
-
-    monkeypatch.setattr(workbench.subprocess, "run", lambda *a, **k: Failed())
-    with pytest.raises(workbench.WorkbenchError, match="failure detail") as got:
-        workbench.run(Path("."), ["git", "status"])
-    assert got.value.status == 409
-
-    def timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired(args[0], 1)
-
-    monkeypatch.setattr(workbench.subprocess, "run", timeout)
-    with pytest.raises(workbench.WorkbenchError, match="timed out") as got:
-        workbench.run(Path("."), ["git"])
-    assert got.value.status == 409
-
-    def missing(*args, **kwargs):
-        raise OSError("not found")
-
-    monkeypatch.setattr(workbench.subprocess, "run", missing)
-    with pytest.raises(workbench.WorkbenchError, match="Could not start git") as got:
-        workbench.run(Path("."), ["git"])
-    assert got.value.status == 409
-
-    monkeypatch.setattr(workbench.subprocess, "run", lambda *a, **k: SimpleNamespace(
-        returncode=0, stdout="ok" * 1_000_000, stderr=""))
-    assert len(workbench.run(Path("."), ["git"])) == 1_000_000
+    with pytest.raises((connections.ConnectionRequestError, ValueError)):
+        connections.validate_advanced(values)

@@ -156,7 +156,7 @@ def test_a_key_typed_for_another_address_is_not_saved_over_the_openai_key(keys):
     assert kept["OPENAI_API_KEY"] == OPENAI                  # a connection of its own keeps a key of its own
     assert kept[f"FHL_CONNECTION_{saved['id'].upper()}_API_KEY"] == OTHER
     # the settings in use have no name of their own to save it under: asked for, not borrowed from OpenAI
-    with pytest.raises(connections.WorkbenchError, match="Name the environment variable"):
+    with pytest.raises(connections.ConnectionRequestError, match="Name the environment variable"):
         connections.mutate({"operation": "save", "id": "current", "name": "Current", "key": OTHER, "config": custom})
     assert auth.Store().api_keys()["OPENAI_API_KEY"] == OPENAI
 

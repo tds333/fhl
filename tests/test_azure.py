@@ -11,8 +11,8 @@ from fakes import FakeResponses, load_runtime, make_session, meta, say
 
 from fhl import cli, connections, session
 from fhl import config as fhl_config
+from fhl.connections import ConnectionRequestError
 from fhl.runtime import auth, providers
-from fhl.workbench import WorkbenchError
 
 KEY = "azure-key-never-shown"
 
@@ -65,7 +65,7 @@ def test_the_page_asks_for_the_resource_and_the_deployment_and_refuses_an_addres
     assert azure["places"]["resource"]["value"] == "" and azure["deployment"] is True
     assert azure["config"]["api_base"] == azure["address"] == "https://{resource}.openai.azure.com/openai/v1"
     assert "deployment" not in azure["config"] and azure["config"]["model"] == fhl_config.DEFAULT_MODEL
-    with pytest.raises(WorkbenchError, match="resource"):
+    with pytest.raises(ConnectionRequestError, match="resource"):
         connections.validate(azure["config"])
     saved = connections.mutate({"name": "Azure OpenAI", "key": KEY, "default": True, "config": {
         **azure["config"], "api_base": azure["address"].replace("{resource}", "contoso-ai"), "model": "prod-gpt"}})

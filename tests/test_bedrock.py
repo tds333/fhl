@@ -10,8 +10,8 @@ from fakes import load_runtime, make_session, meta
 
 from fhl import cli, connections, session
 from fhl import config as fhl_config
+from fhl.connections import ConnectionRequestError
 from fhl.runtime import auth, providers
-from fhl.workbench import WorkbenchError
 
 KEY = "bedrock-key-never-shown"
 
@@ -72,7 +72,7 @@ def test_the_page_offers_bedrock_with_a_region_and_refuses_an_address_left_unfil
     assert bedrock["config"]["api_base"] == "https://bedrock-runtime.us-east-1.amazonaws.com/anthropic"
     assert "region" not in bedrock["config"] and connections.validate(bedrock["config"])
     assert "places" not in presets["deepseek"] and "deployment" not in bedrock
-    with pytest.raises(WorkbenchError, match="region"):
+    with pytest.raises(ConnectionRequestError, match="region"):
         connections.validate({**bedrock["config"], "api_base": bedrock["address"]})
     saved = connections.mutate({"name": "Amazon Bedrock", "key": KEY, "default": True, "config": {
         **bedrock["config"], "api_base": bedrock["address"].replace("{region}", "eu-north-1")}})

@@ -3045,8 +3045,6 @@ class Interactive:
 
     def choose_provider(self, arg: str = "") -> None:
         """Switch this session and new sessions to another saved connection (its provider, address, key and model)."""
-        from fhl.workbench import WorkbenchError
-
         data = connections.overview()
         items, active = data["items"], data["active"]
         if not items:
@@ -3093,7 +3091,7 @@ class Interactive:
         cid = item["id"]
         try:
             connections.mutate({"operation": "activate", "id": cid})
-        except WorkbenchError as exc:
+        except connections.ConnectionRequestError as exc:
             self.say(str(exc), "err")
             return
         target = fhl_config.new_config(self.cwd, interactive=True)
