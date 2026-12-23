@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Self, cast
 
 from . import auth as _auth
-from . import imagefiles
+from . import connpool, imagefiles
 from .calltrace import mark_cache_points
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
@@ -712,7 +712,9 @@ def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], r
                 if "event-stream" in ctype or (body.get("stream") and "json" not in ctype):
                     try:
                         with _StallWatch(tracker, stall_timeout(agent)) as watch:
-                            return read_stream(watch.lines(resp))
+                            result = read_stream(watch.lines(resp))
+                            connpool.drain(resp)
+                            return result
                     except StreamFailure as exc:
                         if exc.retry_after is None:
                             exc.retry_after = _retry_after(resp.headers)
@@ -721,10 +723,12 @@ def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], r
             finally:
                 agent._resp = None
     except urllib.error.HTTPError as exc:
-        if 300 <= exc.code < 400:
+        try:
+            if 300 <= exc.code < 400:
+                raise HTTPStatusError(exc.code, _REDIRECT_ERROR) from None
+            raise HTTPStatusError(exc.code, exc.read().decode("utf-8", "replace"), _retry_after(exc.headers)) from None
+        finally:
             exc.close()
-            raise HTTPStatusError(exc.code, _REDIRECT_ERROR) from None
-        raise HTTPStatusError(exc.code, exc.read().decode("utf-8", "replace"), _retry_after(exc.headers)) from None
 
 
 # ----------------------------------------------------------------------------------------------------------------- #

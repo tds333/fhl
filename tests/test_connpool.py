@@ -1,0 +1,288 @@
+"""API connections are kept alive and reused between calls."""
+
+import http.client
+import json
+import threading
+import time
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fakes import send_json
+
+from fhl.runtime import auth, providers
+
+
+def close_idle() -> None:
+    try:
+        from fhl.runtime import connpool
+    except ImportError:
+        return
+    connpool.close_idle()
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.connections = 0
+        self.paths: list[str] = []
+        self.url = ""
+        self.closed = threading.Event()
+        self.hung_up = threading.Event()
+        super().__init__(*args, **kwargs)
+
+    def get_request(self) -> Any:
+        request, client = super().get_request()
+        self.connections += 1
+        return request, client
+
+    def shutdown_request(self, request: Any) -> None:
+        super().shutdown_request(request)
+        self.closed.set()
+
+
+@pytest.fixture
+def api():
+    srv: Any = None
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            srv.paths.append(self.path)
+            if self.path == "/chunked":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.wfile.write(b"5\r\nhello\r\n0\r\n\r\n")
+                self.wfile.flush()
+                return
+            if self.path == "/badchunk":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.wfile.write(b"zz\r\nhello\r\n0\r\n\r\n")
+                self.wfile.flush()
+                return
+            if self.path == "/close":
+                data = json.dumps({"path": self.path}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(data)
+                self.close_connection = True
+                return
+            send_json(self, 200, {"path": self.path})
+            if self.path == "/drop":
+                self.close_connection = True
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            srv.paths.append(self.path)
+            if self.path == "/bad":
+                send_json(self, 400, {"error": "bad"})
+                return
+            if self.path == "/events":
+                body = (
+                    b'data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[]}}\n\n'
+                    b"data: trailing\n\n"
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+                return
+            if self.path == "/trailing":
+                body = b'data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[]}}\n\n'
+                tail = b": ping\n\n"
+                total = len(body) + len(tail) * 40
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(total))
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+                try:
+                    for _ in range(40):
+                        self.wfile.write(tail)
+                        self.wfile.flush()
+                        time.sleep(0.02)
+                except OSError:
+                    pass
+                return
+            if self.path == "/stream":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(1_000_000))
+                self.end_headers()
+                try:
+                    while True:
+                        self.wfile.write(b"data: tick\n\n")
+                        self.wfile.flush()
+                        time.sleep(0.02)
+                except OSError:
+                    srv.hung_up.set()
+                return
+            send_json(self, 200, {"len": len(body)})
+
+    srv = _Server(("127.0.0.1", 0), Handler)
+    srv.url = f"http://127.0.0.1:{srv.server_address[1]}"
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    try:
+        yield srv
+    finally:
+        close_idle()
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_get_json_reuses_connection(api):
+    assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 1
+
+
+def test_post_reuses_connection(api):
+    agent = SimpleNamespace(cfg={}, user_agent="fhl")
+    headers = {"Content-Type": "application/json"}
+    assert providers._post(agent, api.url + "/echo", headers, {"a": 1}, None) == {"len": 8}
+    assert providers._post(agent, api.url + "/echo", headers, {"b": 22}, None) == {"len": 9}
+    assert api.connections == 1
+
+
+def test_post_error_then_success_reuses_connection(api):
+    agent = SimpleNamespace(cfg={}, user_agent="fhl")
+    with pytest.raises(providers.HTTPStatusError):
+        providers._post(agent, api.url + "/bad", {}, {}, None)
+    assert providers._post(agent, api.url + "/echo", {}, {}, None) == {"len": 2}
+    assert api.connections == 1
+
+
+def test_connection_close_header_is_honoured(api):
+    assert auth.get_json(api.url + "/close", timeout=2) == {"path": "/close"}
+    assert auth.get_json(api.url + "/close", timeout=2) == {"path": "/close"}
+    assert api.connections == 2
+
+
+def test_partial_response_is_not_pooled(api):
+    with auth.api_opener().open(api.url + "/one", timeout=2) as resp:
+        assert resp.read(1) == b"{"
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
+
+
+def test_server_closing_idle_connection_is_replaced(api):
+    assert auth.get_json(api.url + "/drop", timeout=2) == {"path": "/drop"}
+    assert api.closed.wait(2)
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
+
+
+def test_chunked_response_reuses_connection(api):
+    with auth.api_opener().open(api.url + "/chunked", timeout=2) as resp:
+        assert resp.read() == b"hello"
+    assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
+    assert api.connections == 1
+
+
+def test_abort_cuts_reused_connection(api):
+    assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
+    agent: Any = SimpleNamespace(cfg={"stream_idle_timeout_ms": 5000}, user_agent="fhl", _cancel=threading.Event())
+    agent._set_abort = lambda fn: setattr(agent, "_abort", fn)
+
+    def read_stream(lines: Any) -> dict[str, bool]:
+        try:
+            for i, _line in enumerate(lines):
+                if i == 0:
+                    agent._abort()
+                if i >= 50:
+                    return {"cut": False}
+            return {"cut": True}
+        except OSError:
+            return {"cut": True}
+
+    result = providers._post(
+        agent, api.url + "/stream", {"Content-Type": "application/json"}, {"stream": True}, read_stream
+    )
+    assert result == {"cut": True}
+    assert api.hung_up.wait(2)
+    assert api.connections == 1
+
+
+def test_finished_sse_stream_reuses_connection(api):
+    agent = SimpleNamespace(cfg={}, user_agent="fhl")
+    headers = {"Content-Type": "application/json"}
+
+    def read_stream(lines):
+        for _event, data in providers.iter_sse(lines):
+            if '"response.completed"' in data:
+                return {"done": True}
+        return {"done": False}
+
+    assert providers._post(agent, api.url + "/events", headers, {"stream": True}, read_stream) == {"done": True}
+    assert providers._post(agent, api.url + "/events", headers, {"stream": True}, read_stream) == {"done": True}
+    assert api.connections == 1
+
+
+def test_malformed_chunked_response_is_not_pooled(api):
+    with (
+        pytest.raises((http.client.HTTPException, ValueError)),
+        auth.api_opener().open(api.url + "/badchunk", timeout=2) as resp,
+    ):
+        resp.read()
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
+
+
+def test_trailing_stream_data_does_not_block_or_pool(api):
+    agent = SimpleNamespace(cfg={"stream_idle_timeout_ms": 5000}, user_agent="fhl")
+
+    def read_stream(lines):
+        for _event, data in providers.iter_sse(lines):
+            if '"response.completed"' in data:
+                return {"done": True}
+        return {"done": False}
+
+    start = time.monotonic()
+    result = providers._post(
+        agent, api.url + "/trailing", {"Content-Type": "application/json"}, {"stream": True}, read_stream
+    )
+    assert result == {"done": True}
+    assert time.monotonic() - start < 0.5
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
+
+
+def test_stale_pooled_connection_is_retried_fresh(api, monkeypatch):
+    from fhl.runtime import connpool
+
+    monkeypatch.setattr(connpool, "_usable", lambda conn: True)
+    assert auth.get_json(api.url + "/drop", timeout=2) == {"path": "/drop"}
+    assert api.closed.wait(2)
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
+
+
+def test_reused_connection_failure_before_request_is_closed(api):
+    assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
+
+    def stop(sock):
+        raise OSError("cancelled")
+
+    with pytest.raises(urllib.error.URLError):
+        auth.api_opener(track=stop).open(api.url + "/two", timeout=2)
+    assert api.closed.wait(2)
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 2
