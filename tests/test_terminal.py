@@ -255,6 +255,25 @@ def test_code_blocks_use_the_palette_on_a_dark_and_on_a_light_terminal():
         assert "48;2" not in out  # on the terminal's own ground
 
 
+def test_a_short_command_neither_flashes_into_the_activity_area_nor_resizes_it_later(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\ntwo\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    assert len(plain(app.activity()).split("\n")) == 1  # just the activity line while the command is new
+    app.renderer.phase_t0 = time.time() - 1
+    shown = plain(app.activity()).split("\n")
+    assert shown[1] == " │  $ ls · 1s" and len(shown) == 2 + ui.TAIL_LINES  # the tail's rows are reserved from here
+    out.write_text("$ ls\none\ntwo\nthree\nfour\nfive\nsix\n")
+    assert len(plain(app.activity()).split("\n")) == len(shown)  # more output does not move the log
+
+
 def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monkeypatch):
     app = ui.Interactive(
         session.create(tmp_path, interactive=True),

@@ -119,6 +119,7 @@ ELBOW = INDENT = " │    "  # tool output and diffs, under the thread
 FRAMES = tui.SPIN
 FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
 TAIL_LINES = 4  # of a running command's output, under the activity line
+TAIL_DELAY_S = 0.5  # a command that ends sooner never takes these rows: they would flash the log above
 WAIT_NOTE_S = 5.0  # seconds without a byte back before "Waiting for …"
 MCP_TIMEOUT_S = 30.0  # for a server to list its tools when /mcp asks
 PERMISSION_KEYS = ("project_instructions",)
@@ -578,6 +579,7 @@ class Commands:
         self.done = False
         self.block: Deferred | None = None
         self.printed = False
+        self.shown = False  # one command ran long enough for the activity area to show it
 
 
 def tail_lines(body: str, limit: int, hint: str = "") -> list[str]:
@@ -1664,21 +1666,34 @@ class Interactive:
         out += shimmer(doing if doing.endswith("…") else doing + "…", now, p, r.theme)
         out.append(("class:dim", tail))
         tool, started = r.tool, r.phase_t0
+        reserve = 0
         if tool and tool[0] == "bash":
-            clock = " · " + tui.duration(now - started)
-            first = (str(tool[1].get("command", "")).strip().splitlines() or [""])[0]
-            out += [
-                ("class:rule", "\n" + PIPE + "  "),
-                ("class:shell", "$ "),
-                ("", tui.fit(first, max(width - 8 - len(clock), 12))),
-                ("class:dim", clock),
-            ]
-            # the tail of what it has written so far (ctrl+o shows all of it, above)
-            for line in [] if r.expanded and self.logc is not None else r.live_tail(TAIL_LINES):
+            g = r.group
+            show = g.shown if g is not None else False
+            if not show and now - started >= TAIL_DELAY_S:
+                show = True
+                if g is not None:
+                    g.shown = True
+            if show:
+                clock = " · " + tui.duration(now - started)
+                first = (str(tool[1].get("command", "")).strip().splitlines() or [""])[0]
                 out += [
-                    ("class:rule", "\n" + PIPE + "    "),
-                    ("class:dim", tui.fit(plain_line(line), max(width - 8, 12))),
+                    ("class:rule", "\n" + PIPE + "  "),
+                    ("class:shell", "$ "),
+                    ("", tui.fit(first, max(width - 8 - len(clock), 12))),
+                    ("class:dim", clock),
                 ]
+                # the tail of what it has written so far (ctrl+o shows all of it, above). Its rows stay reserved
+                # once shown: growing and shrinking the area moved the whole log above up and down.
+                hide = r.expanded and self.logc is not None
+                tail = [] if hide else r.live_tail(TAIL_LINES)
+                for line in tail:
+                    out += [
+                        ("class:rule", "\n" + PIPE + "    "),
+                        ("class:dim", tui.fit(plain_line(line), max(width - 8, 12))),
+                    ]
+                if not hide:
+                    reserve = TAIL_LINES - len(tail)
         for n, text in enumerate(self.queued):
             first = text.splitlines()[0] if text else ""
             note = " · at the next step"
@@ -1689,6 +1704,8 @@ class Interactive:
                 ("class:accent", "↳ "),
                 ("class:dim", tui.fit(first, max(width - 8 - len(note), 12)) + note),
             ]
+        if reserve:
+            out += [("class:rule", "\n" + PIPE + "    ")] * reserve
         return out
 
     @property
