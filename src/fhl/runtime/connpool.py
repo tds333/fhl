@@ -194,11 +194,22 @@ class _ConnMixin:
         self._track = track
         self._check_cancel = check_cancel
         self._pool_key: _PoolKey | None = None
+        self._raw_tracked: Any = None
         self._create_connection = self._new_sock
 
     def _new_sock(self, address: Any, timeout: Any, source_address: Any = None) -> Any:
         sock = connect_tcp(address, timeout, source_address, check_cancel=self._check_cancel)
-        return self._track(sock) if self._track else sock
+        if self._track and getattr(self, "_tunnel_host", None):
+            # A proxy CONNECT runs on the raw socket, before TLS can wrap (and detach) it.
+            self._raw_tracked = sock = self._track(sock)
+        return sock
+
+    def _connected(self) -> None:
+        # Track only the socket that does the I/O: TLS detaches the TCP socket it wraps, so registering it early
+        # would leave a dead handle and call track twice. A tunnel's raw socket was already tracked above.
+        sock = self.sock
+        if self._track and sock is not None and sock is not self._raw_tracked:
+            self.sock = self._track(sock)
 
     def getresponse(self) -> Any:
         response: Any = super().getresponse()  # ty: ignore[missing-attribute]
@@ -219,6 +230,10 @@ class _PooledHTTPConnection(_ConnMixin, http.client.HTTPConnection):
         super().__init__(host, timeout=timeout)
         self._configure(track, check_cancel)
 
+    def connect(self) -> None:
+        super().connect()
+        self._connected()
+
 
 class _PooledHTTPSConnection(_ConnMixin, http.client.HTTPSConnection):
     def __init__(
@@ -235,8 +250,7 @@ class _PooledHTTPSConnection(_ConnMixin, http.client.HTTPSConnection):
 
     def connect(self) -> None:
         super().connect()
-        if self._track and self.sock is not None:
-            self.sock = self._track(self.sock)
+        self._connected()
 
 
 class _HandlerMixin:

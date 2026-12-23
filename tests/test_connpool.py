@@ -275,6 +275,41 @@ def test_stale_pooled_connection_is_retried_fresh(api, monkeypatch):
     assert api.connections == 2
 
 
+def test_a_new_connection_is_tracked_once(monkeypatch):
+    from fhl.runtime import connpool
+
+    seen = []
+
+    def track(sock):
+        seen.append(sock)
+        return sock
+
+    raw = SimpleNamespace(setsockopt=lambda *args: None)
+    monkeypatch.setattr(connpool, "connect_tcp", lambda *args, **kwargs: raw)
+    conn = connpool._PooledHTTPConnection("example.test", timeout=1, track=track, check_cancel=None)
+    conn.connect()
+    assert seen == [raw]
+
+    wrapped = object()
+
+    class Context:
+        def wrap_socket(self, sock, server_hostname=None):
+            assert sock is raw
+            return wrapped
+
+    seen.clear()
+    sec = connpool._PooledHTTPSConnection("example.test", timeout=1, track=track, check_cancel=None, context=Context())
+    sec.connect()
+    assert seen == [wrapped] and sec.sock is wrapped
+
+    tunneled = connpool._PooledHTTPConnection("example.test", timeout=1, track=track, check_cancel=None)
+    tunneled.set_tunnel("proxy.test")
+    monkeypatch.setattr(tunneled, "_tunnel", lambda: None)
+    seen.clear()
+    tunneled.connect()
+    assert seen == [raw]  # the tunnel's raw socket, once
+
+
 def test_reused_connection_failure_before_request_is_closed(api):
     assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
 
