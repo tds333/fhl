@@ -74,7 +74,7 @@ def test_headless_runs_omit_description_even_with_progress_updates(tmp_path, pro
             schema = tool.get("parameters", tool.get("input_schema"))
             assert set(schema["properties"]) == {"command", "timeout_s"}
             assert schema["required"] == ["command"]
-            assert "bash -lc" in tool["description"]
+            assert "bash -c" in tool["description"]
     finally:
         srv.close()
 

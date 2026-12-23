@@ -545,7 +545,7 @@ def environment(cwd: Path) -> str:
     lines = [
         f"cwd: {cwd}",
         f"os: {os_name} ({platform.machine()})",
-        f"shell: {shell} (commands run in bash -lc)",
+        f"shell: {shell} (commands run in bash -c)",
         f"date: {time.strftime('%Y-%m-%d')}",
     ]
     root = git_root(cwd)

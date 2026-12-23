@@ -375,7 +375,7 @@ def _tool_specs(user: str) -> list[dict[str, Any]]:
             "type": "function",
             "name": "bash",
             "description": (
-                f"Run a bash command (bash -lc) as {user} in the workdir from config.json. Returns combined stdout+stderr and the "
+                f"Run a bash command (bash -c) as {user} in the workdir from config.json. Returns combined stdout+stderr and the "
                 "exit code; the process group is killed after timeout_s seconds (default from config.json). For a job that "
                 "should keep running, start it detached and log to a file: nohup CMD > LOG 2>&1 &  then read LOG later."
             ),
@@ -1855,7 +1855,7 @@ class Agent:
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())
             f.flush()
-            argv = [shell, "-lc", cmd]
+            argv = [shell, "-c", cmd]
             p = subprocess.Popen(
                 argv,
                 cwd=cwd,

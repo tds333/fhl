@@ -262,6 +262,21 @@ def test_tool_bash_validates_timeout_bounds(tmp_path):
     assert "between 1 and 86400" in agent.tool_bash({"command": "echo hi", "timeout_s": 999999}, 3)
 
 
+def test_tool_bash_does_not_read_login_profiles(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    marker = tmp_path / "profile-ran"
+    for name in (".bash_profile", ".bash_login", ".profile"):
+        (home / name).write_text(f"echo profile > {shlex.quote(str(marker))}\n")
+    h = make_session(tmp_path, "http://127.0.0.1:1")
+    agent = runtime.Agent(h)
+    agent.start()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("BASH_ENV", raising=False)
+    assert agent.tool_bash({"command": "echo ok"}, 1).startswith("ok\n[exit 0")
+    assert not marker.exists()
+
+
 # ---- 5. Doctor, GC, Catalog sync, Stats, Snapshots, MCP sanitization & persistent daemon --------------------------- #
 def test_doctor_and_gc_run_offline_and_clean_expected_artifacts(tmp_path, isolated_home, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
