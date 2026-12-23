@@ -154,6 +154,20 @@ def test_get_json_reuses_connection(api):
     assert api.connections == 1
 
 
+def test_pool_keeps_idle_connection_between_turns_past_two_minutes(api, monkeypatch):
+    from fhl.runtime import connpool
+
+    clock = [1000.0]
+    monkeypatch.setattr(connpool, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    assert auth.get_json(api.url + "/one", timeout=2) == {"path": "/one"}
+    clock[0] += 200  # longer than the old 120 s idle lifetime, still within the new one
+    assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
+    assert api.connections == 1
+    clock[0] += 301
+    assert auth.get_json(api.url + "/three", timeout=2) == {"path": "/three"}
+    assert api.connections == 2
+
+
 def test_post_reuses_connection(api):
     agent = SimpleNamespace(cfg={}, user_agent="fhl")
     headers = {"Content-Type": "application/json"}

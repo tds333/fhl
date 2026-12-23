@@ -4,6 +4,7 @@ import base64
 import json
 import socket
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -236,10 +237,16 @@ def test_anthropic_cache_points_sendable_and_pricing(tmp_path, monkeypatch):
     with pytest.raises(auth.NeedLogin):
         providers.request_key("X")
 
-    monkeypatch.setattr(auth, "cache_home", lambda: tmp_path)
-    (tmp_path / "models.json").write_text("bad", encoding="utf-8")
+    def use(folder_name: str, content: str) -> None:
+        folder = tmp_path / folder_name
+        folder.mkdir()
+        (folder / "models.json").write_text(content, encoding="utf-8")
+        monkeypatch.setattr(auth, "cache_home", lambda: folder)
+
+    use("bad", "bad")
     assert agent.cached_pricing("m") is None
-    (tmp_path / "models.json").write_text(
+    use(
+        "services",
         json.dumps(
             {
                 "schema": 2,
@@ -251,11 +258,11 @@ def test_anthropic_cache_points_sendable_and_pricing(tmp_path, monkeypatch):
                 "catalog": {"services": {"openai": {"gpt": {"pricing": {"input": 3, "output": 4}}}}},
             }
         ),
-        encoding="utf-8",
     )
     assert agent.cached_pricing("gpt", api_base="https://api.openai.com/v1") == {"input": 1, "output": 2}
     assert agent.cached_pricing("gpt", api_base="https://unknown.example") is None
-    (tmp_path / "models.json").write_text(
+    use(
+        "agreeing",
         json.dumps(
             {
                 "schema": 2,
@@ -263,9 +270,36 @@ def test_anthropic_cache_points_sendable_and_pricing(tmp_path, monkeypatch):
                 "catalog": {"services": {"openai": {"gpt": {"pricing": {"input": 1, "output": 2}}}}},
             }
         ),
-        encoding="utf-8",
     )
     assert agent.cached_pricing("gpt") == {"input": 1, "output": 2}
+
+
+def test_cached_pricing_loads_models_json_once_per_process(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "cache_home", lambda: tmp_path)
+    path = tmp_path / "models.json"
+    data = {
+        "schema": 2,
+        "services": {"openai": {"models": {"gpt": {"pricing": {"input": 1, "output": 2}}}}},
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    reads = 0
+    original = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        nonlocal reads
+        if self == path:
+            reads += 1
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert agent.cached_pricing("gpt", api_base="https://api.openai.com/v1") == {"input": 1, "output": 2}
+    assert agent.cached_pricing("gpt", api_base="https://api.openai.com/v1") == {"input": 1, "output": 2}
+    assert reads == 1
+    data["services"]["openai"]["models"]["gpt"]["pricing"] = {"input": 3, "output": 4}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    # Loaded once per process: a sync during the session takes effect at the next start.
+    assert agent.cached_pricing("gpt", api_base="https://api.openai.com/v1") == {"input": 1, "output": 2}
+    assert reads == 1
 
 
 def test_agent_helpers_arguments_images_errors_and_viewed():

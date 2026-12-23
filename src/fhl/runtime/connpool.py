@@ -20,7 +20,7 @@ from typing import Any
 
 from .tcp import connect_tcp
 
-IDLE_TTL_S = 120.0
+IDLE_TTL_S = 300.0
 MAX_IDLE_PER_ORIGIN = 4
 DRAIN_TIMEOUT_S = 0.1
 DRAIN_MAX_BYTES = 65536

@@ -21,6 +21,7 @@ Standard library only, Python 3.15+.
 import base64
 import contextlib
 import errno
+import functools
 import getpass
 import hashlib
 import http.client
@@ -181,13 +182,22 @@ PRICING: dict[str, dict[str, Any]] = {
 }
 
 
-def cached_pricing(model: str, *, api_base: Any = None) -> dict[str, Any] | None:
-    """Per-token pricing from the service-scoped cache (populated by `fhl models --sync`), when not in PRICING."""
+@functools.cache
+def _models_json(path: str) -> dict[str, Any] | None:
+    """The parsed service-scoped model cache, loaded once per process; changes apply at the next start."""
     try:
-        data = json.loads((_auth.cache_home() / "models.json").read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError, ValueError:
         return None
     if not isinstance(data, dict) or data.get("schema") != 2:
+        return None
+    return data
+
+
+def cached_pricing(model: str, *, api_base: Any = None) -> dict[str, Any] | None:
+    """Per-token pricing from the service-scoped cache (populated by `fhl models --sync`), when not in PRICING."""
+    data = _models_json(str(_auth.cache_home() / "models.json"))
+    if data is None:
         return None
     bm = base_model(model)
     names = list(dict.fromkeys(x for x in (model, bm, bm.lower()) if x))
