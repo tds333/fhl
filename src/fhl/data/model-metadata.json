@@ -277,6 +277,7 @@
       "gpt-6.1-terra": "none low medium high xhigh max",
       "gpt-6.2-astra": "low medium high xhigh",
       "gpt-6.2-sol": "low medium high xhigh",
+      "gpt-6.3-astra": "low medium high xhigh",
       "grok-4.3": "none low medium high",
       "grok-4.5": "none low medium high",
       "grok-4.6": "low medium high xhigh",
@@ -739,6 +740,7 @@
       "claude-opus-4-8": "low medium high xhigh max",
       "claude-opus-5": "low medium high xhigh max",
       "claude-opus-5-5": "low medium high xhigh max",
+      "claude-opus-5-6": "low medium high xhigh max",
       "claude-opus-5-thinking": "",
       "claude-sonnet-4-5-20250929": "none high",
       "claude-sonnet-4-5-20250929-thinking": "",
@@ -746,8 +748,10 @@
       "claude-sonnet-4-6-thinking": "",
       "claude-sonnet-5": "none low medium high xhigh max",
       "claude-sonnet-5-5": "low medium high xhigh max",
+      "claude-sonnet-5-6": "low medium high xhigh max",
       "deepseek-flash": "none low high max",
       "deepseek-v3.2-thinking": "",
+      "deepseek-v4.1-flash-1214": "",
       "doubao-seed-1-6-thinking-250715": "",
       "gemini-3.1-flash-lite": "low medium high",
       "gemini-3.1-flash-lite-preview": "low medium high",
@@ -987,6 +991,7 @@
       "alibaba/qwen4-35b-a3b": "none low high xhigh",
       "alibaba/qwen4-max": "none low high xhigh",
       "anthropic/claude-fable-5-1": "low medium high xhigh max",
+      "anthropic/claude-fable-5-2": "low medium high xhigh max",
       "anthropic/claude-haiku-5-5": "none low medium high xhigh max",
       "anthropic/claude-opus-5-5": "low medium high xhigh max",
       "anthropic/claude-sonnet-5-5": "low medium high xhigh max",
@@ -2714,6 +2719,7 @@
       "tencent/hy4": "none low high",
       "tencent/hy4-flash": "none high",
       "tencent/hy4-preview": "none high",
+      "tencent/hy4.1-flash": "none high",
       "thinkingmachines/inkling": "none low medium high max",
       "thinkingmachines/inkling-2-mini": "none low medium high max",
       "thinkingmachines/inkling-2-mini:tee": "none low medium high max",
@@ -3280,7 +3286,7 @@
       "kimi-k3.1-pro": "none low medium high xhigh max",
       "kimi-k3.1-pro-abliterated": "",
       "kimi-k3.1-pro-cyber": "none low medium high xhigh max",
-      "kimi-k3.1-pro-highspeed": "none low medium high xhigh max",
+      "kimi-k3.1-pro-highspeed": "none low medium high max",
       "kimi-k3.1-pro-prime": "none low medium high xhigh max",
       "kolibri-1": "none low medium high xhigh max",
       "ling-3.0-flash": "none",
@@ -3456,10 +3462,6 @@
       "reka-ai/glm-5.3-flash": "none low medium high xhigh max",
       "reka-ai/inkling-2-small": "none low medium high xhigh max",
       "reka-ai/kimi-k3.1-pro": "none low medium high xhigh max",
-      "runpod/glm-5.3": "low medium high xhigh max",
-      "runpod/kimi-k3": "none low medium high xhigh max",
-      "runpod/kimi-k3.1-pro": "none low medium high xhigh max",
-      "runpod/kimi-k3.1-pro-highspeed": "none low medium high xhigh max",
       "runware/deepseek-v4-flash": "none high xhigh max",
       "runware/deepseek-v4.1-flash-1017": "none low high xhigh max",
       "runware/glm-5.2": "none low medium high xhigh max",
@@ -5051,7 +5053,6 @@
       "deepseek/deepseek-v4.1-flash-1017-fast": "",
       "deepseek/deepseek-v4.1-flash-1214": "none low high max",
       "deepseek/deepseek-v4.1-flash-1214-fast": "none low high max",
-      "deepseek/deepseek-v4.1-flash-fast": "none high",
       "elorian/glimpse": "none high",
       "fireworks/ember-1": "none low high max",
       "google/gemini-2.5-flash": "none high",
@@ -5200,7 +5201,6 @@
       "z-ai/glm-5": "none high",
       "z-ai/glm-5.1": "none high",
       "z-ai/glm-5.2": "none high xhigh",
-      "z-ai/glm-5.2-fast": "none high",
       "z-ai/glm-5.3": "low high max",
       "z-ai/glm-5.3-fast": "none high",
       "z-ai/glm-5.3-flash": "low high max",
@@ -6246,15 +6246,16 @@
       "claude-fable-5-1@default": "low medium high xhigh max",
       "claude-fable-5-2@default": "low medium high xhigh max",
       "claude-fable-5@default": "low medium high xhigh max",
+      "claude-haiku-4-5@20251001": "none high",
       "claude-haiku-5-5@default": "none low medium high xhigh max",
-      "claude-opus-4-5@20251101": "low medium high",
-      "claude-opus-4-6@default": "low medium high max",
-      "claude-opus-4-7@default": "low medium high xhigh max",
-      "claude-opus-4-8@default": "low medium high xhigh max",
+      "claude-opus-4-5@20251101": "none low medium high",
+      "claude-opus-4-6@default": "none low medium high max",
+      "claude-opus-4-7@default": "none low medium high xhigh max",
+      "claude-opus-4-8@default": "none low medium high xhigh max",
       "claude-opus-5-5@default": "low medium high xhigh max",
       "claude-opus-5-6@default": "low medium high xhigh max",
-      "claude-opus-5@default": "low medium high xhigh max",
-      "claude-sonnet-4-6@default": "low medium high max",
+      "claude-opus-5@default": "none low medium high xhigh max",
+      "claude-sonnet-4-6@default": "none low medium high max",
       "claude-sonnet-5-5@default": "low medium high xhigh max",
       "claude-sonnet-5-6@default": "low medium high xhigh max",
       "claude-sonnet-5@default": "none low medium high xhigh max",
@@ -6289,15 +6290,16 @@
       "claude-fable-5-1@default": "low medium high xhigh max",
       "claude-fable-5-2@default": "low medium high xhigh max",
       "claude-fable-5@default": "low medium high xhigh max",
+      "claude-haiku-4-5@20251001": "none high",
       "claude-haiku-5-5@default": "none low medium high xhigh max",
-      "claude-opus-4-5@20251101": "low medium high",
-      "claude-opus-4-6@default": "low medium high max",
-      "claude-opus-4-7@default": "low medium high xhigh max",
-      "claude-opus-4-8@default": "low medium high xhigh max",
+      "claude-opus-4-5@20251101": "none low medium high",
+      "claude-opus-4-6@default": "none low medium high max",
+      "claude-opus-4-7@default": "none low medium high xhigh max",
+      "claude-opus-4-8@default": "none low medium high xhigh max",
       "claude-opus-5-5@default": "low medium high xhigh max",
       "claude-opus-5-6@default": "low medium high xhigh max",
-      "claude-opus-5@default": "low medium high xhigh max",
-      "claude-sonnet-4-6@default": "low medium high max",
+      "claude-opus-5@default": "none low medium high xhigh max",
+      "claude-sonnet-4-6@default": "none low medium high max",
       "claude-sonnet-5-5@default": "low medium high xhigh max",
       "claude-sonnet-5-6@default": "low medium high xhigh max",
       "claude-sonnet-5@default": "none low medium high xhigh max"
@@ -6605,7 +6607,6 @@
       "deepseek-v4-flash-0731": "none low high max",
       "deepseek-v4-pro": "low high max",
       "ergo-1-0": "",
-      "gemini-3-8-flash": "low medium high",
       "gemini-4-carbon": "low medium high",
       "gemini-4-hydrogen": "low medium high xhigh",
       "gemini-4-neon": "low medium high xhigh",
@@ -6897,6 +6898,7 @@
       "abliteration-ai/abliterated-model-large-flash": "none low medium high xhigh max",
       "abliteration-ai/abliterated-model-large-flash-v2": "none low medium high xhigh max",
       "abliteration-ai/abliterated-model-large-v2": "low high max",
+      "abliteration-ai/arlen-1": "none low medium high xhigh max",
       "aion-labs/aion-3.0": "",
       "aion-labs/aion-3.0-mini": "",
       "aion-labs/aion-3.5": "",
@@ -7045,7 +7047,6 @@
       "ibm-granite/granite-4.2-8b": "none low high",
       "inception/mercury-2.5-preview": "none low medium high",
       "inception/mercury-3": "low medium high",
-      "inclusionai/ling-3.0-flash-sante": "none low medium high",
       "inclusionai/ling-3.0-flash-vl": "none low medium high",
       "inclusionai/ling-3.0-flash:thinking": "none low medium high xhigh",
       "inclusionai/ling-3.1-flash": "none low medium high",
@@ -7162,6 +7163,7 @@
       "orca/orcacyber-flash-1214": "low medium high xhigh max",
       "orca/orcacyber-glm-5.3": "low high max",
       "orca/orcacyber-glm-5.3-flash": "low medium high max",
+      "orca/orcacyber-glm-5.4": "low high max",
       "orca/orcacyber-hy4": "none low high max",
       "orca/orcacyber-hy4-flash": "none low high max",
       "orca/orcacyber-inkling-2-mini": "none low high max",
@@ -7420,7 +7422,8 @@
       "muse-spark-open": "none low medium high max",
       "nemotron-3-nano:30b": "none high",
       "nemotron-3-super": "none high",
-      "nemotron-3-ultra": "none high"
+      "nemotron-3-ultra": "none high",
+      "nemotron-3.5-super": "none medium"
     },
     "open.bigmodel.cn": {
       "glm-4.5": "none high",
@@ -7664,7 +7667,9 @@
       "step-5": "low medium high xhigh max",
       "step-5-preview": "low medium high",
       "step-5-preview-free": "low medium high",
+      "subq-savant-1.4": "low high max",
       "subq-savant-1.4-free": "low high max",
+      "subq-savant-1.5": "low high max",
       "tidepool-alpha-free": "low medium high xhigh max",
       "tinsel-alpha-free": "max",
       "x-preview-f-free": "low high max"
@@ -7839,6 +7844,7 @@
       "openai/gpt-oss-safeguard-20b": "low medium high",
       "openrouter/auto": "",
       "openrouter/free": "",
+      "openrouter/pareto-code": "",
       "particle-ai/particle-1": "none low medium high xhigh max",
       "particle-ai/particle-1:free": "none low medium high xhigh max",
       "perceptron/perceptron-mk1": "none high",
@@ -7894,6 +7900,7 @@
       "subquadratic/subq-savant-1.5": "low medium high xhigh max",
       "tencent/hy4": "none low high",
       "tencent/hy4-flash": "none high",
+      "tencent/hy4.1-flash": "none high",
       "thinkingmachines/inkling": "none low medium high max",
       "thinkingmachines/inkling-2-mini": "none low medium high max",
       "thinkingmachines/inkling-2-mini:tee": "none low medium high max",
@@ -7970,6 +7977,8 @@
       "DeepSeek-V4-Pro": "none low high max",
       "DeepSeek-V4.1-Flash": "none low high max",
       "DeepSeek-V4.1-Flash-1017": "none low high max",
+      "DeepSeek-V4.1-Flash-1214": "none low high max",
+      "Ergo": "",
       "GLM-5.2": "none low high max",
       "GLM-5.3": "low high max",
       "GLM-5.3-Flash": "low high max",
@@ -8107,7 +8116,8 @@
       "thinkingmachines/Inkling-2-Small": "",
       "us.amazon.ergo-1.0": "",
       "zai-org/GLM-5.3": "",
-      "zai-org/GLM-5.3-Flash": ""
+      "zai-org/GLM-5.3-Flash": "",
+      "zai-org/GLM-5.4": ""
     },
     "router.bumo.ai": {
       "claude-fable-5": "low medium high xhigh max",
@@ -8216,7 +8226,8 @@
       "zai-org/GLM-5": "",
       "zai-org/GLM-5.2": "none high xhigh",
       "zai-org/GLM-5.3": "low high max",
-      "zai-org/GLM-5.3-Flash": "low high max"
+      "zai-org/GLM-5.3-Flash": "low high max",
+      "zai-org/GLM-5.4": "low high max"
     },
     "router.inference.ai.exchange": {
       "architect.auto": "",
@@ -8830,6 +8841,7 @@
       "aion-labs-aion-3-5": "",
       "aion-labs-aion-3-5-mini": "",
       "amazon-ergo-1-0": "",
+      "arlen-1": "",
       "claude-fable-5": "low medium high xhigh max",
       "claude-fable-5-1": "low medium high xhigh max",
       "claude-fable-5-2": "low medium high xhigh max",
@@ -8942,6 +8954,7 @@
       "xiaomi-mimo-v2-6-flash": "none low medium high",
       "z-ai-glm-5-3": "",
       "z-ai-glm-5-3-flash": "",
+      "z-ai-glm-5-4": "low high max",
       "z-ai-glm-5v-turbo": "none low medium high",
       "zai-org-glm-4.6": "low medium high",
       "zai-org-glm-4.7": "low medium high",
@@ -9166,13 +9179,15 @@
       "subquadratic/subq-savant-1.5": "low high max",
       "tencent/hy3": "none low high",
       "tencent/hy4": "none high",
-      "tencent/hy4-flash": "none high",
+      "tencent/hy4-flash": "none low medium high",
       "tencent/hy4-preview": "none high",
+      "tencent/hy4.1-flash": "none high",
       "thinkingmachines/inkling-2-mini": "none low medium high xhigh max",
       "thinkingmachines/inkling-2-small": "low medium high xhigh max",
       "thinkingmachines/inkling-small": "none low medium high xhigh max",
       "upstage/solar-mini-4.5": "none low medium high xhigh max",
       "upstage/solar-pro-4": "none low medium high xhigh max",
+      "vercel/auto": "low medium high xhigh",
       "xiaomi/mimo-v2.6-flash": "none low medium high",
       "xiaomi/mimo-v2.6-pro": "none low medium high",
       "xiaomi/mimo-v2.6-pro-ultraspeed": "none low medium high",
@@ -9924,6 +9939,15 @@
       "max_output_tokens": 262144,
       "reasoning": true
     },
+    "DeepSeek-V4.1-Flash-1214": {
+      "context_window": 1048576,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 384000,
+      "reasoning": true
+    },
     "DeepSeek-V4.1-Flash-1214-Fast": {
       "context_window": 1048576,
       "input_modalities": [
@@ -10112,9 +10136,11 @@
       "reasoning": false
     },
     "Ergo": {
+      "context_window": 1048576,
       "input_modalities": [
         "text"
       ],
+      "max_output_tokens": 131072,
       "reasoning": true
     },
     "Ergo-TEE": {
@@ -13678,6 +13704,15 @@
       "max_output_tokens": 999990,
       "reasoning": true
     },
+    "abliteration-ai/arlen-1": {
+      "context_window": 1048576,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 1048576,
+      "reasoning": true
+    },
     "accounts/fireworks/models/deepseek-v4p1-flash": {
       "context_window": 1048576,
       "input_modalities": [
@@ -16326,6 +16361,15 @@
         "text"
       ],
       "max_output_tokens": 1048576,
+      "reasoning": true
+    },
+    "arlen-1": {
+      "context_window": 1000000,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 131072,
       "reasoning": true
     },
     "arnict/deepseek-v4.1-flash-1214-uncensored": {
@@ -21246,7 +21290,6 @@
     "corvex-ai/deepseek-v4.1-flash-1017": {
       "context_window": 1048576,
       "input_modalities": [
-        "image",
         "text"
       ],
       "max_output_tokens": 262144,
@@ -22649,7 +22692,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 393216,
       "reasoning": true
     },
     "deepseek-latest": {
@@ -23021,6 +23063,7 @@
       "reasoning": true
     },
     "deepseek-v4-flash-latest": {
+      "context_window": 1048576,
       "reasoning": true
     },
     "deepseek-v4-flash-vision-exp": {
@@ -23250,7 +23293,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 384000,
       "reasoning": true
     },
     "deepseek-v4.1-flash-1017:thinking": {
@@ -23366,7 +23408,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 393216,
       "reasoning": true
     },
     "deepseek-v4.1-flash-1214:thinking": {
@@ -23891,7 +23932,6 @@
       "reasoning": true
     },
     "deepseek/deepseek-v3.2-thinking": {
-      "context_window": 128000,
       "input_modalities": [
         "text"
       ],
@@ -24098,7 +24138,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 384000,
       "reasoning": true
     },
     "deepseek/deepseek-v4.1-flash-1017:thinking": {
@@ -24128,7 +24167,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 262144,
       "reasoning": true
     },
     "deepseek/deepseek-v4.1-flash-1214-free": {
@@ -24172,7 +24210,6 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 393216,
       "reasoning": true
     },
     "deepseek/deepseek-v4.1-flash-1214:thinking": {
@@ -25711,6 +25748,7 @@
         "image",
         "text"
       ],
+      "max_output_tokens": 131072,
       "reasoning": true
     },
     "fireworks/glm-5.2": {
@@ -26236,6 +26274,7 @@
     },
     "fugu-ultra-v2": {
       "context_window": 1000000,
+      "max_output_tokens": 128000,
       "reasoning": true
     },
     "fugu-ultra-v2-0": {
@@ -26998,6 +27037,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "gemini-deep-research": {
@@ -27073,6 +27113,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 65536,
       "reasoning": true
     },
     "gemini-nano-banana-2.1": {
@@ -27096,6 +27137,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "gemini-omni-1.1-flash": {
@@ -29926,6 +29968,7 @@
     },
     "google/gemini-helium": {
       "context_window": 1048576,
+      "max_output_tokens": 65536,
       "reasoning": true
     },
     "google/gemini-nano-banana-2.1": {
@@ -32482,6 +32525,7 @@
     },
     "grok-latest": {
       "context_window": 500000,
+      "max_output_tokens": 450000,
       "reasoning": true
     },
     "grok-stt": {
@@ -33062,6 +33106,13 @@
       "max_output_tokens": 65536,
       "reasoning": true
     },
+    "hy4.1-flash": {
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "reasoning": true
+    },
     "hydra-1-flash": {
       "context_window": 1048576,
       "input_modalities": [
@@ -33304,7 +33355,7 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 65536,
+      "max_output_tokens": 50000,
       "reasoning": true
     },
     "inception/mercury-3": {
@@ -34709,6 +34760,7 @@
       "reasoning": true
     },
     "kimi-pro-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
@@ -34980,6 +35032,7 @@
       "input_modalities": [
         "text"
       ],
+      "max_output_tokens": 8192,
       "reasoning": true
     },
     "lfm-3-1.7b": {
@@ -35134,6 +35187,7 @@
       "input_modalities": [
         "text"
       ],
+      "max_output_tokens": 8192,
       "reasoning": true
     },
     "liquid/lfm-3-1.7b": {
@@ -35928,7 +35982,7 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 65536,
+      "max_output_tokens": 50000,
       "reasoning": true
     },
     "mercury-3": {
@@ -36333,7 +36387,6 @@
       "reasoning": false
     },
     "meta/llama-4-scout": {
-      "context_window": 128000,
       "input_modalities": [
         "image",
         "text"
@@ -36377,6 +36430,7 @@
     },
     "meta/muse-ember-1.1": {
       "context_window": 1048576,
+      "max_output_tokens": 524288,
       "reasoning": true
     },
     "meta/muse-glimmer-1.5": {
@@ -39446,7 +39500,6 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 65536,
       "reasoning": true
     },
     "nemotron-3.5-lightning:thinking": {
@@ -39455,6 +39508,15 @@
         "text"
       ],
       "max_output_tokens": 65536,
+      "reasoning": true
+    },
+    "nemotron-3.5-super": {
+      "context_window": 262144,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 8192,
       "reasoning": true
     },
     "nemotron-3.5-super-120b-a12b": {
@@ -40507,7 +40569,6 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 65536,
       "reasoning": true
     },
     "nvidia/nemotron-3.5-lightning:thinking": {
@@ -42594,8 +42655,7 @@
     "openrouter/pareto-code": {
       "input_modalities": [
         "text"
-      ],
-      "reasoning": false
+      ]
     },
     "openuncensored/deepseek-v4.1-flash-1214-uncensored": {
       "context_window": 1048576,
@@ -42665,6 +42725,15 @@
         "text"
       ],
       "max_output_tokens": 131072,
+      "reasoning": true
+    },
+    "orca/orcacyber-glm-5.4": {
+      "context_window": 1048064,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 128000,
       "reasoning": true
     },
     "orca/orcacyber-hy4": {
@@ -42828,6 +42897,15 @@
         "text"
       ],
       "max_output_tokens": 131072,
+      "reasoning": true
+    },
+    "orcacyber-glm-5.4": {
+      "context_window": 1048064,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 128000,
       "reasoning": true
     },
     "orcacyber-hy4": {
@@ -43172,8 +43250,7 @@
     "pareto-code": {
       "input_modalities": [
         "text"
-      ],
-      "reasoning": false
+      ]
     },
     "particle-1": {
       "context_window": 1048576,
@@ -45043,12 +45120,12 @@
       "reasoning": true
     },
     "qwen/qwen4-35b-a3b:tee": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
         "video"
       ],
-      "max_output_tokens": 262144,
       "reasoning": true
     },
     "qwen/qwen4-max": {
@@ -46436,12 +46513,12 @@
       "reasoning": true
     },
     "qwen4-35b-a3b:tee": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
         "video"
       ],
-      "max_output_tokens": 262144,
       "reasoning": true
     },
     "qwen4-abliterated": {
@@ -47095,43 +47172,6 @@
       "max_output_tokens": 128000,
       "reasoning": true
     },
-    "runpod/glm-5.3": {
-      "context_window": 262144,
-      "input_modalities": [
-        "text"
-      ],
-      "max_output_tokens": 131072,
-      "reasoning": true
-    },
-    "runpod/kimi-k3": {
-      "context_window": 1048576,
-      "input_modalities": [
-        "image",
-        "text",
-        "video"
-      ],
-      "max_output_tokens": 1048576,
-      "reasoning": true
-    },
-    "runpod/kimi-k3.1-pro": {
-      "context_window": 1048576,
-      "input_modalities": [
-        "image",
-        "text",
-        "video"
-      ],
-      "max_output_tokens": 1048576,
-      "reasoning": true
-    },
-    "runpod/kimi-k3.1-pro-highspeed": {
-      "context_window": 1048576,
-      "input_modalities": [
-        "image",
-        "text"
-      ],
-      "max_output_tokens": 1048576,
-      "reasoning": true
-    },
     "runware/deepseek-v4-flash": {
       "context_window": 1048576,
       "input_modalities": [
@@ -47276,6 +47316,7 @@
     },
     "sakana/fugu-ultra-v2": {
       "context_window": 1000000,
+      "max_output_tokens": 128000,
       "reasoning": true
     },
     "sakana/fugu-ultra-v2.0": {
@@ -47398,6 +47439,14 @@
         "text"
       ],
       "max_output_tokens": 1000000,
+      "reasoning": false
+    },
+    "scaledown/toolcall-fast": {
+      "context_window": 100000,
+      "input_modalities": [
+        "text"
+      ],
+      "max_output_tokens": 90000,
       "reasoning": false
     },
     "scaledown/toolcall:free": {
@@ -49006,6 +49055,13 @@
       ],
       "reasoning": true
     },
+    "tencent/hy4.1-flash": {
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "reasoning": true
+    },
     "tencent/kimi-k2.6": {
       "context_window": 262144,
       "input_modalities": [
@@ -49671,6 +49727,14 @@
         "text"
       ],
       "max_output_tokens": 1000000,
+      "reasoning": false
+    },
+    "toolcall-fast": {
+      "context_window": 100000,
+      "input_modalities": [
+        "text"
+      ],
+      "max_output_tokens": 90000,
       "reasoning": false
     },
     "toolcall:free": {
@@ -50693,6 +50757,16 @@
         "video"
       ],
       "reasoning": false
+    },
+    "vercel/auto": {
+      "context_window": 872000,
+      "input_modalities": [
+        "image",
+        "pdf",
+        "text"
+      ],
+      "max_output_tokens": 128000,
+      "reasoning": true
     },
     "vertex-anthropic/claude-fable-5-1": {
       "context_window": 1000000,
@@ -52080,6 +52154,15 @@
       "max_output_tokens": 131072,
       "reasoning": true
     },
+    "z-ai-glm-5-4": {
+      "context_window": 1000000,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 131072,
+      "reasoning": true
+    },
     "z-ai-glm-5v-turbo": {
       "context_window": 200000,
       "input_modalities": [
@@ -52311,9 +52394,11 @@
       "reasoning": true
     },
     "z-ai/glm-5.2-fast": {
+      "context_window": 1000000,
       "input_modalities": [
         "text"
       ],
+      "max_output_tokens": 128000,
       "reasoning": true
     },
     "z-ai/glm-5.2:thinking": {
@@ -52738,7 +52823,6 @@
       "reasoning": true
     },
     "zai-org/GLM-5.4": {
-      "context_window": 1048576,
       "max_output_tokens": 131072,
       "reasoning": true
     },
@@ -53322,6 +53406,7 @@
         "image",
         "text"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~deepseek/deepseek-flash-latest:tee": {
@@ -53330,20 +53415,20 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 393216,
       "reasoning": true
     },
     "~deepseek/deepseek-pro-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "text"
       ],
       "reasoning": true
     },
     "~deepseek/deepseek-v4-flash-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 384000,
       "reasoning": true
     },
     "~gemini-carbon-latest": {
@@ -53434,6 +53519,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~google/gemini-flash-latest": {
@@ -53445,6 +53531,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 65536,
       "reasoning": true
     },
     "~google/gemini-helium-latest": {
@@ -53456,6 +53543,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 65536,
       "reasoning": true
     },
     "~google/gemini-neon-latest": {
@@ -53466,6 +53554,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~google/gemini-pro-latest": {
@@ -53476,6 +53565,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~gpt-astra-latest": {
@@ -53560,11 +53650,13 @@
       "reasoning": true
     },
     "~moonshotai/kimi-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~moonshotai/kimi-latest:tee": {
@@ -53578,6 +53670,7 @@
       "reasoning": true
     },
     "~moonshotai/kimi-pro-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
@@ -53661,14 +53754,17 @@
         "pdf",
         "text"
       ],
+      "max_output_tokens": 450000,
       "reasoning": true
     },
     "~z-ai/glm-flash-latest": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~z-ai/glm-flash-latest:tee": {
@@ -53688,6 +53784,7 @@
         "text",
         "video"
       ],
+      "max_output_tokens": 943718,
       "reasoning": true
     },
     "~z-ai/glm-latest:tee": {
@@ -57533,6 +57630,16 @@
         "reasoning": true
       },
       "gpt-6.2-sol": {
+        "context_window": 1050000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
+      "gpt-6.3-astra": {
         "context_window": 1050000,
         "input_modalities": [
           "image",
@@ -65125,6 +65232,16 @@
         "max_output_tokens": 128000,
         "reasoning": true
       },
+      "claude-opus-5-6": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
       "claude-opus-5-thinking": {
         "context_window": 1000000,
         "input_modalities": [
@@ -65195,6 +65312,16 @@
         "max_output_tokens": 128000,
         "reasoning": true
       },
+      "claude-sonnet-5-6": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
       "deepseek-flash": {
         "context_window": 1000000,
         "input_modalities": [
@@ -65218,6 +65345,15 @@
           "text"
         ],
         "max_output_tokens": 128000,
+        "reasoning": true
+      },
+      "deepseek-v4.1-flash-1214": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "doubao-seed-1-6-thinking-250715": {
@@ -69488,6 +69624,16 @@
         "max_output_tokens": 128000,
         "reasoning": true
       },
+      "anthropic/claude-fable-5-2": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
       "anthropic/claude-haiku-5-5": {
         "context_window": 1000000,
         "input_modalities": [
@@ -69519,6 +69665,16 @@
         "reasoning": true
       },
       "claude-fable-5-1": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
+      "claude-fable-5-2": {
         "context_window": 1000000,
         "input_modalities": [
           "image",
@@ -75780,11 +75936,11 @@
         "reasoning": true
       },
       "deepseek-v4-pro": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "deepseek-v4.1-flash": {
@@ -75793,7 +75949,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1017": {
@@ -76281,7 +76437,7 @@
         "reasoning": true
       },
       "kimi-k3": {
-        "context_window": 1024000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
@@ -76295,7 +76451,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 328000,
         "reasoning": true
       },
       "kolibri-1": {
@@ -76339,21 +76495,21 @@
         "reasoning": true
       },
       "minimax-m3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "minimax-m3.1-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "ministral-14b-2512": {
@@ -76464,12 +76620,12 @@
         "reasoning": true
       },
       "nemotron-3.5-super-vl": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "nemotron-nano-v2-12b": {
@@ -76650,12 +76806,12 @@
         "reasoning": true
       },
       "qwen3.8-27b": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 1000000,
         "reasoning": true
       },
       "qwen3guard-gen-0.6b": {
@@ -80975,7 +81131,8 @@
         "context_window": 1048576,
         "input_modalities": [
           "image",
-          "text"
+          "text",
+          "video"
         ],
         "max_output_tokens": 131072,
         "reasoning": true
@@ -90513,11 +90670,11 @@
         "reasoning": true
       },
       "deepseek-chat": {
-        "context_window": 128000,
+        "context_window": 163840,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 16000,
+        "max_output_tokens": 16384,
         "reasoning": false
       },
       "deepseek-chat-v3-0324": {
@@ -90542,7 +90699,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "deepseek-flash-latest:tee": {
@@ -90551,15 +90708,15 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "deepseek-pro-latest": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "deepseek-r1": {
@@ -90595,7 +90752,7 @@
         "reasoning": true
       },
       "deepseek-v3.2": {
-        "context_window": 128000,
+        "context_window": 163840,
         "input_modalities": [
           "text"
         ],
@@ -90611,7 +90768,7 @@
         "reasoning": true
       },
       "deepseek-v3.2-thinking": {
-        "context_window": 128000,
+        "context_window": 163842,
         "input_modalities": [
           "text"
         ],
@@ -90619,7 +90776,7 @@
         "reasoning": true
       },
       "deepseek-v4-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
@@ -90627,7 +90784,7 @@
         "reasoning": true
       },
       "deepseek-v4-flash-0731": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
@@ -90635,11 +90792,11 @@
         "reasoning": true
       },
       "deepseek-v4-flash-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "deepseek-v4-flash-vision-exp": {
@@ -90648,23 +90805,23 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "deepseek-v4-pro": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 393216,
         "reasoning": true
       },
       "deepseek-v4-pro-0813": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash": {
@@ -90673,7 +90830,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1017": {
@@ -90682,7 +90839,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1017-fast": {
@@ -90718,7 +90875,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1214-fast": {
@@ -90727,7 +90884,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048576,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1214-ultrafast": {
@@ -90745,7 +90902,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-fast": {
@@ -90758,11 +90915,11 @@
         "reasoning": true
       },
       "deepseek/deepseek-chat": {
-        "context_window": 128000,
+        "context_window": 163840,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 16000,
+        "max_output_tokens": 16384,
         "reasoning": false
       },
       "deepseek/deepseek-chat-v3-0324": {
@@ -90806,7 +90963,7 @@
         "reasoning": true
       },
       "deepseek/deepseek-v3.2": {
-        "context_window": 128000,
+        "context_window": 163840,
         "input_modalities": [
           "text"
         ],
@@ -90822,7 +90979,7 @@
         "reasoning": true
       },
       "deepseek/deepseek-v3.2-thinking": {
-        "context_window": 128000,
+        "context_window": 163842,
         "input_modalities": [
           "text"
         ],
@@ -90830,7 +90987,7 @@
         "reasoning": true
       },
       "deepseek/deepseek-v4-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
@@ -90838,7 +90995,7 @@
         "reasoning": true
       },
       "deepseek/deepseek-v4-flash-0731": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
@@ -90851,23 +91008,23 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "deepseek/deepseek-v4-pro": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 393216,
         "reasoning": true
       },
       "deepseek/deepseek-v4-pro-0813": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash": {
@@ -90876,7 +91033,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1017": {
@@ -90885,7 +91042,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1017-fast": {
@@ -90921,7 +91078,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1214-fast": {
@@ -90930,7 +91087,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048576,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1214-ultrafast": {
@@ -90948,7 +91105,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-fast": {
@@ -90993,7 +91150,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "ergo-1.0": {
@@ -91044,7 +91201,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "flint-latest:free": {
@@ -91096,7 +91253,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "fugu-ultra": {
@@ -91105,7 +91262,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "fugu-ultra-v2": {
@@ -91115,7 +91272,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "gemini-2.5-flash": {
@@ -91135,7 +91292,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 8192,
         "reasoning": false
       },
       "gemini-2.5-flash-lite": {
@@ -91349,7 +91506,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-4-carbon": {
@@ -91361,7 +91518,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-4-hydrogen": {
@@ -91373,7 +91530,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-4-neon": {
@@ -91385,7 +91542,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-4-neon-fast": {
@@ -91408,7 +91565,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-flash-latest": {
@@ -91420,7 +91577,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-helium": {
@@ -91432,7 +91589,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-helium-latest": {
@@ -91444,11 +91601,11 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-nano-banana-2.1": {
-        "context_window": 131072,
+        "context_window": 65536,
         "input_modalities": [
           "image",
           "pdf",
@@ -91476,7 +91633,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemini-omni-1.1-flash": {
@@ -91498,7 +91655,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-omni-flash-preview": {
@@ -91521,7 +91678,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "gemma-2-27b-it": {
@@ -91556,7 +91713,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 16384,
+        "max_output_tokens": 131072,
         "reasoning": false
       },
       "gemma-4-26b-a4b-it": {
@@ -91580,7 +91737,7 @@
         "reasoning": true
       },
       "gemma-4-31b-it": {
-        "context_window": 256000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text",
@@ -91635,11 +91792,11 @@
         "reasoning": true
       },
       "glm-4.6": {
-        "context_window": 200000,
+        "context_window": 202752,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 96000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-4.6v": {
@@ -91653,19 +91810,19 @@
         "reasoning": true
       },
       "glm-4.7": {
-        "context_window": 200000,
+        "context_window": 202752,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 120000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-4.7-flash": {
-        "context_window": 200000,
+        "context_window": 131072,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-4.7-flashx": {
@@ -91681,7 +91838,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131100,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-5-turbo": {
@@ -91693,11 +91850,11 @@
         "reasoning": true
       },
       "glm-5.1": {
-        "context_window": 202800,
+        "context_window": 204800,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 64000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-5.1:tee": {
@@ -91709,11 +91866,11 @@
         "reasoning": true
       },
       "glm-5.2": {
-        "context_window": 1000000,
+        "context_window": 1024000,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 128000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "glm-5.2-fast": {
@@ -91725,11 +91882,11 @@
         "reasoning": true
       },
       "glm-5.3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-5.3-fast": {
@@ -91741,13 +91898,13 @@
         "reasoning": true
       },
       "glm-5.3-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-5.3-flash:tee": {
@@ -91803,7 +91960,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "glm-5v-turbo": {
@@ -91817,13 +91974,13 @@
         "reasoning": true
       },
       "glm-flash-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "glm-flash-latest:tee": {
@@ -91843,7 +92000,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "glm-latest:tee": {
@@ -91879,7 +92036,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 8192,
         "reasoning": false
       },
       "google/gemini-2.5-flash-lite": {
@@ -92093,7 +92250,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "google/gemini-4-carbon": {
@@ -92105,7 +92262,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "google/gemini-4-hydrogen": {
@@ -92117,7 +92274,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "google/gemini-4-neon": {
@@ -92129,7 +92286,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "google/gemini-4-neon-fast": {
@@ -92152,11 +92309,11 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-nano-banana-2.1": {
-        "context_window": 131072,
+        "context_window": 65536,
         "input_modalities": [
           "image",
           "pdf",
@@ -92194,7 +92351,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-omni-flash-preview": {
@@ -92240,7 +92397,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 16384,
+        "max_output_tokens": 131072,
         "reasoning": false
       },
       "google/gemma-4-26b-a4b-it": {
@@ -92264,7 +92421,7 @@
         "reasoning": true
       },
       "google/gemma-4-31b-it": {
-        "context_window": 256000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text",
@@ -93095,7 +93252,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "gpt-oss-safeguard-120b": {
@@ -93107,11 +93264,11 @@
         "reasoning": true
       },
       "gpt-oss-safeguard-20b": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 16000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gpt-sol-latest": {
@@ -93159,7 +93316,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 2000000,
+        "max_output_tokens": 30000,
         "reasoning": true
       },
       "grok-4.20-multi-agent-beta": {
@@ -93219,7 +93376,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 30000,
         "reasoning": true
       },
       "grok-4.5": {
@@ -93259,7 +93416,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 450000,
         "reasoning": true
       },
       "gryphe/mythomax-l2-13b": {
@@ -93316,11 +93473,11 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "hy4-flash": {
-        "context_window": 1024000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
@@ -93331,6 +93488,15 @@
       "hy4-preview": {
         "context_window": 1024000,
         "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 64000,
+        "reasoning": true
+      },
+      "hy4.1-flash": {
+        "context_window": 1024000,
+        "input_modalities": [
+          "image",
           "text"
         ],
         "max_output_tokens": 64000,
@@ -93453,7 +93619,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "inkling-2-mini:tee": {
@@ -93471,7 +93637,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "inkling-2-small:tee": {
@@ -93484,13 +93650,13 @@
         "reasoning": true
       },
       "inkling-small": {
-        "context_window": 1000000,
+        "context_window": 524288,
         "input_modalities": [
           "audio",
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "intellect-4": {
@@ -93598,16 +93764,16 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "kimi-k2.6": {
-        "context_window": 262000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 262000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "kimi-k2.7-code": {
@@ -93631,13 +93797,13 @@
         "reasoning": true
       },
       "kimi-k3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 1048576,
         "reasoning": true
       },
       "kimi-k3-fast": {
@@ -93651,13 +93817,13 @@
         "reasoning": true
       },
       "kimi-k3.1-pro": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "kimi-k3.1-pro-highspeed": {
@@ -93690,13 +93856,13 @@
         "reasoning": true
       },
       "kimi-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "kimi-latest:tee": {
@@ -93710,13 +93876,13 @@
         "reasoning": true
       },
       "kimi-pro-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "kimi-pro-latest:tee": {
@@ -93750,7 +93916,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8200,
+        "max_output_tokens": 8192,
         "reasoning": true
       },
       "lfm-3-1.7b": {
@@ -93851,7 +94017,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8200,
+        "max_output_tokens": 8192,
         "reasoning": true
       },
       "liquid/lfm-3-1.7b": {
@@ -93899,7 +94065,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 128000,
         "reasoning": false
       },
       "llama-4-maverick": {
@@ -93912,7 +94078,7 @@
         "reasoning": false
       },
       "llama-4-scout": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "image",
           "text"
@@ -94003,7 +94169,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 128000,
         "reasoning": false
       },
       "meta-llama/llama-4-maverick": {
@@ -94016,12 +94182,12 @@
         "reasoning": false
       },
       "meta-llama/llama-4-scout": {
-        "context_window": 327680,
+        "context_window": 1310720,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 16384,
+        "max_output_tokens": 8192,
         "reasoning": false
       },
       "meta-llama/llama-guard-4-12b": {
@@ -94043,7 +94209,7 @@
         "reasoning": false
       },
       "meta/llama-4-scout": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "image",
           "text"
@@ -94060,7 +94226,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "meta/muse-ember-1.1": {
@@ -94072,7 +94238,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "meta/muse-glimmer-1.5": {
@@ -94104,7 +94270,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "meta/muse-spark-1.2": {
@@ -94115,7 +94281,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "meta/muse-spark-1.3": {
@@ -94126,7 +94292,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "meta/muse-spark-open": {
@@ -94138,7 +94304,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "meta/muse-wonder": {
@@ -94150,7 +94316,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "microsoft/phi-4": {
@@ -94222,7 +94388,7 @@
         "reasoning": true
       },
       "minimax-m2.5": {
-        "context_window": 1000000,
+        "context_window": 65536,
         "input_modalities": [
           "text"
         ],
@@ -94238,17 +94404,17 @@
         "reasoning": true
       },
       "minimax-m3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "minimax-m3.1-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
@@ -94264,7 +94430,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "minimax/minimax-m2.1": {
@@ -94276,7 +94442,7 @@
         "reasoning": true
       },
       "minimax/minimax-m2.5": {
-        "context_window": 1000000,
+        "context_window": 65536,
         "input_modalities": [
           "text"
         ],
@@ -94292,17 +94458,17 @@
         "reasoning": true
       },
       "minimax/minimax-m3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "minimax/minimax-m3.1-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
@@ -94318,7 +94484,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "ministral-14b": {
@@ -94401,7 +94567,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 209715,
         "reasoning": false
       },
       "mistral-large-4-0": {
@@ -94420,7 +94586,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 209715,
         "reasoning": true
       },
       "mistral-nemo": {
@@ -94428,7 +94594,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 128000,
         "reasoning": false
       },
       "mistral-small": {
@@ -94555,7 +94721,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 209715,
         "reasoning": false
       },
       "mistralai/mistral-large-4-0": {
@@ -94574,7 +94740,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 209715,
         "reasoning": true
       },
       "mistralai/mistral-nemo": {
@@ -94582,7 +94748,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 128000,
         "reasoning": false
       },
       "mistralai/mistral-small": {
@@ -94662,16 +94828,16 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "moonshotai/kimi-k2.6": {
-        "context_window": 262000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 262000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "moonshotai/kimi-k2.7-code": {
@@ -94695,13 +94861,13 @@
         "reasoning": true
       },
       "moonshotai/kimi-k3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 1048576,
         "reasoning": true
       },
       "moonshotai/kimi-k3-fast": {
@@ -94715,13 +94881,13 @@
         "reasoning": true
       },
       "moonshotai/kimi-k3.1-pro": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "moonshotai/kimi-k3.1-pro-highspeed": {
@@ -94810,7 +94976,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "muse-ember-1.1": {
@@ -94822,7 +94988,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 524288,
         "reasoning": true
       },
       "muse-glimmer-1.5": {
@@ -94854,7 +95020,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "muse-spark-1.2": {
@@ -94865,7 +95031,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "muse-spark-1.3": {
@@ -94876,7 +95042,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "muse-spark-open": {
@@ -94888,7 +95054,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "muse-wonder": {
@@ -94900,7 +95066,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "mythomax-l2-13b": {
@@ -94927,15 +95093,15 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 32000,
+        "max_output_tokens": 16384,
         "reasoning": true
       },
       "nemotron-3-ultra-550b-a55b": {
-        "context_window": 1000000,
+        "context_window": 262144,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "nemotron-3-ultra-550b-a55b:free": {
@@ -94959,7 +95125,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 65000,
         "reasoning": true
       },
       "nemotron-3.5-super-vl": {
@@ -94969,7 +95135,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "nemotron-3.5-super-vl:free": {
@@ -95098,15 +95264,15 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 32000,
+        "max_output_tokens": 16384,
         "reasoning": true
       },
       "nvidia/nemotron-3-ultra-550b-a55b": {
-        "context_window": 1000000,
+        "context_window": 262144,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "nvidia/nemotron-3-ultra-550b-a55b:free": {
@@ -95130,7 +95296,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 65000,
         "reasoning": true
       },
       "nvidia/nemotron-3.5-super-vl": {
@@ -95140,7 +95306,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "nvidia/nemotron-3.5-super-vl:free": {
@@ -95933,7 +96099,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "openai/gpt-oss-safeguard-120b": {
@@ -95945,11 +96111,11 @@
         "reasoning": true
       },
       "openai/gpt-oss-safeguard-20b": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 16000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "openai/o3-mini": {
@@ -96327,7 +96493,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 16384,
         "reasoning": true
       },
       "qwen/qwen3-coder": {
@@ -96359,7 +96525,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": false
       },
       "qwen/qwen3-next-80b-a3b-instruct": {
@@ -96414,7 +96580,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 81920,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen/qwen3.5-27b:tee": {
@@ -96444,7 +96610,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 81920,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen/qwen3.5-9b": {
@@ -96454,7 +96620,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 40960,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen/qwen3.5-flash": {
@@ -96514,7 +96680,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "qwen/qwen3.6-27b:tee": {
@@ -96593,7 +96759,7 @@
         "reasoning": true
       },
       "qwen/qwen3.8-27b": {
-        "context_window": 262144,
+        "context_window": 1000000,
         "input_modalities": [
           "image",
           "text",
@@ -96673,13 +96839,13 @@
         "reasoning": true
       },
       "qwen/qwen4-35b-a3b:tee": {
-        "context_window": 262144,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "qwen/qwen4-max": {
@@ -96689,7 +96855,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "qwen2.5-vl-72b-instruct": {
@@ -96738,7 +96904,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 16384,
         "reasoning": true
       },
       "qwen3-coder": {
@@ -96770,7 +96936,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": false
       },
       "qwen3-next-80b-a3b-instruct": {
@@ -96825,7 +96991,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 81920,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen3.5-27b:tee": {
@@ -96855,7 +97021,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 81920,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen3.5-9b": {
@@ -96865,7 +97031,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 40960,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "qwen3.5-flash": {
@@ -96925,7 +97091,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "qwen3.6-27b:tee": {
@@ -97004,7 +97170,7 @@
         "reasoning": true
       },
       "qwen3.8-27b": {
-        "context_window": 262144,
+        "context_window": 1000000,
         "input_modalities": [
           "image",
           "text",
@@ -97084,13 +97250,13 @@
         "reasoning": true
       },
       "qwen4-35b-a3b:tee": {
-        "context_window": 262144,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 235929,
         "reasoning": true
       },
       "qwen4-max": {
@@ -97100,7 +97266,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "radixark/daisyrose-27b": {
@@ -97235,7 +97401,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "sakana/fugu-max": {
@@ -97245,7 +97411,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "sakana/fugu-ultra": {
@@ -97254,7 +97420,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "sakana/fugu-ultra-v2": {
@@ -97264,7 +97430,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "sakana/sakana-namazu": {
@@ -97274,7 +97440,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 256000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "sao10k/l3-lunaris-8b": {
@@ -97342,6 +97508,14 @@
         "input_modalities": [
           "text"
         ],
+        "reasoning": false
+      },
+      "scaledown/toolcall-fast": {
+        "context_window": 100000,
+        "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 90000,
         "reasoning": false
       },
       "scaledown/toolcall:free": {
@@ -97525,7 +97699,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 64000,
         "reasoning": true
       },
       "stepfun/step-3.7-flash": {
@@ -97554,7 +97728,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 64000,
         "reasoning": true
       },
       "subq-savant-1.4": {
@@ -97574,7 +97748,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 4194304,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "subquadratic/subq-savant-1.4": {
@@ -97594,7 +97768,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 4194304,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "summarize": {
@@ -97645,11 +97819,11 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "tencent/hy4-flash": {
-        "context_window": 1024000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
@@ -97660,6 +97834,15 @@
       "tencent/hy4-preview": {
         "context_window": 1024000,
         "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 64000,
+        "reasoning": true
+      },
+      "tencent/hy4.1-flash": {
+        "context_window": 1024000,
+        "input_modalities": [
+          "image",
           "text"
         ],
         "max_output_tokens": 64000,
@@ -97723,7 +97906,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "thinkingmachines/inkling-2-mini:tee": {
@@ -97741,7 +97924,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "thinkingmachines/inkling-2-small:tee": {
@@ -97754,13 +97937,13 @@
         "reasoning": true
       },
       "thinkingmachines/inkling-small": {
-        "context_window": 1000000,
+        "context_window": 524288,
         "input_modalities": [
           "audio",
           "image",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "tngtech/deepseek-r1t2-chimera": {
@@ -97784,6 +97967,14 @@
         "input_modalities": [
           "text"
         ],
+        "reasoning": false
+      },
+      "toolcall-fast": {
+        "context_window": 100000,
+        "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 90000,
         "reasoning": false
       },
       "toolcall:free": {
@@ -97887,7 +98078,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 2000000,
+        "max_output_tokens": 30000,
         "reasoning": true
       },
       "x-ai/grok-4.20-multi-agent-beta": {
@@ -97947,7 +98138,7 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 30000,
         "reasoning": true
       },
       "x-ai/grok-4.5": {
@@ -98050,11 +98241,11 @@
         "reasoning": true
       },
       "z-ai/glm-4.6": {
-        "context_window": 200000,
+        "context_window": 202752,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 96000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-4.6v": {
@@ -98068,19 +98259,19 @@
         "reasoning": true
       },
       "z-ai/glm-4.7": {
-        "context_window": 200000,
+        "context_window": 202752,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 120000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-4.7-flash": {
-        "context_window": 200000,
+        "context_window": 131072,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-4.7-flashx": {
@@ -98096,7 +98287,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 131100,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-5-turbo": {
@@ -98108,11 +98299,11 @@
         "reasoning": true
       },
       "z-ai/glm-5.1": {
-        "context_window": 202800,
+        "context_window": 204800,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 64000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-5.1:tee": {
@@ -98124,11 +98315,11 @@
         "reasoning": true
       },
       "z-ai/glm-5.2": {
-        "context_window": 1000000,
+        "context_window": 1024000,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 128000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "z-ai/glm-5.2-fast": {
@@ -98140,11 +98331,11 @@
         "reasoning": true
       },
       "z-ai/glm-5.3": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-5.3-fast": {
@@ -98156,13 +98347,13 @@
         "reasoning": true
       },
       "z-ai/glm-5.3-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-5.3-flash:tee": {
@@ -98218,7 +98409,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "z-ai/glm-5v-turbo": {
@@ -98277,7 +98468,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~deepseek/deepseek-flash-latest:tee": {
@@ -98286,23 +98477,23 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~deepseek/deepseek-pro-latest": {
-        "context_window": 1048600,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048600,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~deepseek/deepseek-v4-flash-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~google/gemini-carbon-latest": {
@@ -98314,7 +98505,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~google/gemini-flash-latest": {
@@ -98326,7 +98517,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "~google/gemini-helium-latest": {
@@ -98338,7 +98529,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "~google/gemini-neon-latest": {
@@ -98350,7 +98541,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~google/gemini-pro-latest": {
@@ -98362,17 +98553,17 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~moonshotai/kimi-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131072,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~moonshotai/kimi-latest:tee": {
@@ -98386,13 +98577,13 @@
         "reasoning": true
       },
       "~moonshotai/kimi-pro-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 1048575,
         "reasoning": true
       },
       "~moonshotai/kimi-pro-latest:tee": {
@@ -98471,17 +98662,17 @@
           "pdf",
           "text"
         ],
-        "max_output_tokens": 500000,
+        "max_output_tokens": 450000,
         "reasoning": true
       },
       "~z-ai/glm-flash-latest": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text",
           "video"
         ],
-        "max_output_tokens": 131000,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~z-ai/glm-flash-latest:tee": {
@@ -98501,7 +98692,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 262144,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~z-ai/glm-latest:tee": {
@@ -101438,7 +101629,6 @@
       "corvex-ai/deepseek-v4.1-flash-1017": {
         "context_window": 1048576,
         "input_modalities": [
-          "image",
           "text"
         ],
         "max_output_tokens": 262144,
@@ -105724,43 +105914,6 @@
         ],
         "max_output_tokens": 16384,
         "reasoning": false
-      },
-      "runpod/glm-5.3": {
-        "context_window": 262144,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 131072,
-        "reasoning": true
-      },
-      "runpod/kimi-k3": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 1048576,
-        "reasoning": true
-      },
-      "runpod/kimi-k3.1-pro": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 1048576,
-        "reasoning": true
-      },
-      "runpod/kimi-k3.1-pro-highspeed": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 1048576,
-        "reasoning": true
       },
       "runware/deepseek-v4-flash": {
         "context_window": 1048576,
@@ -130893,15 +131046,6 @@
         "max_output_tokens": 262144,
         "reasoning": true
       },
-      "deepseek-v4.1-flash-fast": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 131072,
-        "reasoning": true
-      },
       "deepseek/deepseek-r1-0528": {
         "context_window": 163840,
         "input_modalities": [
@@ -131074,15 +131218,6 @@
           "text"
         ],
         "max_output_tokens": 262144,
-        "reasoning": true
-      },
-      "deepseek/deepseek-v4.1-flash-fast": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 131072,
         "reasoning": true
       },
       "devstral-small-2507": {
@@ -131427,14 +131562,6 @@
           "text"
         ],
         "max_output_tokens": 131072,
-        "reasoning": true
-      },
-      "glm-5.2-fast": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 262144,
         "reasoning": true
       },
       "glm-5.3": {
@@ -133457,7 +133584,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 81920,
         "reasoning": true
       },
       "qwen/qwen3.5-397b-a17b": {
@@ -133823,7 +133950,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 81920,
         "reasoning": true
       },
       "qwen3.5-397b-a17b": {
@@ -134409,14 +134536,6 @@
           "text"
         ],
         "max_output_tokens": 131072,
-        "reasoning": true
-      },
-      "z-ai/glm-5.2-fast": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 262144,
         "reasoning": true
       },
       "z-ai/glm-5.3": {
@@ -153352,17 +153471,6 @@
         "max_output_tokens": 131072,
         "reasoning": true
       },
-      "gemini-3-8-flash": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "image",
-          "pdf",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 65536,
-        "reasoning": true
-      },
       "gemini-3-8-flash-lite-tts": {
         "context_window": 8192,
         "input_modalities": [
@@ -157469,6 +157577,15 @@
         "max_output_tokens": 999990,
         "reasoning": true
       },
+      "abliteration-ai/arlen-1": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 1048576,
+        "reasoning": true
+      },
       "aion-2.0": {
         "context_window": 131072,
         "input_modalities": [
@@ -157969,6 +158086,15 @@
           "text"
         ],
         "max_output_tokens": 128000,
+        "reasoning": true
+      },
+      "arlen-1": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 1048576,
         "reasoning": true
       },
       "arnict/deepseek-v4.1-flash-1214-uncensored": {
@@ -161219,7 +161345,7 @@
         "reasoning": true
       },
       "hy4-flash": {
-        "context_window": 1048576,
+        "context_window": 1000000,
         "input_modalities": [
           "image",
           "text"
@@ -161256,7 +161382,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 50000,
         "reasoning": true
       },
       "inception/mercury-3": {
@@ -161274,14 +161400,6 @@
         ],
         "max_output_tokens": 32768,
         "reasoning": false
-      },
-      "inclusionai/ling-3.0-flash-sante": {
-        "context_window": 262144,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
       },
       "inclusionai/ling-3.0-flash-vl": {
         "context_window": 262144,
@@ -161565,14 +161683,6 @@
         "max_output_tokens": 32768,
         "reasoning": false
       },
-      "ling-3.0-flash-sante": {
-        "context_window": 262144,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
-      },
       "ling-3.0-flash-vl": {
         "context_window": 262144,
         "input_modalities": [
@@ -161828,7 +161938,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 50000,
         "reasoning": true
       },
       "mercury-3": {
@@ -163533,6 +163643,15 @@
         "max_output_tokens": 131072,
         "reasoning": true
       },
+      "orca/orcacyber-glm-5.4": {
+        "context_window": 1048064,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
+      },
       "orca/orcacyber-hy4": {
         "context_window": 1048064,
         "input_modalities": [
@@ -163694,6 +163813,15 @@
           "text"
         ],
         "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "orcacyber-glm-5.4": {
+        "context_window": 1048064,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "orcacyber-hy4": {
@@ -165602,7 +165730,7 @@
         "reasoning": true
       },
       "tencent/hy4-flash": {
-        "context_window": 1048576,
+        "context_window": 1000000,
         "input_modalities": [
           "image",
           "text"
@@ -167071,6 +167199,15 @@
           "text"
         ],
         "max_output_tokens": 128000,
+        "reasoning": true
+      },
+      "nemotron-3.5-super": {
+        "context_window": 262144,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 8192,
         "reasoning": true
       }
     },
@@ -169470,7 +169607,27 @@
         "max_output_tokens": 65536,
         "reasoning": true
       },
+      "subq-savant-1.4": {
+        "context_window": 4194304,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 4194304,
+        "reasoning": true
+      },
       "subq-savant-1.4-free": {
+        "context_window": 4194304,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 4194304,
+        "reasoning": true
+      },
+      "subq-savant-1.5": {
         "context_window": 4194304,
         "input_modalities": [
           "image",
@@ -170290,7 +170447,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 4096,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "deepseek-flash-latest:tee": {
@@ -170299,7 +170456,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "deepseek-pro-latest": {
@@ -170423,7 +170580,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1214": {
@@ -170432,7 +170589,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 4096,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1214:tee": {
@@ -170441,7 +170598,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "deepseek/deepseek-chat": {
@@ -170565,7 +170722,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1214": {
@@ -170574,7 +170731,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 4096,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek/deepseek-v4.1-flash-1214:tee": {
@@ -170583,7 +170740,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "dolphin-mistral-24b-venice-edition": {
@@ -172499,6 +172656,15 @@
         "reasoning": true
       },
       "hy4-flash": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
+      "hy4.1-flash": {
         "context_window": 1048576,
         "input_modalities": [
           "image",
@@ -174505,7 +174671,7 @@
           "text"
         ],
         "max_output_tokens": 200000,
-        "reasoning": false
+        "reasoning": true
       },
       "palmyra-x5": {
         "context_window": 1040000,
@@ -174521,7 +174687,7 @@
           "text"
         ],
         "max_output_tokens": 200000,
-        "reasoning": false
+        "reasoning": true
       },
       "particle-1": {
         "context_window": 1048576,
@@ -174897,7 +175063,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 81920,
         "reasoning": true
       },
       "qwen/qwen3.5-397b-a17b": {
@@ -175279,7 +175445,7 @@
           "text",
           "video"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 81920,
         "reasoning": true
       },
       "qwen3.5-397b-a17b": {
@@ -175694,6 +175860,14 @@
         "max_output_tokens": 4000,
         "reasoning": false
       },
+      "scaledown/toolcall-fast": {
+        "context_window": 100000,
+        "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 90000,
+        "reasoning": false
+      },
       "scaledown/toolcall:free": {
         "context_window": 1000000,
         "input_modalities": [
@@ -175936,6 +176110,15 @@
         "max_output_tokens": 65536,
         "reasoning": true
       },
+      "tencent/hy4.1-flash": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
       "ternary-bonsai-2-27b": {
         "context_window": 262144,
         "input_modalities": [
@@ -176041,6 +176224,14 @@
         ],
         "max_output_tokens": 32768,
         "reasoning": true
+      },
+      "toolcall-fast": {
+        "context_window": 100000,
+        "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 90000,
+        "reasoning": false
       },
       "toolcall:free": {
         "context_window": 1000000,
@@ -176425,7 +176616,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 4096,
+        "max_output_tokens": 943718,
         "reasoning": true
       },
       "~deepseek/deepseek-flash-latest:tee": {
@@ -176434,7 +176625,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 393216,
+        "max_output_tokens": 65536,
         "reasoning": true
       },
       "~deepseek/deepseek-pro-latest": {
@@ -176705,6 +176896,23 @@
           "text"
         ],
         "max_output_tokens": 384000,
+        "reasoning": true
+      },
+      "DeepSeek-V4.1-Flash-1214": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 384000,
+        "reasoning": true
+      },
+      "Ergo": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "GLM-5.2": {
@@ -177206,6 +177414,15 @@
         "reasoning": true
       },
       "GLM-5.3-Flash": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "GLM-5.4": {
         "context_window": 1000000,
         "input_modalities": [
           "image",
@@ -178150,6 +178367,15 @@
         ],
         "max_output_tokens": 131072,
         "reasoning": true
+      },
+      "zai-org/GLM-5.4": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
       }
     },
     "router.bumo.ai": {
@@ -178689,6 +178915,14 @@
         "context_window": 1048576,
         "input_modalities": [
           "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "GLM-5.4": {
+        "context_window": 1048576,
+        "input_modalities": [
           "text"
         ],
         "max_output_tokens": 131072,
@@ -180333,6 +180567,14 @@
         "context_window": 1048576,
         "input_modalities": [
           "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "zai-org/GLM-5.4": {
+        "context_window": 1048576,
+        "input_modalities": [
           "text"
         ],
         "max_output_tokens": 131072,
@@ -186743,6 +186985,15 @@
         "max_output_tokens": 131072,
         "reasoning": true
       },
+      "arlen-1": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
       "claude-fable-5": {
         "context_window": 1000000,
         "input_modalities": [
@@ -187226,6 +187477,7 @@
       "hy4": {
         "context_window": 1048576,
         "input_modalities": [
+          "image",
           "text"
         ],
         "max_output_tokens": 64000,
@@ -187885,6 +188137,15 @@
           "image",
           "text",
           "video"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "z-ai-glm-5-4": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
         ],
         "max_output_tokens": 131072,
         "reasoning": true
@@ -188558,6 +188819,16 @@
           "text"
         ],
         "max_output_tokens": 125000,
+        "reasoning": true
+      },
+      "auto": {
+        "context_window": 872000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
         "reasoning": true
       },
       "beam": {
@@ -191362,7 +191633,7 @@
         "reasoning": true
       },
       "hy4-flash": {
-        "context_window": 1024000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
@@ -191373,6 +191644,15 @@
       "hy4-preview": {
         "context_window": 1024000,
         "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 64000,
+        "reasoning": true
+      },
+      "hy4.1-flash": {
+        "context_window": 1024000,
+        "input_modalities": [
+          "image",
           "text"
         ],
         "max_output_tokens": 64000,
@@ -194642,7 +194922,7 @@
         "reasoning": true
       },
       "tencent/hy4-flash": {
-        "context_window": 1024000,
+        "context_window": 262144,
         "input_modalities": [
           "image",
           "text"
@@ -194653,6 +194933,15 @@
       "tencent/hy4-preview": {
         "context_window": 1024000,
         "input_modalities": [
+          "text"
+        ],
+        "max_output_tokens": 64000,
+        "reasoning": true
+      },
+      "tencent/hy4.1-flash": {
+        "context_window": 1024000,
+        "input_modalities": [
+          "image",
           "text"
         ],
         "max_output_tokens": 64000,
@@ -194834,6 +195123,16 @@
           "video"
         ],
         "reasoning": false
+      },
+      "vercel/auto": {
+        "context_window": 872000,
+        "input_modalities": [
+          "image",
+          "pdf",
+          "text"
+        ],
+        "max_output_tokens": 128000,
+        "reasoning": true
       },
       "voxtral-mini-transcribe-3": {
         "input_modalities": [
@@ -197760,6 +198059,6 @@
       }
     }
   },
-  "sha256": "156909f74f63a7c35cad372bc4181e84f2d025320efcb41769f995c32e06d6df",
+  "sha256": "b64fc6ecdf6a0da44c317222d6b15a6223e221d8b1465ae20a69860f60fafe2c",
   "source": "https://models.dev/api.json"
 }
