@@ -11,7 +11,7 @@ uv build --wheel -o "$wheel_dir"
 wheel="$(ls "$wheel_dir"/fhl-*.whl)"
 uv run --isolated --with pyinstaller --with "$wheel" pyinstaller --noconfirm --clean --onefile --name fhl \
   --distpath dist --workpath build/pyinstaller --specpath build/pyinstaller \
-  --collect-all fhl --copy-metadata fhl --collect-all anthropic --collect-all prompt_toolkit --collect-all rich \
+  --collect-all fhl --copy-metadata fhl --collect-all prompt_toolkit --collect-all rich \
   --hidden-import fhl.__main__ packaging/bundle_entry.py
 FHL_CONFIG_HOME="$(mktemp -d)" FHL_DATA_HOME="$(mktemp -d)" \
   FHL_CACHE_HOME="$(mktemp -d)" dist/fhl --version

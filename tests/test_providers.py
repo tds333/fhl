@@ -1,4 +1,4 @@
-"""Anthropic (through the official SDK) and OpenAI-compatible Chat Completions, against scripted fake services."""
+"""Anthropic and OpenAI-compatible Chat Completions, against scripted fake services."""
 
 import json
 from types import SimpleNamespace
@@ -22,6 +22,24 @@ def anthropic_session(tmp_path, url, monkeypatch, **cfg):
 
 
 # ---- Anthropic ---------------------------------------------------------------------------------------------------- #
+def test_anthropic_sse_error_is_retried_with_its_retry_after(tmp_path, monkeypatch):
+    srv = FakeAnthropic(
+        [
+            (
+                "sse-error",
+                {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded", "retry_after_ms": 1}},
+            ),
+            [text("ok")],
+        ]
+    )
+    try:
+        h = anthropic_session(tmp_path, srv.url, monkeypatch)
+        assert load_runtime(h).Agent(h).run() == 0
+    finally:
+        srv.close()
+    assert len(srv.requests) == 2 and "ok" in json.dumps(transcript(h))
+
+
 def test_anthropic_loop_sends_the_documented_request_and_keeps_thinking_verbatim(tmp_path, monkeypatch):
     srv = FakeAnthropic(
         [[thinking("Check the file first.", "sig-abc"), tool_use("bash", 1, command="echo hi")], [text("printed hi")]]
@@ -33,7 +51,7 @@ def test_anthropic_loop_sends_the_documented_request_and_keeps_thinking_verbatim
         srv.close()
     assert srv.paths[0].startswith("/v1/messages")
     hdr = srv.headers[0]
-    assert hdr["x-api-key"] == "sk-ant-test"
+    assert hdr["x-api-key"] == "sk-ant-test" and hdr["anthropic-version"] == "2023-06-01"
     assert "anthropic-beta" not in hdr  # no block_binding, no server-side fallback
     body = srv.requests[0]
     assert body["model"] == "claude-opus-5-5" and body["max_tokens"] == 128000 and body["stream"] is True
@@ -947,7 +965,7 @@ def test_cancel_cuts_urllib_and_anthropic_during_ttft_before_headers_arrive(tmp_
         assert time.monotonic() - t0 < 2.0
         t.join(2)
 
-        # 2. Anthropic SDK blocked before response headers arrive
+        # 2. Anthropic transport blocked before response headers arrive
         arrived.clear()
         ant_dir = tmp_path / "ant"
         ant_dir.mkdir()

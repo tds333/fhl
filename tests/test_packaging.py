@@ -21,6 +21,16 @@ def test_runtime_version_matches_the_package():
     assert agent.VERSION == package_version("fhl")
 
 
+def test_anthropic_provider_has_no_sdk_dependency():
+    import tomllib
+
+    pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert not any(
+        dep.split(">=")[0].split("<")[0].split("==")[0].strip() == "anthropic"
+        for dep in pyproject["project"]["dependencies"]
+    )
+
+
 DEBIAN_CA = "/etc/ssl/certs/ca-certificates.crt"
 
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- The Anthropic provider now uses fhl's own HTTP/SSE client; the `anthropic` package is no longer a
+  dependency, so installs and the standalone bundle are smaller.
+
 ### Removed
 
 - `fhl acp`, the session MCP bridge used by ACP clients, and the ACP-only programmatic controller were removed.

@@ -8,7 +8,7 @@ import time
 import uuid
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 try:
     import fcntl
@@ -16,7 +16,7 @@ except ImportError:
     fcntl = None  # type: ignore[assignment]
 
 from fhl import modelmetadata
-from fhl.runtime import auth, providers
+from fhl.runtime import anthropic, auth, providers
 from fhl.runtime.agent import DEFAULT_CONFIG, base_model
 
 # Default model and service presets.
@@ -205,7 +205,7 @@ SERVICES: dict[str, dict[str, Any]] = {
         "api_base": "https://api.mistral.ai/v1",
         "model": "mistral-large-4",
     },
-    # A Bedrock API key is sent as the Anthropic SDK's key or a bearer token; both routes have no GET /models, and
+    # A Bedrock API key is sent as x-api-key or a bearer token; both routes have no GET /models, and
     # which models an account may call depends on the account and its region, so the model is only a starting point.
     "bedrock": {
         "label": "Amazon Bedrock",
@@ -224,7 +224,7 @@ SERVICES: dict[str, dict[str, Any]] = {
         "model": "openai.gpt-oss-120b-1:0",
     },
     # Azure names a model by the deployment the person made of it, so the model is asked for ("deployment") and the
-    # preset's is only the name offered first. Each key variable is the one its vendor's own SDK reads.
+    # preset's is only the name offered first. Each key variable is the one its vendor's own API reads.
     "azure": {
         "label": "Azure OpenAI",
         "provider": providers.RESPONSES,
@@ -399,7 +399,7 @@ def gateway() -> dict[str, Any] | None:
 
 def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
     """Provider settings for *model* through the gateway: Claude models (a name containing "claude-") take the
-    Messages API at the base without /v1 (the SDK adds it), or at gw["anthropic_api_base"]; Gemini models (a name
+    Messages API at the base without /v1 (fhl appends /v1/messages), or at gw["anthropic_api_base"]; Gemini models (a name
     containing "gemini-") Chat Completions at the base, since some gateways serve them only there; the rest the
     Responses API. gw["accounts"] (prefix -> account) goes along: the runtime pins those models to that account."""
     base = str(gw["api_base"]).rstrip("/")
@@ -710,17 +710,9 @@ def refresh_models(
 ) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it under this service."""
     if provider == providers.ANTHROPIC:
-        with providers.anthropic_client(cast(str, token), api_base, max_retries=0, timeout=timeout) as client:
-            # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
-            models = [
-                {
-                    "slug": m.id,
-                    "display_name": m.display_name,
-                    "context_window": m.max_input_tokens,
-                    "visibility": "list",
-                }
-                for m in client.models.list(limit=1000).data
-            ]
+        # One page is enough for discovery; following pagination could issue unbounded requests.
+        key = token if token is not None else providers.api_key(providers.Anthropic.api_key_env)
+        models = anthropic.list_models(key or "", api_base, timeout=timeout)
     else:
         data = auth.get_json(f"{api_base.rstrip('/')}/models", token, timeout=timeout)
         models = data.get("models") or [

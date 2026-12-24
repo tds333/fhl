@@ -503,23 +503,26 @@ def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "models_cache", dict)
     monkeypatch.setattr(config.modelmetadata, "service_key", lambda base: "svc")
 
-    class Models:
-        def list(self, limit):
-            return SimpleNamespace(data=[SimpleNamespace(id="m1", display_name="M1", max_input_tokens=1000)])
-
-    class Client:
-        models = Models()
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    monkeypatch.setattr(config.providers, "anthropic_client", lambda *a, **k: Client())
+    monkeypatch.setattr(
+        config.anthropic,
+        "list_models",
+        lambda token, base, timeout=60: [
+            {"slug": "m1", "display_name": "M1", "context_window": 1000, "visibility": "list"}
+        ],
+    )
     models = config.refresh_models("token", "https://api.anthropic.com", provider=providers.ANTHROPIC)
     assert models[0]["slug"] == "m1"
     assert (tmp_path / "models.json").exists()
+
+    seen_tokens = []
+    monkeypatch.setattr(config.providers, "api_key", lambda env: "env-key" if env == "ANTHROPIC_API_KEY" else None)
+    monkeypatch.setattr(
+        config.anthropic,
+        "list_models",
+        lambda token, base, timeout=60: seen_tokens.append(token) or [],
+    )
+    assert config.refresh_models(None, "https://api.anthropic.com", provider=providers.ANTHROPIC) == []
+    assert seen_tokens == ["env-key"]
 
     monkeypatch.setattr(config.auth, "get_json", lambda url, token, timeout=60: {"data": [{"id": None}]})
     assert config.refresh_models("token", "https://example.com") == [

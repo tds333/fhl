@@ -17,10 +17,11 @@ A normalized response is a dict with "output" (provider-native output), "usage" 
 (input_tokens incl. cached, input_tokens_details.cached_tokens / cache_write_tokens, output_tokens), "status"
 ("completed" or "incomplete"), "incomplete_details" and "model".
 
-Standard library only, except the Anthropic provider, which imports the official `anthropic` SDK when it is used.
+Standard library only.
 """
 
 import base64
+import contextlib
 import copy
 import hashlib
 import json
@@ -40,8 +41,8 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Self, cast
 
+from . import anthropic, connpool, imagefiles
 from . import auth as _auth
-from . import connpool, imagefiles
 from .calltrace import mark_cache_points
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
@@ -655,63 +656,38 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
     return _auth.api_opener(track=tracker.track, check_cancel=getattr(tracker.agent, "_check_cancel", None))
 
 
-class _TrackedNetStream:
-    """Wraps an httpcore NetworkStream so raw and TLS-upgraded sockets are registered for cancel()."""
-
-    def __init__(self, inner: Any, track: Callable[[Any], Any]) -> None:
-        self._inner = inner
-        self._track = track
-        sock = getattr(inner, "_sock", None)
-        if sock is None and hasattr(inner, "get_extra_info"):
-            sock = inner.get_extra_info("socket")
-        track(sock)
-
-    def start_tls(self, *args: Any, **kwargs: Any) -> Any:
-        return _TrackedNetStream(self._inner.start_tls(*args, **kwargs), self._track)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-
-def _hook_httpx_sockets(client: Any, tracker: _SocketTracker) -> None:
-    http_client = getattr(client, "_client", None)
-    if http_client is None:
-        return
-    transports = [getattr(http_client, "_transport", None)]
-    mounts = getattr(http_client, "_mounts", None)
-    if isinstance(mounts, dict):
-        transports.extend(mounts.values())
-    seen: set[int] = set()
-    for transport in transports:
-        backend = getattr(getattr(transport, "_pool", None), "_network_backend", None)
-        if backend is None or id(backend) in seen or not hasattr(backend, "connect_tcp"):
-            continue
-        seen.add(id(backend))
-        orig = backend.connect_tcp
-
-        def connect_tcp(*args: Any, _orig: Any = orig, **kwargs: Any) -> Any:
-            return _TrackedNetStream(_orig(*args, **kwargs), tracker.track)
-
-        backend.connect_tcp = connect_tcp
-
-
-def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], read_stream: Any) -> dict[str, Any]:
+def _post(
+    agent: Any,
+    url: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    read_stream: Any,
+    *,
+    tracker: _SocketTracker | None = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
     """POST a JSON body; read a stream when one was asked for (the ChatGPT route sends no Content-Type), else JSON."""
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
     if not req.has_header("User-agent"):
         req.add_header("User-Agent", agent.user_agent)
+    active = tracker if tracker is not None else _SocketTracker(agent)
+    scope = contextlib.nullcontext(active) if tracker is not None else active
     try:
         with (
-            _SocketTracker(agent) as tracker,
-            _abortable_opener(tracker).open(req, timeout=response_timeout(agent)) as resp,
+            scope,
+            _abortable_opener(active).open(
+                req, timeout=timeout if timeout is not None else response_timeout(agent)
+            ) as resp,
         ):
             agent._response_started = True
             agent._resp = resp
             try:
                 ctype = resp.headers.get("Content-Type") or ""
-                if "event-stream" in ctype or (body.get("stream") and "json" not in ctype):
+                if read_stream is not None and (
+                    "event-stream" in ctype or (body.get("stream") and "json" not in ctype)
+                ):
                     try:
-                        with _StallWatch(tracker, stall_timeout(agent)) as watch:
+                        with _StallWatch(active, stall_timeout(agent)) as watch:
                             result = read_stream(watch.lines(resp))
                             connpool.drain(resp)
                             return result
@@ -1332,24 +1308,9 @@ NO_ADAPTIVE_THINKING = (
 )
 
 
-def anthropic_client(api_key: str, base_url: str, max_retries: int = 0, timeout: float = 300) -> Any:
-    """An SDK client. Loopback addresses (a local gateway, a test double) never go through a proxy: the SDK mounts the
-    system proxy for every host, and unlike urllib it ignores the macOS proxy exception list, so 127.0.0.1 would be
-    sent to the proxy. A mount of None is httpx's own "no proxy" rule (the same one NO_PROXY produces)."""
-    import anthropic
-
-    kwargs: dict[str, Any] = {"base_url": base_url, "max_retries": max_retries, "timeout": timeout}
-    # The SDK normally follows redirects. Match the endpoint policy of the standard-library transport.
-    mounts = {}
-    if urllib.parse.urlsplit(base_url).hostname in ("127.0.0.1", "localhost", "::1"):
-        mounts = {"all://127.0.0.1": None, "all://localhost": None, "all://[::1]": None}
-    kwargs["http_client"] = anthropic.DefaultHttpxClient(follow_redirects=False, mounts=mounts)
-    return anthropic.Anthropic(api_key=api_key, **kwargs)
-
-
 class Anthropic:
-    """Claude through the Messages API, using the official `anthropic` SDK. The transcript is the `messages` list
-    (assistant turns are kept exactly as returned, thinking blocks and signatures included)."""
+    """Claude through the Messages API over fhl's standard-library HTTP/SSE transport. The transcript is the
+    `messages` list (assistant turns are kept exactly as returned, thinking blocks and signatures included)."""
 
     name = ANTHROPIC
     api_base = "https://api.anthropic.com"
@@ -1691,69 +1652,48 @@ class Anthropic:
         return params
 
     def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
-        try:
-            import anthropic
-        except ImportError:
-            raise HTTPStatusError(
-                400,
-                json.dumps(
-                    {"error": {"message": "the Anthropic provider needs the anthropic package: pip install anthropic"}}
-                ),
-            ) from None
         if not token:
             env = key_env(agent.cfg, self)
             need = f"set {env}" if env else 'name the variable that holds the key for this address ("api_key_env")'
             raise HTTPStatusError(401, json.dumps({"error": {"type": "authentication_error", "message": need}}))
-        client = anthropic_client(
-            token, str(agent.cfg.get("api_base") or self.api_base), timeout=response_timeout(agent)
-        )
+        url = anthropic.messages_url(str(agent.cfg.get("api_base") or self.api_base))
         params = self.params(agent)
         points = self.cache_points(agent.request_ends, params["messages"])
-        agent.sending(params, "messages", points)  # the SDK's own serialization may differ from json.dumps(params)
+        agent.sending(params, "messages", points)
         wire = {**params, "messages": mark_cache_points(params["messages"], points)} if points else params
+        started = time.monotonic()  # generation time counts against the cache lifetime
+
+        def read(lines: Any) -> dict[str, Any]:
+            try:
+                return anthropic.read_stream(iter_sse(lines), agent._on_stream, agent._check_cancel)
+            except anthropic.StreamError as exc:
+                raise StreamFailure(exc.code, exc.body, exc.retry_after) from None
+
         try:
-            with _SocketTracker(agent) as tracker:
-                _hook_httpx_sockets(client, tracker)
-                started = time.monotonic()  # generation time counts against the cache lifetime
-                with client.beta.messages.stream(**wire) as stream:
-                    agent._response_started = True
-                    agent._resp = stream
-                    try:
-                        kinds: dict[int, str] = {}
-                        # The SDK drops ping events and SSE comments, so only reply events reach this loop.
-                        with _StallWatch(tracker, stall_timeout(agent)) as watch:
-                            for event in stream:
-                                watch.data()
-                                self.relay(agent, event, kinds)
-                            watch.ended()
-                        msg = stream.get_final_message()
-                    finally:
-                        agent._resp = None
-        except anthropic.APIStatusError as exc:
-            if 300 <= exc.status_code < 400:
-                raise HTTPStatusError(exc.status_code, _REDIRECT_ERROR) from None
-            body = json.dumps(exc.body) if isinstance(exc.body, (dict, list)) else str(exc.body or exc.message)
-            raise HTTPStatusError(exc.status_code, body, _retry_after(getattr(exc.response, "headers", None))) from None
-        except anthropic.APITimeoutError:
+            data = _post(
+                agent,
+                url,
+                anthropic.headers(token, accept="text/event-stream"),
+                {**wire, "stream": True},
+                read,
+            )
+        except StreamStalled:
+            agent._check_cancel()
+            raise
+        except TimeoutError:
             agent._check_cancel()
             raise TimeoutError("the Anthropic API timed out") from None
-        except anthropic.APIConnectionError as exc:
+        except OSError as exc:
             agent._check_cancel()
-            cause = f" ({exc.__cause__})" if exc.__cause__ else ""  # "Connection refused" is said only there
+            cause = f" ({exc.__cause__})" if exc.__cause__ else ""
             raise ConnectionError(f"Anthropic API connection failed: {exc}{cause}") from None
         except Exception:
             agent._check_cancel()  # a stream closed by cancel() surfaces as some transport error
             raise
-        finally:
-            try:
-                client.close()
-            except Exception:  # noqa: BLE001, S110
-                pass
-        data = msg.to_dict()
         if not data.get("stop_reason"):
-            # The SDK assembles whatever arrived: a stream cut before message_delta/message_stop (a dropped connection,
-            # a proxy that closes cleanly on an upstream failure) yields a message with no stop reason, often a thinking
-            # block without its signature. It is not a reply; retry rather than keep it.
+            # A stream cut before message_delta/message_stop (a dropped connection, a proxy that closes cleanly on an
+            # upstream failure) yields a message with no stop reason, often a thinking block without its signature.
+            # It is not a reply; retry rather than keep it.
             agent._check_cancel()
             raise StreamInterrupted("the stream ended before message_stop (no stop_reason)")
         agent.request_ends = (agent.request_ends + [len(params["messages"])])[-3:]
@@ -1794,37 +1734,17 @@ class Anthropic:
 
     def keepalive(self, agent: Any, token: str, wire: dict[str, Any], tracker: _SocketTracker) -> dict[str, Any]:
         # The zero-output Messages API is non-streaming. Never fall back to generating a reply.
-        url = str(agent.cfg.get("api_base") or self.api_base)
-        with anthropic_client(token, url, timeout=min(response_timeout(agent), 30)) as client:
-            _hook_httpx_sockets(client, tracker)
-            msg = client.beta.messages.create(**{**wire, "max_tokens": 0})
-            return self.usage(msg.to_dict())
-
-    @staticmethod
-    def relay(agent: Any, event: Any, kinds: dict[int, str]) -> None:
-        """Pass streamed events on in the Responses event names the display understands."""
-        t = getattr(event, "type", "")
-        if t == "content_block_start":
-            kinds[event.index] = event.content_block.type
-            if event.content_block.type == "thinking":
-                agent._on_stream("response.reasoning_summary_part.added", {})
-        elif t == "content_block_delta":
-            d = event.delta
-            if d.type == "text_delta":
-                agent._on_stream("response.output_text.delta", {"delta": d.text})
-            elif d.type == "thinking_delta":
-                agent._on_stream("response.reasoning_summary_text.delta", {"delta": d.thinking})
-            else:
-                agent._check_cancel()
-        elif t == "content_block_stop":
-            kind = kinds.get(event.index)
-            agent._on_stream(
-                "response.reasoning_summary_part.done" if kind == "thinking" else "response.output_item.done", {}
-            )
-        elif t == "message_stop":
-            agent._on_stream("response.completed", {})
-        else:
-            agent._check_cancel()
+        url = anthropic.messages_url(str(agent.cfg.get("api_base") or self.api_base))
+        data = _post(
+            agent,
+            url,
+            anthropic.headers(token),
+            {**wire, "max_tokens": 0},
+            None,
+            tracker=tracker,
+            timeout=min(response_timeout(agent), 30),
+        )
+        return self.usage(data)
 
 
 PROVIDERS = {RESPONSES: Responses, CHAT: Chat, ANTHROPIC: Anthropic}

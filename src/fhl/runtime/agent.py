@@ -1999,7 +1999,7 @@ class Agent:
                 if token:
                     usage = refresh(self, token, wire, tracker)
             except Exception as exc:  # noqa: BLE001 -- don't log provider error bodies or fail the command
-                status = getattr(exc, "status_code", None)
+                status = getattr(exc, "status_code", getattr(exc, "status", None))
 
         self._cache_t0 = time.monotonic()
         with _providers._SocketTracker(self) as tracker:

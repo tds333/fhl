@@ -25,7 +25,6 @@ requires-python = ">=3.15"
 dependencies = [
     "prompt_toolkit>=3.0.43",
     "rich>=13.7",
-    "anthropic>=1.13,<2",
 ]
 
 [project.urls]

@@ -62,7 +62,7 @@ def tool_use(name, n, **inp):
 class FakeAnthropic(_Server):
     """Each script entry is a list of content blocks, (blocks, stop_reason[, stop_details]), ("error", status, payload),
     ("cut", blocks) for a stream that ends cleanly but early (no signatures, no message_delta or message_stop, as a
-    dropped upstream behind a proxy looks), or a callable taking the request body and returning one of those. Streams the Messages API events the SDK accumulates."""
+    dropped upstream behind a proxy looks), or a callable taking the request body and returning one of those. Streams the Messages API SSE events that the transport accumulates."""
 
     def __init__(self, script: list[Any], usage: dict[str, Any] | None = None) -> None:
         self.script: list[Any] = list(script)
@@ -86,6 +86,9 @@ class FakeAnthropic(_Server):
                 entry = entry(body)
             if isinstance(entry, tuple) and entry and entry[0] == "error":
                 send_json(handler, entry[1], entry[2])
+                return
+            if isinstance(entry, tuple) and entry and entry[0] == "sse-error":
+                _sse(handler, [("error", entry[1])])
                 return
             if isinstance(entry, tuple) and entry and entry[0] == "cut":
                 _sse(

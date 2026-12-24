@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from test_runtime import reply, serve
 
-from fhl.runtime import auth, providers
+from fhl.runtime import anthropic, auth, providers
 
 
 @pytest.fixture(scope="module")
@@ -67,16 +67,67 @@ def test_api_requests_require_the_final_url(api, status, request_kind):
     assert paths == [f"/{status}"]
 
 
-def test_anthropic_transport_stops_at_redirects(api):
-    url, paths = api
-    with providers.anthropic_client("", url, timeout=2) as client:
-        # Exercise the actual transport without sending an authenticated SDK request.
-        assert client._client.get(url + "/direct").json() == {"ok": True}
+def test_anthropic_models_stops_at_redirects():
+    paths = []
+
+    class Handler(BaseHTTPRequestHandler):
+        redirect = True
+
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            paths.append(self.path)
+            if Handler.redirect:
+                self.send_response(307)
+                self.send_header("Location", "/direct")
+                self.end_headers()
+                return
+            reply(self, 200, {"data": []})
+
+    server, url = serve(Handler)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as error:
+            anthropic.list_models("k", url, timeout=2)
+        assert error.value.code == 307
+        error.value.close()
+        assert paths == ["/v1/models?limit=1000"]
         paths.clear()
-        assert client._client.get(url + "/307").status_code == 307
-        assert paths == ["/307"]
+        Handler.redirect = False
+        assert anthropic.list_models("k", url, timeout=2) == []
+        assert paths == ["/v1/models?limit=1000"]
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
-def test_anthropic_remote_transport_uses_the_same_policy():
-    with providers.anthropic_client("", "https://example.invalid") as client:
-        assert client._client.follow_redirects is False
+def test_anthropic_messages_stop_at_redirects():
+    paths = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            paths.append(self.path)
+            self.send_response(307)
+            self.send_header("Location", "/direct")
+            self.end_headers()
+
+    server, url = serve(Handler)
+    agent = SimpleNamespace(cfg={}, user_agent="fhl")
+    try:
+        with pytest.raises(providers.HTTPStatusError) as error:
+            providers._post(
+                agent,
+                anthropic.messages_url(url),
+                anthropic.headers("k"),
+                {"stream": True},
+                lambda lines: None,
+            )
+        assert error.value.status == 307 and "final API address" in error.value.body
+        assert paths == ["/v1/messages"]
+    finally:
+        server.shutdown()
+        server.server_close()
