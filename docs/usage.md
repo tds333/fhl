@@ -18,7 +18,6 @@ fhl --provider anthropic        # Claude through the Anthropic API (ANTHROPIC_AP
 fhl --provider openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
 fhl models           # the models you can use (--provider for another provider's, --sync to refresh catalog)
 fhl skills           # the skills a session here is told about
-fhl acp              # experimental: ACP v1 over stdio for editors and other clients (see acp.md)
 fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio), remove (see below)
 fhl sessions         # list (--all), `sessions export <id> [-o page.html]`, `sessions rm <id>`
 fhl trace            # what each model call of a session was sent and got back

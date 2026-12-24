@@ -1,7 +1,6 @@
 """Only interactive turns ask for bash descriptions, independently of optional progress updates."""
 
 import io
-from typing import Any
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text, tool_use
@@ -10,7 +9,6 @@ from rich.console import Console
 from test_progress_updates import agent, fake
 
 from fhl import session, ui
-from fhl.control import doing
 from fhl.runtime import shellenv
 from fhl.runtime.agent import tool_specs
 
@@ -92,22 +90,6 @@ def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):
         assert params[1]["required"] == ["command"]
     finally:
         srv.close()
-
-
-def test_activity_prefers_a_bounded_plain_text_description_and_keeps_command_fallback():
-    args: dict[str, Any] = {"command": "  pytest -q\nmore"}
-    event: dict[str, Any] = {"type": "tool_start", "name": "bash", "args": args}
-    assert doing(event, None) == {"kind": "command", "text": "pytest -q"}
-    for value in (None, {}, 5, "  "):
-        args["description"] = value
-        activity = doing(event, None)
-        assert activity is not None and activity["text"] == "pytest -q"
-    args["description"] = "  检查\n 回归测试 "
-    activity = doing(event, None)
-    assert activity is not None and activity["text"] == "检查 回归测试"
-    args["description"] = "x" * 500
-    activity = doing(event, None)
-    assert activity is not None and len(activity["text"]) == 120
 
 
 def test_sh_fallback_is_announced_in_tool_and_context(tmp_path, monkeypatch):

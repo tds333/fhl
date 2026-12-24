@@ -5,7 +5,7 @@ boundary around fhl, and inside it every decision is the model's.
 
 - **Commands run as you.** Every command the model runs can read and write any file your account can, use the
   network, and use your credentials (SSH keys, git, cloud CLIs). Nothing asks first, in the terminal or a
-  headless run or an ACP client. A `pre_bash` hook in `~/.config/fhl/config.json` sees each command first and can
+  headless run. A `pre_bash` hook in `~/.config/fhl/config.json` sees each command first and can
   refuse it.
 - **For code you do not trust, use a container or a VM.** [container.md](container.md) has a Dockerfile
   and the commands to run fhl in it on your project, signed in, without the rest of your home directory.
@@ -35,13 +35,9 @@ boundary around fhl, and inside it every decision is the model's.
   sign-in and saved API keys) are stored in `~/.config/fhl/auth.json` (mode 0600). Commands run as you, so they
   can read it too. Sessions in `~/.local/share/fhl/sessions/` are plain text and contain
   everything the model saw, including any secret a command printed.
-- **MCP servers are yours.** They come from your own `config.json` or, in ACP sessions, from the connected client,
-  never automatically from a repository. A call runs with your permissions like any other command. Client-supplied
-  MCP connection details remain session-local; tool results can still contain secrets and become part of history.
-- **ACP clients are trusted local applications.** `fhl acp` (experimental) accepts commands and session MCP servers from the
-  client that started it. It adds no sandbox and does not use ACP permission prompts or a client's filesystem and
-  terminal tools. Client-injected stdio MCP servers execute as you; an editor's approval UI is not a boundary around
-  fhl commands. See [acp.md](acp.md) for the supported capabilities and connection lifetime.
+- **MCP servers are yours.** They come from your own `config.json`, never automatically from a repository. A call
+  runs with your permissions like any other command; tool results can still contain secrets and become part of
+  history.
 - **No telemetry.** fhl sends no analytics or usage reports. Beyond the model service you configure and the MCP
   servers you add, the only external requests are:
   - `fhl models --sync`, when you run it, reads `model_catalog_url` (default `https://models.dev/api.json`; set it

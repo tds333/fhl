@@ -27,13 +27,10 @@ def system_ca_file():
     return next((path for path in candidates if os.path.isfile(path)), None)
 
 
-if sys.argv[1:2] == ["__acp_mcp__"]:              # a session MCP worker of `fhl acp` (acp_mcp.Slot)
-    from fhl.acp_mcp import main
-    main()
-else:
-    ca_file = system_ca_file()
-    if ca_file:
-        os.environ["SSL_CERT_FILE"] = ca_file
+ca_file = system_ca_file()
+if ca_file:
+    os.environ["SSL_CERT_FILE"] = ca_file
 
-    from fhl.cli import main
-    raise SystemExit(main())
+from fhl.cli import main
+
+raise SystemExit(main())

@@ -2,7 +2,6 @@
 
 import re
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -258,7 +257,7 @@ def test_a_nested_repository_with_no_commit_yet_is_left_out_and_undo_stays_on(tm
 
 
 def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp_path, monkeypatch):
-    from fhl import control, snapshots
+    from fhl import snapshots
 
     real = snapshots.Snapshots.checkpoint
     taken = {}
@@ -271,24 +270,27 @@ def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp
 
     monkeypatch.setattr(snapshots.Snapshots, "checkpoint", slow)
     srv = FakeResponses([[call("bash", 1, command="echo new > made.txt")], [say("made")]])
-    asked = []
     work = tmp_path / "project"
     work.mkdir()
+    calls = []
     try:
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
-        d = session.create(work, interactive=True)
-        c = control.Controller(d, work)
-        c.agent.observer = lambda kind, data: asked.append((kind, time.time())) if kind == "model_call" else None
-        c.send("make a file")
-        wait_until(lambda: not c.busy, what="the turn")
+        drv = Driver(session.create(work, interactive=True), work)
+        forward = drv.app.agent.observer
+        assert forward is not None
+        drv.app.agent.observer = lambda kind, data: (
+            calls.append(time.time()) if kind == "model_call" else None,
+            forward(kind, data),
+        )
+        drv.turn("make a file")
+        drv.quit()
     finally:
         srv.close()
-    first_call = asked[0][1]
-    assert first_call < taken["at"]  # the model was asked while it was taken
-    assert (work / "made.txt").exists()
-    undone = c.snaps.undo()
-    assert undone is not None and undone[1] == [("A", "made.txt")]  # and the command came after it
+    assert calls and calls[0] < taken["at"]  # the model was asked while the snapshot was taken
+    assert (work / "made.txt").exists()  # the command came after it
+    undone = drv.app.snaps.undo()
+    assert undone is not None and undone[1] == [("A", "made.txt")]
     assert not (work / "made.txt").exists()
 
 
@@ -505,72 +507,3 @@ def test_a_file_the_person_already_put_back_is_left_alone(tmp_path):
     c1 = turn("turn 1", {"a.txt": "a1\n"})
     (work / "a.txt").write_text("a0\n")
     assert snaps.restore_to(c1, require_end=True) == []
-
-
-@pytest.mark.parametrize("stop_first", [False, True])
-def test_text_turns_finish_before_slow_checkpoint_and_preserve_undo_order(tmp_path, monkeypatch, stop_first):
-    from fhl import control
-
-    responding, resume = threading.Event(), threading.Event()
-
-    def first(_body):
-        responding.set()
-        if stop_first:
-            resume.wait(10)
-        return [say("First answer")]
-
-    srv = FakeResponses([first, [say("Second answer")]])
-    try:
-        fhl_config.save_setting("provider", "openai-responses")
-        fhl_config.save_setting("api_base", srv.url)
-        session.set_trust(tmp_path, True)
-        d = session.create(tmp_path, interactive=True)
-        c = control.Controller(d, tmp_path)
-        started, release = threading.Event(), threading.Event()
-        checkpoint = c.snaps.checkpoint
-        events = []
-        c.listeners.append(events.append)
-
-        def slow(label):
-            if label == "First question":
-                started.set()
-                release.wait(10)
-            return checkpoint(label)
-
-        monkeypatch.setattr(c.snaps, "checkpoint", slow)
-        try:
-            c.send("First question")
-            assert started.wait(5) and responding.wait(5)
-            if stop_first:
-                c.interrupt()
-                resume.set()
-            assert c.worker is not None and c._last_snap is not None
-            c.worker.join(3)
-            assert not c.busy and not c._last_snap.is_set()
-            c.send("Second question")
-            assert c.worker is not None
-            c.worker.join(3)
-            assert not c.busy and not c._last_snap.is_set()
-            assert [r["text"] for r in c.messages()] == ["First question", "Second question"]
-            assert [r["commit"] for r in c.messages()] == [None, None]
-            first_status = "interrupted" if stop_first else "replied"
-            assert [e["status"] for e in events if e["type"] == "turn_end"] == [first_status, "replied"]
-            assert not any(e["type"] == "changes" for e in events)
-        finally:
-            resume.set()
-            release.set()
-            assert c.worker is not None and c._last_snap is not None
-            c.worker.join(5)
-            assert c._last_snap.wait(5)
-            c.closed = True
-    finally:
-        srv.close()
-    entries = c.snaps.entries()
-    assert [r["text"] for r in c.messages()] == ["First question", "Second question"]
-    assert [r["commit"] for r in c.messages()] == [e["commit"] for e in entries]
-    assert all(e["end"] == e["commit"] for e in entries)
-    later = tmp_path / "personal.txt"
-    later.write_text("mine")
-    undone = c.snaps.undo()
-    assert undone is not None and undone[1] == []
-    assert later.read_text() == "mine"

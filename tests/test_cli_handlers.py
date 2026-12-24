@@ -474,18 +474,15 @@ def test_pick_session_and_run_interactive(monkeypatch, tmp_path, capsys):
 
 
 def test_cmd_mcp_actions(tmp_path, monkeypatch, capsys):
-    from fhl import acp_mcp, mcp
+    from fhl import mcp
 
     monkeypatch.setattr(cli.fhl_config, "read_settings", lambda: {"mcp_servers": {"one": {"command": "x"}}})
     monkeypatch.setattr(mcp, "servers", lambda settings: {"one": {"command": "x"}})
     monkeypatch.setattr(mcp, "describe", lambda spec: "desc")
     monkeypatch.setenv("FHL_SESSION", str(tmp_path))
-    monkeypatch.setattr(acp_mcp, "servers", lambda s, d: (_ for _ in ()).throw(mcp.McpError("bad session")))
-    assert cli.cmd_mcp(ns(action="list")) == 1
-    assert "bad session" in capsys.readouterr().err
-    monkeypatch.delenv("FHL_SESSION")
+    assert cli.cmd_mcp(ns(action="list")) == 0
+    assert "one  desc" in capsys.readouterr().out
 
-    monkeypatch.setattr(acp_mcp, "servers", lambda s, d: {})
     monkeypatch.setattr(mcp, "servers", lambda settings: {})
     assert cli.cmd_mcp(ns(action="list")) == 0
     assert "No MCP servers" in capsys.readouterr().out
@@ -571,21 +568,7 @@ def test_cmd_mcp_actions(tmp_path, monkeypatch, capsys):
     assert cli.cmd_mcp(ns(action="_daemon", server="one")) == 5
 
 
-def test_cmd_acp_stats_update_dir_bytes_and_helpers(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(cli, "ACP_ENABLED", False)
-    assert cli.cmd_acp(ns(session_model=None, session_effort=None, provider=None, api_base=None, api_key_env=None)) == 2
-    assert "disabled" in capsys.readouterr().err
-    monkeypatch.setattr(cli, "ACP_ENABLED", True)
-    called = []
-    monkeypatch.setattr("fhl.acp.run", lambda overrides: called.append(overrides) or 0)
-    assert (
-        cli.cmd_acp(
-            ns(session_model="m", session_effort=None, provider=providers.CHAT, api_base=None, api_key_env=None)
-        )
-        == 0
-    )
-    assert called == [{"model": "m", "provider": providers.CHAT}]
-
+def test_stats_update_dir_bytes_and_helpers(tmp_path, monkeypatch, capsys):
     assert cli._dir_bytes(tmp_path / "missing") == 0
     file = tmp_path / "f"
     file.write_text("12345")

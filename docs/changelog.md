@@ -14,6 +14,11 @@
   configuration take effect in new sessions.
 - Status and activity lines keep fixed layout as labels, timers, token counts, and command output change.
 
+### Removed
+
+- `fhl acp`, the session MCP bridge used by ACP clients, and the ACP-only programmatic controller were removed.
+  Interactive sessions, headless `fhl -p`, and configured MCP servers are unchanged.
+
 ### Fixed
 
 - Terminal output no longer flickers or jumps when a short command finishes, while `!` command output arrives, or

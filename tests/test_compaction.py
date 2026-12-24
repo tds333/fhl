@@ -515,15 +515,15 @@ def test_parallel_tool_calls_cannot_be_cut_between_results(provider):
 
 
 def test_compaction_notifications_survive_history_and_html_export(tmp_path):
-    from fhl import control, export, ui
+    from fhl import export, ui
 
     server = FakeResponses([[say("checkpoint")], [say("finished")]])
     try:
         a, _ = agent(tmp_path, server.url)
         assert a.run_turn(interactive=True)[0] == "replied"
-        messages = control.history(a.h)
-        event = next(e for e in messages if e.get("type") == "compaction")
-        assert "Context compacted:" in event["note"] and "archived" in event["note"]
+        event = next(e for e in export.timeline(a.h) if e.get("kind") == "compaction")
+        note = ui.compaction_note(event)
+        assert "Context compacted:" in note and "archived" in note
         assert "Context compacted:" in export.export_html(a.h)
         assert ui.compaction_note({"error": "summary failed"}) == "Context compaction skipped: summary failed"
     finally:

@@ -20,7 +20,6 @@ nav = [
   { "Gateway" = "gateway.md" },
   { "Security" = "security.md" },
   { "Containers" = "container.md" },
-  { "ACP" = "acp.md" },
   { "CI" = "ci.md" },
   { "Changelog" = "changelog.md" },
 ]

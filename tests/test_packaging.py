@@ -12,7 +12,7 @@ import pytest
 from test_mcp import STDIO_SERVER
 
 import fhl
-from fhl import acp_mcp, cli, mcp, session
+from fhl import cli, mcp, session
 from fhl import config as fhl_config
 from fhl.runtime import agent
 
@@ -105,16 +105,6 @@ def test_the_bundled_cli_starts_a_persistent_mcp_server(frozen_cli, tmp_path, ca
         if sock.exists():
             with contextlib.suppress(Exception):
                 mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
-
-
-def test_the_bundled_cli_runs_acp_session_mcp_servers(frozen_cli, tmp_path):
-    spec = {"name": "host", "command": frozen_cli, "args": [str(tmp_path / "server.py")], "env": []}
-    broker = acp_mcp.Broker(tmp_path, acp_mcp.validate([spec], tmp_path))
-    try:
-        client = mcp.open_client("host", acp_mcp.servers(fhl_config.load_settings(), tmp_path)["host"], 10)
-        assert [tool["name"] for tool in client.tools()] == ["echo", "fail"]
-    finally:
-        broker.close()
 
 
 def test_the_bundled_cli_tells_the_model_a_command_that_reaches_its_mcp_servers(frozen_cli, tmp_path, capsys):

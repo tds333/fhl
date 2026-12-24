@@ -210,8 +210,6 @@ def test_a_session_is_told_the_servers_names_and_how_bash_reaches_them(tmp_path)
 def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     from fakes import FakeResponses, call, say
 
-    from fhl import control
-
     work = tmp_path / "work"
     work.mkdir()
     command = session.own_command() + """ mcp call files echo '{"text": "from the model"}'"""
@@ -220,11 +218,7 @@ def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         session.set_trust(work, True)
-        d = session.create(work, interactive=True)
-        ctl = control.Controller(d, work)
-        assert ctl.send("use the echo tool") == "started"
-        assert ctl.worker is not None
-        ctl.worker.join(60)
+        assert cli.run_print("use the echo tool", work, {}) == 0
     finally:
         srv.close()
     first = srv.requests[0]["input"][0]["content"][0]["text"]
@@ -340,3 +334,15 @@ def test_sock_call_wraps_socket_and_decode_errors_as_mcp_error():
                         mcp._sock_call(bad_sock, {"op": "ping"}, timeout=1.0)
                 finally:
                     t.join(2)
+
+
+def test_old_acp_session_metadata_no_longer_changes_configured_mcp_servers(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    info = json.loads((d / "session.json").read_text(encoding="utf-8"))
+    info["acp_mcp_names"] = ["old"]
+    (d / "session.json").write_text(json.dumps(info), encoding="utf-8")
+    (d / ".state").mkdir(exist_ok=True)
+    (d / ".state" / "acp-mcp.json").write_text(json.dumps({"names": ["old"], "socket": ""}), encoding="utf-8")
+    settings = {"mcp_servers": {"one": {"command": "x"}}}
+    assert mcp.servers(settings) == {"one": {"command": "x"}}
+    assert session.info(d)["acp_mcp_names"] == ["old"]

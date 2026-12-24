@@ -58,9 +58,6 @@ CHECK_TASK = (
     "'echo fhl-check && cat check_token.txt' right now, then reply with its output."
 )
 
-# ACP is experimental; set this to False to hide and refuse the command.
-ACP_ENABLED = True
-
 
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
@@ -960,19 +957,10 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     raw: dict[str, Any] = servers if isinstance(servers, dict) else {}
     known = mcp.servers(settings)
     action = args.action or "list"
-    if action in ("list", "tools", "call") and os.environ.get("FHL_SESSION"):
-        from fhl import acp_mcp
-
-        try:
-            known = acp_mcp.servers(settings, Path(os.environ["FHL_SESSION"]))
-        except mcp.McpError as exc:
-            print(exc, file=sys.stderr)
-            return 1
     if action == "list":
         for name, spec in known.items():
             tag = " (persistent)" if spec.get("persistent") else ""
-            label = "ACP session server" if "_acp_socket" in spec else mcp.describe(spec)
-            print(f"{name}  {label}{tag}")
+            print(f"{name}  {mcp.describe(spec)}{tag}")
         if not known:
             print(
                 "No MCP servers. Add one with `fhl mcp add NAME -- COMMAND [ARGS...]` or `fhl mcp add NAME --url URL`."
@@ -1066,26 +1054,6 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         print(f"{args.server}: {exc}", file=sys.stderr)
         return 1
     return 0
-
-
-def cmd_acp(args: argparse.Namespace) -> int:
-    if not ACP_ENABLED:
-        print("ACP is currently disabled.", file=sys.stderr)
-        return 2
-    from fhl import acp
-
-    overrides = {
-        k: v
-        for k, v in (
-            ("model", args.session_model),
-            ("reasoning_effort", args.session_effort),
-            ("provider", args.provider),
-            ("api_base", args.api_base),
-            ("api_key_env", args.api_key_env),
-        )
-        if v
-    }
-    return acp.run(overrides)
 
 
 def _dir_bytes(path: Path) -> int:
@@ -1497,12 +1465,6 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("arguments", nargs="?", default="{}")
     for x in (t, c):
         x.add_argument("--timeout", type=float, default=120.0, help="seconds to wait for the server (default 120)")
-    acp_help = "ACP v1 agent over stdio for editors and other clients" if ACP_ENABLED else argparse.SUPPRESS
-    acp_parser = sub.add_parser("acp", help=acp_help)
-    acp_parser.set_defaults(func=cmd_acp)
-    if not ACP_ENABLED:
-        sub.metavar = "{" + ",".join(c for c in sub.choices if c != "acp") + "}"
-        sub._choices_actions = [a for a in sub._choices_actions if a.dest != "acp"]
     p = sub.add_parser("stats", help="token use: fhl, and Codex and Claude Code from their local logs")
     p.add_argument("--days", type=float, default=7, help="period in days (default 7)")
     p.add_argument("--by-model", action="store_true", help="one row per tool and model")

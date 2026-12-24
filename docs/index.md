@@ -29,7 +29,6 @@ uv tool install --upgrade fhl
 - [Gateway](https://tds333.github.io/fhl/gateway/): one endpoint for several model families
 - [Security model](https://tds333.github.io/fhl/security/): what fhl does with your permissions, and its limits
 - [Running fhl in a container](https://tds333.github.io/fhl/container/): a sandbox for untrusted repositories
-- [ACP](https://tds333.github.io/fhl/acp/): fhl in an editor or another client
 - [CI](https://tds333.github.io/fhl/ci/): what the test and release workflows run
 - [Changelog](https://tds333.github.io/fhl/changelog/): release history
 

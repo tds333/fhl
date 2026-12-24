@@ -1,6 +1,8 @@
 """Message commands (skills and built-ins) and the `python -m fhl` entry point."""
 
 import runpy
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -77,14 +79,10 @@ def test_module_entry_point_calls_cli_main(monkeypatch):
     assert got.value.code == 7 and calls == [True]
 
 
-def test_acp_command_is_listed_and_hands_over(monkeypatch, capsys):
-    assert cli.ACP_ENABLED is True
+def test_the_acp_command_is_not_listed_and_falls_back_to_a_message(capsys, monkeypatch):
     with pytest.raises(SystemExit) as got:
         cli.main(["--help"])
-    assert got.value.code == 0 and "acp" in capsys.readouterr().out
-    from fhl import acp
-
-    calls = []
-    monkeypatch.setattr(acp, "run", lambda overrides: calls.append(overrides) or 0)
-    assert cli.main(["--model", "test-model", "acp"]) == 0
-    assert calls == [{"model": "test-model"}]
+    assert got.value.code == 0 and "acp" not in capsys.readouterr().out
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    assert cli.main(["acp"]) == 2
+    assert "needs a terminal" in capsys.readouterr().err

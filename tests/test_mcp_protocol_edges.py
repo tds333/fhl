@@ -1,147 +1,15 @@
-"""MCP and ACP-MCP validation, protocol framing, socket calls and result helpers."""
+"""MCP protocol framing, socket calls and result helpers."""
 
 import io
-import json
 import queue
 import urllib.error
 from collections import deque
 from types import SimpleNamespace
-from typing import Any, ClassVar, cast
+from typing import Any, cast
 
 import pytest
 
-from fhl import acp_mcp, mcp
-
-
-def test_acp_mcp_validate_branches(monkeypatch, tmp_path):
-    monkeypatch.setattr(acp_mcp.fhl_config, "load_settings", dict)
-    monkeypatch.setattr(acp_mcp.mcp, "servers", lambda settings: {"global": {}})
-
-    for bad in (None, [{} for _ in range(65)]):
-        with pytest.raises(ValueError):
-            acp_mcp.validate(bad, tmp_path)
-    with pytest.raises(ValueError):
-        acp_mcp.validate([1], tmp_path)
-    with pytest.raises(ValueError):
-        acp_mcp.validate([{"name": "bad name", "env": [], "command": "x", "args": []}], tmp_path)
-    with pytest.raises(ValueError):
-        acp_mcp.validate([{"name": "global", "env": [], "command": "x", "args": []}], tmp_path)
-    duplicate = [{"name": "x", "env": [], "command": "x", "args": []}] * 2
-    with pytest.raises(ValueError):
-        acp_mcp.validate(duplicate, tmp_path)
-    for item in (
-        {"name": "x", "env": "bad"},
-        {"name": "x", "env": [1]},
-        {"name": "x", "env": [{"name": "", "value": "v"}]},
-        {"name": "x", "env": [{"name": "A", "value": 1}]},
-        {"name": "x", "env": [{"name": "A", "value": "v"}, {"name": "A", "value": "w"}]},
-        {"name": "x", "env": [{"name": "A", "value": "x\x00"}]},
-        {"name": "x", "type": "http", "headers": [{"name": "bad name", "value": "v"}], "url": "https://x"},
-        {"name": "x", "type": "http", "headers": [{"name": "Good", "value": "a\nb"}], "url": "https://x"},
-        {"name": "x", "type": "http", "headers": [], "url": 3},
-        {"name": "x", "type": "http", "headers": [], "url": "https://user:pw@x"},
-        {"name": "x", "type": "http", "headers": [], "url": "https://x:99999"},
-        {"name": "x", "env": [], "command": "", "args": []},
-        {"name": "x", "env": [], "command": "cmd", "args": "bad"},
-        {"name": "x", "env": [{"name": "A=B", "value": "v"}], "command": "cmd", "args": []},
-        {"name": "x", "type": "sse", "url": "https://x"},
-    ):
-        with pytest.raises(ValueError):
-            acp_mcp.validate([item], tmp_path)
-
-    valid = acp_mcp.validate(
-        [
-            {"name": "one", "command": "cmd", "args": ["a"], "env": [{"name": "A", "value": "v"}]},
-            {
-                "name": "web",
-                "type": "http",
-                "url": "https://example.com/mcp",
-                "headers": [{"name": "X-A", "value": "v"}],
-            },
-        ],
-        tmp_path,
-    )
-    assert valid["one"]["command"] == "cmd" and valid["one"]["_literal"] is True
-    assert valid["web"]["headers"] == {"X-A": "v"}
-
-
-def test_acp_mcp_metadata_binding_worker_and_main(tmp_path, monkeypatch):
-    assert acp_mcp.metadata(tmp_path) == {}
-    (tmp_path / "session.json").write_text("[]")
-    with pytest.raises(ValueError):
-        acp_mcp.metadata(tmp_path)
-    (tmp_path / "session.json").write_text(json.dumps({"acp_mcp_names": ["old"]}))
-
-    with pytest.raises(mcp.McpError):
-        acp_mcp.binding(tmp_path)
-    with pytest.raises(mcp.McpError):
-        acp_mcp.binding(tmp_path, reconnect=False)
-    rebuilt = acp_mcp.binding(tmp_path, reconnect=True)
-    assert rebuilt is not None
-    assert rebuilt["names"] == [] and rebuilt["removed"] == ["old"] and rebuilt["socket"] == ""
-
-    (tmp_path / ".state").mkdir(exist_ok=True)
-    marker = tmp_path / acp_mcp.MARKER
-    marker.write_text("[]")
-    with pytest.raises(mcp.McpError):
-        acp_mcp.binding(tmp_path)
-    for data in (
-        {"names": "bad", "removed": [], "socket": ""},
-        {"names": [], "removed": [], "socket": 3},
-        {"names": ["bad name"], "removed": [], "socket": ""},
-    ):
-        marker.write_text(json.dumps(data))
-        with pytest.raises(mcp.McpError):
-            acp_mcp.binding(tmp_path)
-    marker.write_text(json.dumps({"names": ["one"], "removed": ["old", "gone"], "socket": "/tmp/s"}))
-    bound = acp_mcp.binding(tmp_path)
-    assert bound is not None
-    assert bound["removed"] == ["gone", "old"]
-
-    class Client:
-        calls: ClassVar[list] = []
-
-        def __init__(self, name, spec):
-            self.name = name
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def tools(self):
-            self.calls.append("tools")
-            return [{"name": "t"}]
-
-        def call(self, tool, arguments):
-            self.calls.append(("call", tool, arguments))
-            if tool == "boom":
-                raise RuntimeError("secret")
-            return {"content": []}
-
-    monkeypatch.setattr(acp_mcp.mcp, "Client", Client)
-    stdin = io.BytesIO(
-        b'{"name":"one","spec":{}}\n'
-        b'{"method":"tools"}\n'
-        b'{"method":"call","tool":"t","arguments":{}}\n'
-        b'{"method":"call","tool":"boom","arguments":{}}\n'
-    )
-    out = io.StringIO()
-    monkeypatch.setattr(acp_mcp.sys, "stdin", SimpleNamespace(buffer=stdin))
-    monkeypatch.setattr(acp_mcp.sys, "stdout", out)
-    acp_mcp.worker()
-    lines = [json.loads(line) for line in out.getvalue().splitlines()]
-    assert lines[0] == {"result": [{"name": "t"}]}
-    assert lines[1] == {"result": {"content": []}}
-    assert lines[2] == {"error": "Session MCP request failed."}
-
-    monkeypatch.setattr(acp_mcp, "worker", lambda: None)
-    acp_mcp.main()
-    monkeypatch.setattr(acp_mcp, "worker", lambda: (_ for _ in ()).throw(RuntimeError("bad")))
-    with pytest.raises(SystemExit) as exc:
-        acp_mcp.main()
-    assert exc.value.code == 1
+from fhl import mcp
 
 
 def test_mcp_stdio_read_send_receive_close(monkeypatch):
