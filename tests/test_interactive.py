@@ -528,6 +528,165 @@ def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_
     assert "Rewound to before “second message”" in drv.out
 
 
+def test_text_only_replies_finish_before_slow_checkpoints_and_keep_message_order(tmp_path, monkeypatch):
+    from fhl import snapshots
+
+    srv = FakeResponses([[say("First answer")], [say("Second answer")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        work = tmp_path / "work"
+        work.mkdir()
+        real = snapshots.Snapshots.checkpoint
+        first_started, release = threading.Event(), threading.Event()
+
+        def slow(self, label):
+            if label == "First question":
+                first_started.set()
+                assert release.wait(10)
+            return real(self, label)
+
+        monkeypatch.setattr(snapshots.Snapshots, "checkpoint", slow)
+        d = session.create(work, interactive=True)
+        drv = Driver(d, work)
+        try:
+            drv.turn("First question", timeout=5)
+            assert first_started.wait(5)
+            assert not drv.app.busy  # the reply ended without waiting for its checkpoint
+            drv.turn("Second question", timeout=5)
+            records = drv.app.messages()
+            assert [r["text"] for r in records] == ["First question", "Second question"]
+            assert [r["commit"] for r in records] == [None, None]
+            snap = drv.app._last_snap
+            assert snap is not None and not snap.is_set()
+            release.set()
+            assert snap.wait(10)
+            entries = drv.app.snaps.entries()
+            assert [e["label"] for e in entries] == ["First question", "Second question"]
+            assert [e["commit"] for e in entries] == [r["commit"] for r in drv.app.messages()]
+            assert all(e.get("end") == e["commit"] for e in entries)
+            later = work / "personal.txt"
+            later.write_text("mine")
+            for _ in entries:  # neither text-only turn may claim edits made after its checkpoint
+                undone = drv.app.snaps.undo()
+                assert undone is not None and undone[1] == []
+            assert later.read_text() == "mine"
+        finally:
+            release.set()
+            drv.quit()
+    finally:
+        srv.close()
+
+
+def test_a_turn_that_ran_a_tool_still_waits_for_its_checkpoint(tmp_path, monkeypatch):
+    from fhl import snapshots
+
+    srv = FakeResponses([[call("bash", 1, command="echo hi > made.txt")], [say("done")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        work = tmp_path / "work"
+        work.mkdir()
+        real = snapshots.Snapshots.checkpoint
+        started, release = threading.Event(), threading.Event()
+
+        def slow(self, label):
+            if label == "make a file":
+                started.set()
+                assert release.wait(10)
+            return real(self, label)
+
+        monkeypatch.setattr(snapshots.Snapshots, "checkpoint", slow)
+        d = session.create(work, interactive=True)
+        drv = Driver(d, work)
+        try:
+            before = drv.app.turns_started
+            drv.send("make a file\r")
+            wait_until(lambda: drv.app.turns_started > before, what="the turn to start")
+            assert started.wait(5)
+            wait_until(lambda: drv.app._last_snap is not None, what="the checkpoint")
+            snap = drv.app._last_snap
+            assert drv.app.busy and snap is not None and not snap.is_set()
+            release.set()
+            drv.wait_idle()
+            entry = drv.app.snaps.entries()[-1]
+            assert drv.app.messages()[-1]["commit"] == entry["commit"]
+            assert entry.get("end") and entry["end"] != entry["commit"]
+            assert (work / "made.txt").read_text() == "hi\n"
+            undone = drv.app.snaps.undo()
+            assert undone is not None and undone[1] == [("A", "made.txt")]
+        finally:
+            release.set()
+            drv.wait_idle(timeout=5)
+            drv.quit()
+    finally:
+        srv.close()
+
+
+def test_stopping_a_reply_does_not_wait_for_a_slow_checkpoint(tmp_path, monkeypatch):
+    from http.server import BaseHTTPRequestHandler
+
+    from test_runtime import serve
+
+    from fhl import snapshots
+
+    hold = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'event: response.created\ndata: {"type": "response.created", "response": {}}\n\n')
+            self.wfile.flush()
+            hold.wait(30)
+
+    server, url = serve(Handler)
+    work = tmp_path / "work"
+    work.mkdir()
+    real = snapshots.Snapshots.checkpoint
+    started, release = threading.Event(), threading.Event()
+
+    def slow(self, label):
+        started.set()
+        assert release.wait(10)
+        return real(self, label)
+
+    monkeypatch.setattr(snapshots.Snapshots, "checkpoint", slow)
+    drv = None
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", url)
+        drv = Driver(session.create(work, interactive=True), work)
+        drv.send("think hard\r")
+        wait_until(lambda: drv.app.busy and drv.app.agent._resp is not None, what="the open response")
+        assert started.wait(5)
+        t0 = time.time()
+        drv.send("\x03")
+        drv.wait_idle(timeout=5)
+        assert time.time() - t0 < 5 and "Interrupted" in drv.out
+        records = drv.app.messages()
+        assert [r["text"] for r in records] == ["think hard"] and records[0]["commit"] is None
+        snap = drv.app._last_snap
+        assert snap is not None and not snap.is_set()
+        release.set()
+        assert snap.wait(10)
+        records = drv.app.messages()
+        entry = drv.app.snaps.entries()[-1]
+        assert records[0]["commit"] == entry["commit"] and entry.get("end") == entry["commit"]
+    finally:
+        release.set()
+        hold.set()
+        if drv is not None:
+            drv.quit()
+        server.shutdown()
+        server.server_close()
+
+
 def test_the_terminal_names_a_session_after_its_first_exchange(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "auto_titles", lambda: True)
     srv = FakeResponses([[say("Hello from the model.")], [say("Greeting the model")]])

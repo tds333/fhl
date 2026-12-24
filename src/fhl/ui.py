@@ -2308,16 +2308,41 @@ class Interactive:
         """Run one turn (in the working thread). Returns False when the turn was interrupted or failed."""
         self.agent.sync()  # turns run meanwhile by another fhl on this session come first
         asked, at, sent = text, len(self.agent.items), time.time()
+        tools_before = self.agent.meta["tool_calls"]
+        entry = {"items": at, "commit": None, "text": asked[:4000], "time": sent}
+        slot: int | None = None
+        snap: dict[str, str | None] = {}
 
         def record(commit: str | None) -> None:
             with self.snap_lock:
-                self.save_messages(
-                    self.messages() + [{"items": at, "commit": commit, "text": asked[:4000], "time": sent}]
-                )
+                snap["commit"] = commit
+                records = self.messages()
+                if slot is None:
+                    self.save_messages(records + [{**entry, "commit": commit}])
+                    return
+                # The reply finished first. Only fill in its own placeholder, never a later message's.
+                if commit and slot < len(records) and records[slot] == entry:
+                    records[slot]["commit"] = commit
+                    self.save_messages(records)
+            if commit:
+                self.snaps.finish(commit, commit)
+
+        def finish_text() -> None:
+            # Whichever finishes last closes the checkpoint. No command ran, so later edits are never this turn's.
+            nonlocal slot
+            with self.snap_lock:
+                if "commit" not in snap:
+                    # Session ordering and rewind need this message as soon as the reply goes idle.
+                    records = self.messages()
+                    slot = len(records)
+                    self.save_messages(records + [entry])
+                commit = snap.get("commit")
+            if commit:
+                self.snaps.finish(commit, commit)
 
         # the snapshot of the files is taken while the model is first called: commands wait for it, the model does not
         ready = self.snaps.checkpoint_async(
-            tui.fit((asked.strip().splitlines() or [""])[0], 80), record, lock=self.snap_lock
+            tui.fit((asked.strip().splitlines() or [""])[0], 80), record, after=self._last_snap
         )
         self._last_snap = ready
         self.agent.tools_gate = ready
@@ -2352,6 +2377,11 @@ class Interactive:
             self.wait_stage(cut=True)
             self.renderer.interrupted()
             self.return_pending()
+            # Never block stop on an unfinished initial snapshot, and skip diffing when no tool ran in this turn.
+            if ready.is_set() and self.agent.meta["tool_calls"] > tools_before:
+                self.finish_snapshot()
+            else:
+                finish_text()
             return False
         except SessionBusy as exc:
             ready.wait()
@@ -2363,13 +2393,17 @@ class Interactive:
         except Exception as exc:  # noqa: BLE001
             ready.wait()
             self.agent.tools_gate = None
+            self.finish_snapshot()
             self.wait_stage(cut=True)
             self.renderer.settle(finished=False)
             self.renderer.close_turn(Text(f"error: {exc!r}", style="err"))
             return False
-        ready.wait()
         self.agent.tools_gate = None
-        self.finish_snapshot()
+        if self.agent.meta["tool_calls"] > tools_before:
+            ready.wait()
+            self.finish_snapshot()
+        else:
+            finish_text()
         if self.snaps.disabled and not self.snap_warned:
             self.renderer.notice(self.snaps.disabled, "warn")
             self.snap_warned = True
