@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- `fhl acp`, the session MCP bridge used by ACP clients, and the ACP-only programmatic controller were removed.
+  Interactive sessions, headless `fhl -p`, and configured MCP servers are unchanged.
+
 ## 0.5.0 - 2026-12-24
 
 ### Changed
@@ -13,11 +20,6 @@
 - Hooks are read from `config.json` once when a session starts instead of on every command; changes to hook
   configuration take effect in new sessions.
 - Status and activity lines keep fixed layout as labels, timers, token counts, and command output change.
-
-### Removed
-
-- `fhl acp`, the session MCP bridge used by ACP clients, and the ACP-only programmatic controller were removed.
-  Interactive sessions, headless `fhl -p`, and configured MCP servers are unchanged.
 
 ### Fixed
 

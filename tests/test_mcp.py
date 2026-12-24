@@ -336,13 +336,18 @@ def test_sock_call_wraps_socket_and_decode_errors_as_mcp_error():
                     t.join(2)
 
 
-def test_old_acp_session_metadata_no_longer_changes_configured_mcp_servers(tmp_path):
+def test_old_acp_session_metadata_no_longer_changes_configured_mcp_servers(tmp_path, monkeypatch, capsys):
     d = session.create(tmp_path, interactive=True)
+    old_name = "acp-client-only"
     info = json.loads((d / "session.json").read_text(encoding="utf-8"))
-    info["acp_mcp_names"] = ["old"]
+    info["acp_mcp_names"] = [old_name]
     (d / "session.json").write_text(json.dumps(info), encoding="utf-8")
     (d / ".state").mkdir(exist_ok=True)
-    (d / ".state" / "acp-mcp.json").write_text(json.dumps({"names": ["old"], "socket": ""}), encoding="utf-8")
-    settings = {"mcp_servers": {"one": {"command": "x"}}}
-    assert mcp.servers(settings) == {"one": {"command": "x"}}
-    assert session.info(d)["acp_mcp_names"] == ["old"]
+    (d / ".state" / "acp-mcp.json").write_text(json.dumps({"names": [old_name], "socket": ""}), encoding="utf-8")
+    fhl_config.save_setting("mcp_servers", {"one": {"command": "x"}})
+    monkeypatch.setenv("FHL_SESSION", str(d))
+    assert cli.main(["mcp", "list"]) == 0
+    listed = capsys.readouterr().out
+    assert "one" in listed and old_name not in listed
+    block = session.context_block(tmp_path, project=False)
+    assert "- one\n" in block and old_name not in block
