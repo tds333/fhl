@@ -1,6 +1,5 @@
 """User-configured lifecycle hooks: parsing, blocking reasons, timeouts and agent wiring."""
 
-import io
 import subprocess
 from types import SimpleNamespace
 
@@ -32,23 +31,6 @@ def test_configured_parses_strings_dicts_lists_and_clamps_timeouts():
     assert hooks.configured("pre_bash") == []
 
 
-def test_hook_reason_prefers_stderr_then_stdout_and_truncates(tmp_path):
-    from fhl import hooks as h
-
-    stderr = io.BytesIO(b"  bad command  ")
-    stdout = io.BytesIO(b"other")
-    assert h._hook_reason(stderr, stdout) == "bad command"
-    assert h._hook_reason(io.BytesIO(b""), io.BytesIO(b" fallback ")) == "fallback"
-    assert h._hook_reason(io.BytesIO(b""), io.BytesIO(b"")) == ""
-    assert h._hook_reason(io.BytesIO(b"x" * 2000), io.BytesIO(b"")) == "x" * 1000
-
-    class Broken:
-        def seek(self, _):
-            raise OSError("gone")
-
-    assert h._hook_reason(Broken(), io.BytesIO(b"ok")) == "ok"
-
-
 def test_run_event_handles_blocking_success_failure_and_streams(monkeypatch):
     calls = []
 
@@ -72,6 +54,36 @@ def test_run_event_handles_blocking_success_failure_and_streams(monkeypatch):
 
     monkeypatch.setattr(hooks.subprocess, "run", silent_run)
     assert hooks.run_event("pre_bash", {}, blocking=True) == "hook exited with status 3"
+
+
+def test_blocking_hook_reason_prefers_stderr_and_is_truncated(monkeypatch):
+    specs = [{"command": "check", "timeout_s": 1.0}]
+
+    def both(command, **kwargs):
+        kwargs["stdout"].write(b"from stdout")
+        kwargs["stderr"].write(b"  from stderr  ")
+        kwargs["stdout"].flush()
+        kwargs["stderr"].flush()
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(hooks.subprocess, "run", both)
+    assert hooks.run_event("pre_bash", {}, blocking=True, specs=specs) == "from stderr"
+
+    def long_err(command, **kwargs):
+        kwargs["stderr"].write(b"x" * 2000)
+        kwargs["stderr"].flush()
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(hooks.subprocess, "run", long_err)
+    assert hooks.run_event("pre_bash", {}, blocking=True, specs=specs) == "x" * 1000
+
+
+def test_read_stream_turns_os_errors_into_empty_text():
+    class Broken:
+        def seek(self, _):
+            raise OSError("gone")
+
+    assert hooks._read_stream(Broken()) == ""
 
 
 def test_run_event_timeouts_and_os_errors(monkeypatch):

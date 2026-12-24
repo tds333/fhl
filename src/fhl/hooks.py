@@ -107,15 +107,6 @@ def _read_stream(stream: Any, *, strip: bool = True) -> str:
         return ""
 
 
-def _hook_reason(stderr: Any, stdout: Any) -> str:
-    """The refusal reason from a non-zero hook: stderr if it has anything, else stdout (at most 64 KiB each)."""
-    for stream in (stderr, stdout):
-        text = _read_stream(stream, strip=True)
-        if text:
-            return text[:1000]
-    return ""
-
-
 def _run_shell_json(
     command: str, payload: dict[str, Any], timeout_s: float, cwd: Path | None = None
 ) -> tuple[int, str, str]:

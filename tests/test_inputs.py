@@ -1,21 +1,16 @@
-"""@file completion, image paths in messages, and !command."""
+"""FileIndex, image paths in messages, and !command."""
 
 import re
 import subprocess
 
 import pytest
 from fakes import FakeResponses, say
-from prompt_toolkit.document import Document
 from repl_driver import Driver, wait_until
 
 from fhl import config as fhl_config
 from fhl import inputs, session
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
-
-
-def completions(completer, text):
-    return [c.text for c in completer.get_completions(Document(text), None)]
 
 
 def test_file_index_in_a_repository_lists_tracked_and_untracked_but_not_ignored(tmp_path):
@@ -30,10 +25,6 @@ def test_file_index_in_a_repository_lists_tracked_and_untracked_but_not_ignored(
     assert "src/main.py" in idx.list() and "out/main.bin" not in idx.list()
     assert idx.matches("main")[0] == "src/main.py"  # basename prefix beats the substring in domain.py
     assert idx.matches("srcmn")[0] == "src/main.py"  # letters in order; the shorter path first
-    c = inputs.InputCompleter(["/model", "/new"], idx)
-    assert completions(c, "/mo") == ["/model"]
-    assert completions(c, "look at @mai")[0] == "@src/main.py"
-    assert completions(c, "plain words") == []
 
 
 def test_file_index_outside_git_skips_hidden_and_dependency_dirs(tmp_path):

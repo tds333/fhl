@@ -350,8 +350,6 @@ def test_play_slam_tick_and_picker_helpers(monkeypatch):
     area.play_slam(0.1, 0.5, "note", on_done=lambda: done.append(True))
     assert done == [True] and invalidated
 
-    monkeypatch.setattr(tui, "select", lambda *a, **k: 0)
-    assert tui.confirm("ok?", style=None) is True
     monkeypatch.setattr(tui, "ask", lambda *a, **k: "secret")
     assert tui.secret("title", style=None) == "secret"
 

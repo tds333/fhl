@@ -12,7 +12,6 @@ from collections.abc import Iterable
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
 
 from fhl import attachments
@@ -187,24 +186,6 @@ class ProjectHistory(FileHistory):
         with open(self.filename, "ab") as f:
             f.write(f"\n# {datetime.datetime.now()} · {self.cwd}\n".encode("utf-8", errors="replace"))
             f.writelines(f"+{line}\n".encode("utf-8", errors="replace") for line in string.split("\n"))
-
-
-class InputCompleter(Completer):
-    def __init__(self, commands: Iterable[str], files: FileIndex) -> None:
-        self.commands = sorted(commands)
-        self.files = files
-
-    def get_completions(self, document: Any, complete_event: Any) -> Iterable[Completion]:
-        text = document.text_before_cursor
-        if text.startswith("/") and " " not in text:
-            for cmd in self.commands:
-                if cmd.startswith(text):
-                    yield Completion(cmd, start_position=-len(text))
-            return
-        word = text.split()[-1] if text and not text[-1].isspace() else ""
-        if word.startswith("@"):
-            for path in self.files.matches(word[1:]):
-                yield Completion("@" + path, start_position=-len(word), display=path)
 
 
 def find_images(

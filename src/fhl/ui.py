@@ -115,7 +115,7 @@ ALIASES = {"/exit": "/quit", "/clear": "/new", "/branch": "/fork"}
 GATEWAY_DOC = "https://tds333.github.io/fhl/gateway/"
 # the thread: a turn hangs off one vertical line; each step is a branch, the turn's receipt closes it
 DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "
-ELBOW = INDENT = " │    "  # tool output and diffs, under the thread
+INDENT = " │    "  # tool output and diffs, under the thread
 FRAMES = tui.SPIN
 FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
 TAIL_LINES = 4  # of a running command's output, under the activity line
@@ -1514,7 +1514,6 @@ class Interactive:
         self.worker: threading.Thread | None = None
         self.busy = False
         self.stopping = False
-        self.quit_requested = False
         self.turns_started = 0
         self.turn_t0 = 0.0
         self.queued: list[str] = []
@@ -2204,7 +2203,7 @@ class Interactive:
 
     def start_turn(self, text: str, images: list[tuple[str, bytes]] | None = None) -> None:
         self.agent.reset_cancel()
-        self.busy, self.stopping, self.quit_requested = True, False, False
+        self.busy, self.stopping = True, False
         self.turns_started += 1
         self.turn_t0 = time.time()
         self.renderer.stream_chars = 0
