@@ -6,6 +6,9 @@
 
 - The Anthropic provider now uses fhl's own HTTP/SSE client; the `anthropic` package is no longer a
   dependency, so installs and the standalone bundle are smaller.
+- Bundled model metadata was refreshed.
+- A reply without tool calls no longer waits for the file snapshot to finish before it is shown or the turn
+  ends; snapshot diffing is skipped for such turns.
 
 ### Removed
 
