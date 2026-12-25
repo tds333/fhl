@@ -3,6 +3,7 @@
 import argparse
 import io
 import os
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -757,3 +758,40 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     )
     out = capsys.readouterr()
     assert "model list skipped" in out.out and "Pass --model" in out.err
+
+
+def test_skills_lists_name_then_path_then_description(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(session, "trust", lambda cwd: True)
+    monkeypatch.setattr(
+        session,
+        "skills",
+        lambda cwd, project=True: [
+            {"name": "release", "description": "ship it", "path": "/skills/release/SKILL.md"},
+            {"name": "review", "description": "check the diff", "path": "/skills/review/SKILL.md"},
+        ],
+    )
+    assert cli.main(["skills"]) == 0
+    assert (
+        capsys.readouterr().out
+        == """release  /skills/release/SKILL.md
+    ship it
+review  /skills/review/SKILL.md
+    check the diff
+"""
+    )
+
+
+def test_skills_colors_the_name_with_the_accent_role(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.setattr(session, "trust", lambda cwd: True)
+    monkeypatch.setattr(
+        session,
+        "skills",
+        lambda cwd, project=True: [{"name": "release", "description": "ship it", "path": "/skills/release/SKILL.md"}],
+    )
+    monkeypatch.setattr(cli.fhl_config, "load_settings", lambda: {"theme": "dark"})
+    assert cli.main(["skills"]) == 0
+    out = capsys.readouterr().out
+    assert re.search(r"\x1b\[[0-9;]*mrelease\x1b\[0m  /skills/release/SKILL.md\n    ship it\n", out), repr(out)

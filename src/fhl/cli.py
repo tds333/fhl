@@ -930,13 +930,22 @@ def cmd_trace(args: argparse.Namespace) -> int:
 
 def cmd_skills(args: argparse.Namespace) -> int:
     """The skills a session started here would be told about, and where they are looked for."""
-    from fhl import session
+    from rich.console import Console
+    from rich.text import Text
+
+    from fhl import session, style
 
     cwd = Path.cwd()
     trusted = session.trust(cwd) is True
     found = session.skills(cwd, project=trusted)
+    palette = style.PALETTES[style.detect(fhl_config.load_settings().get("theme"))]
+    console = Console(theme=style.rich_theme(palette), highlight=False)
     for s in found:
-        print(f"{s['name']}  {s['description'][:100]}\n    {s['path']}")
+        line = Text()
+        line.append(s["name"], style="accent")
+        line.append(f"  {s['path']}")
+        console.print(line, soft_wrap=True)
+        console.print(Text(f"    {s['description'][:100]}"), soft_wrap=True)
     if not found:
         print("No skills. A skill is a directory with a SKILL.md that opens with `name:` and `description:`, in:")
         for d in session.skill_dirs(cwd, project=trusted):
