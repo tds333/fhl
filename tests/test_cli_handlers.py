@@ -648,6 +648,12 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert cli.main(["-p", "hello"]) == 6
 
 
+def test_doctor_verbose_says_when_there_are_no_personal_instructions(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["doctor", "-v"]) in (0, 1)
+    assert "    user      no AGENTS.md" in capsys.readouterr().out
+
+
 def test_doctor_verbose_shows_where_instructions_and_skills_come_from(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     user_file = Path.home() / ".agents" / "AGENTS.md"

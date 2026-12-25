@@ -1173,7 +1173,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  instructions and skills for {cwd}:")
         print(f"    trust     {state}" + ("" if trusted else " (project instructions and skills are left out)"))
         own = session.user_file()
-        print(f"    user      {own if own else 'none'}")
+        print(f"    user      {own if own else 'no AGENTS.md'}")
         label = "project" if trusted else "left out"
         for f in session.project_files(cwd) or ["none"]:
             print(f"    {label:<9} {f}")
