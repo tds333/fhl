@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-25
+
+### Added
+
+- Shell completion for `!` and `!!` commands: Tab completes command names, file paths and environment variables in
+  the word at the cursor, preserving shell quoting.
+- `F1` shows or hides the shortcut list (`?` does the same while the input is empty); the help stays open while you
+  type and after a command runs.
+- The model picker shows display names from the service's model list or the model catalog and accepts either a name
+  or a model ID.
+- `fhl doctor -v` shows where this folder's instructions and skills come from, including which are left out.
 
 ### Changed
 
@@ -10,8 +20,19 @@
 - The Anthropic provider now uses fhl's own HTTP/SSE client; the `anthropic` package is no longer a
   dependency, so installs and the standalone bundle are smaller.
 - Bundled model metadata was refreshed.
+- The WebSocket connection used by the Responses provider is kept between calls and reopened once when an idle
+  connection has died; HTTP proxy CONNECT tunnels are pooled too.
+- `!` and `!!` commands run in the same shell as the model's bash tool (`bash -c`, or `sh -c` when bash is not
+  installed), and their output streams live while they run.
+- Commands across the model calls of one run share one activity summary; `Ctrl-O` expands or folds all command
+  output, including your own `!` commands, and commands that fail show up to three failures with an overflow line.
 - A reply without tool calls no longer waits for the file snapshot to finish before it is shown or the turn
   ends; snapshot diffing is skipped for such turns.
+
+### Fixed
+
+- Command output no longer flickers or redraws completed or failed commands as later output grows; expanded output
+  follows a running command only when it grows.
 
 ### Removed
 
