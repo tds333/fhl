@@ -845,6 +845,7 @@ class Agent:
             "cost_known": True,
             "session_id": uuid.uuid4().hex,
             "auth": None,
+            "request_gzip_off": False,
         }
         self.stream_listener: Callable[[str, dict[str, Any]], Any] | None = None  # sees every streamed event
         self._pending_summaries: list[str] = []
@@ -858,6 +859,7 @@ class Agent:
         self.steerable = False  # set by an interface someone types into (see Responses)
         self._ws_off = False  # the service refused WebSocket mode: HTTP for the session
         self._request_gzip_off = False  # the service rejected Content-Encoding: gzip
+        self._request_gzip_ok = False  # the service accepted a gzip request
         self._ws_conn: Any = None  # (url, headers, ws, last_used) of the Responses WebSocket kept between calls
         self._inbox: list[tuple[str, list[dict[str, Any]]]] = []  # keep each message paired with its images
         self._inbox_lock = threading.Lock()
@@ -1072,6 +1074,9 @@ class Agent:
         self.load_prompt()  # the image note names the new format
         self.request_ends = []
         self._last_wire, self._keepalive_off = None, False
+        self._request_gzip_off = False
+        self._request_gzip_ok = False
+        self.meta.pop("request_gzip_off", None)
         self.edited_pending = False
         if before:
             self.notes.append(
@@ -1084,7 +1089,7 @@ class Agent:
                 "api_switch", model=model, before=old, after=provider, items_before=before, items_after=len(items)
             )
             self.save_transcript()
-            self.save_meta()
+        self.save_meta()
 
     def append_note(self, text: str) -> None:
         """A harness note to the model: a developer message, on Claude a mid-conversation system message where the
@@ -1265,6 +1270,7 @@ class Agent:
         if not isinstance(meta, dict):
             meta = {}
         self.meta.update(meta)
+        self._request_gzip_off = bool(self.meta.get("request_gzip_off", False))
         if type(meta.get("turn")) is not int or meta["turn"] < 0:
             self.meta["turn"] = self._recover_turn()
         self.edited_pending = bool(self.meta.get("transcript_edit_pending"))

@@ -744,20 +744,20 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
 REQUEST_GZIP_MIN_BYTES = 4096
 
 
-def _encoded_body(agent: Any, body: dict[str, Any]) -> tuple[bytes, bool]:
+def _encoded_body(agent: Any, body: dict[str, Any], *, allow_gzip: bool = True) -> tuple[bytes, bool]:
     """The JSON body, gzipped above the threshold unless the agent already turned compression off."""
     plain = json.dumps(body).encode("utf-8")
-    if len(plain) < REQUEST_GZIP_MIN_BYTES or getattr(agent, "_request_gzip_off", False):
+    if not allow_gzip or len(plain) < REQUEST_GZIP_MIN_BYTES or getattr(agent, "_request_gzip_off", False):
         return plain, False
     return gzip.compress(plain, compresslevel=6, mtime=0), True
 
 
-def _gzip_rejected(exc: HTTPStatusError) -> bool:
+def _gzip_fallback_needed(exc: HTTPStatusError, *, confirmed: bool) -> bool:
     if exc.status == 415:
         return True
-    return exc.status == 400 and any(
-        word in exc.body.lower() for word in ("content-encoding", "gzip", "encoding", "compress")
-    )
+    if confirmed or exc.status not in (400, 422):
+        return False
+    return "stream_options" not in exc.body.lower()
 
 
 def _post_attempt(
@@ -823,13 +823,27 @@ def _post(
     scope = contextlib.nullcontext(active) if tracker is not None else active
     with scope:
         try:
-            return _post_attempt(agent, url, headers, data, compressed, body, read_stream, active, timeout)
+            result = _post_attempt(agent, url, headers, data, compressed, body, read_stream, active, timeout)
         except HTTPStatusError as exc:
-            if not compressed or not _gzip_rejected(exc):
+            confirmed = bool(getattr(agent, "_request_gzip_ok", False))
+            if not compressed or not _gzip_fallback_needed(exc, confirmed=confirmed):
                 raise
+            plain, _ = _encoded_body(agent, body, allow_gzip=False)
+            result = _post_attempt(agent, url, headers, plain, False, body, read_stream, active, timeout)
             agent._request_gzip_off = True
-            plain, _ = _encoded_body(agent, body)
-            return _post_attempt(agent, url, headers, plain, False, body, read_stream, active, timeout)
+            meta = getattr(agent, "meta", None)
+            if isinstance(meta, dict):
+                meta["request_gzip_off"] = True
+            save_meta = getattr(agent, "save_meta", None)
+            if callable(save_meta):
+                try:
+                    save_meta()
+                except OSError:
+                    pass
+            return result
+        if compressed:
+            agent._request_gzip_ok = True
+        return result
 
 
 # ----------------------------------------------------------------------------------------------------------------- #

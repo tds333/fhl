@@ -11,7 +11,7 @@ import pytest
 from fake_providers import FakeChat, _Server
 from fakes import FakeResponses, make_session, meta, say, send_json
 
-from fhl import cli
+from fhl import cli, session
 from fhl.runtime import agent as runtime
 from fhl.runtime import auth, providers
 
@@ -234,18 +234,29 @@ def test_post_gzips_large_json_body(tmp_path, post_capture):
     assert len(raw) < len(plain)
     assert seen_headers["content-type"] == "application/json"
     assert seen_headers["user-agent"] == f"fhl/{package_version('fhl')}"
+    assert agent._request_gzip_ok is True
 
 
-def test_post_leaves_small_json_body_plain(tmp_path, post_capture):
+@pytest.mark.parametrize(
+    ("size", "compressed"),
+    [(providers.REQUEST_GZIP_MIN_BYTES - 1, False), (providers.REQUEST_GZIP_MIN_BYTES, True)],
+)
+def test_post_gzips_only_from_the_size_threshold(tmp_path, post_capture, size, compressed):
     url, records, _ = post_capture
     agent = runtime.Agent(tmp_path / "session")
-    body = {"model": "fake", "text": "x"}
+    body = {"data": "x" * (size - len(json.dumps({"data": "x"}).encode()) + 1)}
+    plain = json.dumps(body).encode()
+    assert len(plain) == size
 
     assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
 
     ((seen_headers, raw),) = records
-    assert "content-encoding" not in seen_headers
-    assert raw == json.dumps(body).encode()
+    if compressed:
+        assert seen_headers["content-encoding"] == "gzip"
+        assert gzip.decompress(raw) == plain
+    else:
+        assert "content-encoding" not in seen_headers
+        assert raw == plain
 
 
 def test_post_leaves_body_plain_when_request_gzip_is_off(tmp_path, post_capture):
@@ -279,7 +290,9 @@ def test_post_gzips_large_streaming_request_and_reads_sse(tmp_path, post_capture
     ("status", "payload"),
     [
         (415, {"error": {"message": "Unsupported Media Type"}}),
+        (422, {"error": {"message": "schema error"}}),
         (400, {"error": {"message": "Unsupported Content-Encoding: gzip"}}),
+        (400, {"error": {"message": "request body malformed"}}),
     ],
 )
 def test_post_retries_plain_when_gzip_is_rejected(tmp_path, post_capture, status, payload):
@@ -299,6 +312,8 @@ def test_post_retries_plain_when_gzip_is_rejected(tmp_path, post_capture, status
     assert "content-encoding" not in second_headers
     assert second_raw == plain
     assert agent._request_gzip_off is True
+    assert agent._request_gzip_ok is False
+    assert agent.meta["request_gzip_off"] is True
 
     assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
     assert len(records) == 3
@@ -318,12 +333,13 @@ def test_post_does_not_retry_gzip_rejection_more_than_once(tmp_path, post_captur
 
     assert error.value.status == 415
     assert len(records) == 2
-    assert agent._request_gzip_off is True
+    assert not getattr(agent, "_request_gzip_off", False)
 
 
-def test_post_does_not_retry_unrelated_400(tmp_path, post_capture):
+def test_post_does_not_disable_gzip_on_an_unrelated_400(tmp_path, post_capture):
     url, records, mode = post_capture
     mode["reject"] = (400, {"error": {"message": "model not found"}})
+    mode["reject_all"] = True
     agent = runtime.Agent(tmp_path / "session")
     body = {"model": "fake", "text": "x" * 8192}
 
@@ -331,5 +347,144 @@ def test_post_does_not_retry_unrelated_400(tmp_path, post_capture):
         providers._post(agent, url, {"Content-Type": "application/json"}, body, None)
 
     assert error.value.status == 400
+    assert len(records) == 2
+    assert not getattr(agent, "_request_gzip_off", False)
+
+
+def test_post_does_not_retry_plain_after_gzip_was_accepted(tmp_path, post_capture):
+    url, records, mode = post_capture
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert len(records) == 1 and agent._request_gzip_ok is True
+
+    mode["reject"] = (400, {"error": {"message": "request body malformed"}})
+    mode["reject_all"] = True
+    with pytest.raises(providers.HTTPStatusError) as error:
+        providers._post(agent, url, {"Content-Type": "application/json"}, body, None)
+
+    assert error.value.status == 400
+    assert len(records) == 2
+    assert not getattr(agent, "_request_gzip_off", False)
+
+
+def test_post_does_not_retry_plain_for_a_stream_options_400(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["reject"] = (400, {"error": {"message": "stream_options is not supported"}})
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192, "stream_options": {"include_usage": True}}
+
+    with pytest.raises(providers.HTTPStatusError) as error:
+        providers._post(agent, url, {"Content-Type": "application/json"}, body, None)
+
+    assert error.value.status == 400
     assert len(records) == 1
     assert not getattr(agent, "_request_gzip_off", False)
+
+
+def test_post_falls_back_to_plain_for_a_streaming_request_with_a_tracker(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["sse"] = True
+    mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
+    agent = runtime.Agent(tmp_path / "session")
+    tracker = providers._SocketTracker(agent)
+    body = {"model": "fake", "text": "x" * 8192, "stream": True}
+
+    out = providers._post(
+        agent, url, {"Content-Type": "application/json"}, body, lambda lines: b"".join(lines), tracker=tracker
+    )
+
+    assert len(records) == 2
+    assert records[0][0]["content-encoding"] == "gzip"
+    assert "content-encoding" not in records[1][0]
+    assert records[1][1] == json.dumps(body).encode()
+    assert b"data: hello" in out
+    assert agent._request_gzip_off is True
+    assert tracker._socks
+
+
+def test_request_gzip_off_survives_resume_and_resets_on_api_switch(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
+    h = session.create(tmp_path / "session", interactive=True, overrides={"provider": providers.CHAT})
+    agent = runtime.Agent(h)
+    agent.start()
+    body = {"model": "fake", "text": "x" * 8192}
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert len(records) == 2
+    assert agent._request_gzip_off is True
+    assert agent.meta["request_gzip_off"] is True
+
+    resumed = runtime.Agent(h)
+    assert resumed.load_state() is True
+    assert resumed._request_gzip_off is True
+
+    resumed.switch_api("demo", providers.RESPONSES)
+    assert resumed._request_gzip_off is False
+    assert "request_gzip_off" not in resumed.meta
+    after_switch = runtime.Agent(h)
+    assert after_switch.load_state() is True
+    assert after_switch._request_gzip_off is False
+
+
+def test_post_fallback_succeeds_when_saving_meta_fails(tmp_path, post_capture, monkeypatch):
+    url, records, mode = post_capture
+    mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
+    agent = runtime.Agent(tmp_path / "session")
+    monkeypatch.setattr(agent, "save_meta", lambda: (_ for _ in ()).throw(OSError("disk full")))
+    body = {"model": "fake", "text": "x" * 8192}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert agent._request_gzip_off is True
+    assert agent.meta["request_gzip_off"] is True
+    assert len(records) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "confirmed", "expected"),
+    [
+        (415, "anything", False, True),
+        (415, "anything", True, True),
+        (400, "model not found", False, True),
+        (422, "schema error", False, True),
+        (400, "stream_options is not supported", False, False),
+        (400, "model not found", True, False),
+        (422, "schema error", True, False),
+        (500, "gzip", False, False),
+    ],
+)
+def test_gzip_fallback_needed(status, body, confirmed, expected):
+    exc = providers.HTTPStatusError(status, body)
+    assert providers._gzip_fallback_needed(exc, confirmed=confirmed) is expected
+
+
+def test_request_gzip_ok_resets_on_api_switch(tmp_path, post_capture):
+    url, _, _ = post_capture
+    h = session.create(tmp_path / "session", interactive=True, overrides={"provider": providers.CHAT})
+    agent = runtime.Agent(h)
+    agent.start()
+    body = {"model": "fake", "text": "x" * 8192}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert agent._request_gzip_ok is True
+
+    agent.switch_api("demo", providers.RESPONSES)
+    assert agent._request_gzip_ok is False
+    assert agent._request_gzip_off is False
+
+
+def test_confirmed_gzip_still_falls_back_on_415(tmp_path, post_capture):
+    url, records, mode = post_capture
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert agent._request_gzip_ok is True
+
+    mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert len(records) == 3
+    assert records[1][0]["content-encoding"] == "gzip"
+    assert "content-encoding" not in records[2][0]
+    assert agent._request_gzip_off is True
