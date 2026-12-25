@@ -8,8 +8,8 @@ data under `~/.local/share/fhl/` (or `$XDG_DATA_HOME/fhl`, `$FHL_DATA_HOME`) and
 |---|---|
 | `~/.config/fhl/config.json` | your settings: the defaults of new sessions, and how the interface looks |
 | `~/.config/fhl/auth.json` | credentials (mode 0600): the ChatGPT sign-in and API keys saved with `fhl login` |
-| `~/.config/fhl/AGENTS.md` | your own instructions, given to the model at the start of every session |
-| `~/.config/fhl/skills/` | your skills (see [Skills](usage.md#skills)) |
+| `~/.agents/AGENTS.md` | your own instructions, given to the model at the start of every session |
+| `~/.agents/skills/` | your skills (see [Skills](usage.md#skills)) |
 | `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |
 | `~/.local/share/fhl/sessions/` | one directory per session |
 | `~/.local/share/fhl/workspaces/` | persistent working directories for No project sessions; kept when conversations are deleted |
@@ -253,8 +253,8 @@ fhl has no sandbox: commands run with your account's permissions. See the
 | `shell_environment_policy` | object | inherit all | subprocess env policy: `inherit` (`all`/`core`/`none`), `ignore_default_excludes` (`false` scrubs `*KEY*`/`*SECRET*`/`*TOKEN*`), `exclude`, `include_only`, `set` |
 | `hooks` | `{"<event>": [...]}` | none | user-only lifecycle hooks (`on_session_start`, `pre_bash`, `post_bash`, `post_turn`); non-zero `pre_bash` blocks the command |
 | `model_catalog_url` | URL or `null` | `https://models.dev/api.json` | catalog used by `fhl models --sync` for context windows and pricing; `null` disables sync |
-| `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md` and project skills are loaded |
-| `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence) |
+| `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md`, `.agents/AGENTS.md` and project skills are loaded |
+| `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence, and `.agents/AGENTS.md` is read after these) |
 
 fhl waits for a hook's own command; processes the hook starts in the background keep running after it exits.
 Redirect such a process's output (`cmd > /dev/null 2>&1 &`, or to a log file): otherwise what it prints is kept in a
@@ -317,4 +317,4 @@ environment at each call.
 
 A repository cannot change fhl's settings: a file in it could point requests (and your key) at another
 server, add a hook, or add an MCP server. What a repository can give the model is instructions
-(`AGENTS.md`) and skills, and only in a folder you trust.
+(`AGENTS.md` or `.agents/AGENTS.md`) and skills, and only in a folder you trust.

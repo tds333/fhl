@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Your own instructions and skills are now read only from `~/.agents/AGENTS.md` and `~/.agents/skills/`, not from
+  `~/.config/fhl/`; move any files you keep there. `.agents/AGENTS.md` is also read in a trusted project where a
+  directory has no `AGENTS.md` (after any `instruction_fallbacks`).
 - The Anthropic provider now uses fhl's own HTTP/SSE client; the `anthropic` package is no longer a
   dependency, so installs and the standalone bundle are smaller.
 - Bundled model metadata was refreshed.

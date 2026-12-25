@@ -12,17 +12,17 @@ def _skill(root, name, front):
     return d
 
 
-def test_user_invocable_defaults_to_true(tmp_path, isolated_home):
-    _skill(isolated_home / "skills", "deploy", "name: deploy\ndescription: ship it")
+def test_user_invocable_defaults_to_true(tmp_path):
+    _skill(tmp_path / "home" / ".agents" / "skills", "deploy", "name: deploy\ndescription: ship it")
     assert [s["user_invocable"] for s in session.skills(tmp_path)] == [True]
     assert "deploy" in [c["name"] for c in commands.available(tmp_path)]
     expanded = commands.expand(tmp_path, "/deploy")
     assert expanded is not None and "Use the `deploy` skill" in expanded
 
 
-def test_user_invocable_false_hides_the_slash_command_but_not_the_model_skill(tmp_path, isolated_home):
+def test_user_invocable_false_hides_the_slash_command_but_not_the_model_skill(tmp_path):
     _skill(
-        isolated_home / "skills",
+        tmp_path / "home" / ".agents" / "skills",
         "background",
         "name: background\ndescription: reference only\nuser-invocable: false",
     )
@@ -35,15 +35,15 @@ def test_user_invocable_false_hides_the_slash_command_but_not_the_model_skill(tm
 
 
 @pytest.mark.parametrize("value", ["false", "no", "off", "0", "FALSE"])
-def test_user_invocable_accepts_false_values(tmp_path, isolated_home, value):
-    _skill(isolated_home / "skills", "s", f"name: s\ndescription: one\nuser-invocable: {value}")
+def test_user_invocable_accepts_false_values(tmp_path, value):
+    _skill(tmp_path / "home" / ".agents" / "skills", "s", f"name: s\ndescription: one\nuser-invocable: {value}")
     assert commands.expand(tmp_path, "/s") is None
 
 
-def test_user_invocable_true_and_both_flags_false(tmp_path, isolated_home):
-    _skill(isolated_home / "skills", "visible", "name: visible\ndescription: one\nuser-invocable: true")
+def test_user_invocable_true_and_both_flags_false(tmp_path):
+    _skill(tmp_path / "home" / ".agents" / "skills", "visible", "name: visible\ndescription: one\nuser-invocable: true")
     _skill(
-        isolated_home / "skills",
+        tmp_path / "home" / ".agents" / "skills",
         "hidden",
         "name: hidden\ndescription: two\nuser-invocable: false\ndisable-model-invocation: true",
     )

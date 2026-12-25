@@ -11,13 +11,13 @@ def _skill(root, name, front):
     return d
 
 
-def test_disable_model_invocation_keeps_skill_out_of_context(tmp_path, isolated_home):
+def test_disable_model_invocation_keeps_skill_out_of_context(tmp_path):
     _skill(
-        isolated_home / "skills",
+        tmp_path / "home" / ".agents" / "skills",
         "manual-skill",
         "name: manual-skill\ndescription: only run by hand\ndisable-model-invocation: true",
     )
-    _skill(isolated_home / "skills", "normal-skill", "name: normal-skill\ndescription: for the model")
+    _skill(tmp_path / "home" / ".agents" / "skills", "normal-skill", "name: normal-skill\ndescription: for the model")
 
     block = session.context_block(tmp_path)
 
@@ -30,8 +30,8 @@ def test_disable_model_invocation_keeps_skill_out_of_context(tmp_path, isolated_
     assert expanded is not None and "Use the `manual-skill` skill" in expanded
 
 
-def test_disable_model_invocation_accepts_yes_and_case(tmp_path, isolated_home):
-    _skill(isolated_home / "skills", "s1", "description: one\ndisable-model-invocation: yes")
-    _skill(isolated_home / "skills", "s2", "description: two\ndisable-model-invocation: TRUE")
+def test_disable_model_invocation_accepts_yes_and_case(tmp_path):
+    _skill(tmp_path / "home" / ".agents" / "skills", "s1", "description: one\ndisable-model-invocation: yes")
+    _skill(tmp_path / "home" / ".agents" / "skills", "s2", "description: two\ndisable-model-invocation: TRUE")
     block = session.context_block(tmp_path)
     assert "s1" not in block and "s2" not in block

@@ -407,9 +407,9 @@ def test_session_titles_front_matter_skills_context_and_own_command(tmp_path, mo
     monkeypatch.setattr(agent_module, "Agent", FailAgent)
     assert session.auto_title(untitled) is None
 
-    cfg_home = session.auth.config_home()
-    cfg_home.mkdir(parents=True, exist_ok=True)
-    (cfg_home / "AGENTS.md").write_text("person rules", encoding="utf-8")
+    shared = Path.home() / ".agents" / "AGENTS.md"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("person rules", encoding="utf-8")
     block = session.context_block(work, max_chars=5, project=False, mcp_names=["files"])
     assert "truncated" in block and "person rules"[:5] in block and "- files" in block
 

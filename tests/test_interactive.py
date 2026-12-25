@@ -7,6 +7,7 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, say, transcript
@@ -245,6 +246,62 @@ def test_project_instructions_walk_up_to_home_and_stop_outside_it(tmp_path):
     plain = tmp_path / "outside" / "plain"
     plain.mkdir()
     assert session.project_files(plain) == []  # not in a repo: cwd alone, and it has none
+
+
+def test_dot_agents_agents_md_is_read_in_a_trusted_folder(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "pkg" / "mod").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".agents").mkdir()
+    (repo / ".agents" / "AGENTS.md").write_text("repo rules")
+    (repo / "pkg" / "AGENTS.md").write_text("pkg rules")
+    (repo / "pkg" / "mod" / ".agents").mkdir()
+    (repo / "pkg" / "mod" / ".agents" / "AGENTS.md").write_text("mod rules")
+    (repo / "pkg" / ".agents").mkdir()
+    (repo / "pkg" / ".agents" / "AGENTS.md").write_text("not read: AGENTS.md wins in a directory")
+    files = session.project_files(repo / "pkg" / "mod")
+    assert [f.read_text() for f in files] == ["repo rules", "pkg rules", "mod rules"]
+    block = session.context_block(repo / "pkg" / "mod")
+    assert (
+        f'<project_instructions path="{repo / ".agents" / "AGENTS.md"}">\nrepo rules\n</project_instructions>' in block
+    )
+    assert "not read" not in block
+    untrusted = session.context_block(repo / "pkg" / "mod", project=False)
+    assert "repo rules" not in untrusted and "mod rules" not in untrusted
+
+
+def test_the_users_own_agents_md_is_not_repeated_as_a_project_instruction(tmp_path):
+    home = tmp_path / "home"
+    repo = home / "code" / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    mine = home / ".agents" / "AGENTS.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("the person's rules")
+    assert session.project_files(repo) == []
+    block = session.context_block(repo)
+    assert block.count("the person's rules") == 1 and f'<user_instructions path="{mine}">' in block
+    (repo / ".agents").mkdir()
+    (repo / ".agents" / "AGENTS.md").write_text("the repo's rules")
+    assert [f.read_text() for f in session.project_files(repo)] == ["the repo's rules"]
+    block = session.context_block(repo)
+    assert block.index("the person's rules") < block.index("the repo's rules")
+
+
+def test_a_symlinked_home_does_not_repeat_the_users_agents_md(tmp_path, monkeypatch):
+    home = tmp_path / "real-home"
+    repo = home / "code" / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (home / ".agents").mkdir()
+    (home / ".agents" / "AGENTS.md").write_text("the person's rules")
+    link = tmp_path / "home"
+    link.symlink_to(home)
+    monkeypatch.setenv("HOME", str(link))
+    assert session.project_files(repo) == []
+    block = session.context_block(repo)
+    assert block.count("the person's rules") == 1
+    assert f'<user_instructions path="{link / ".agents" / "AGENTS.md"}">' in block
 
 
 def test_sessions_are_listed_per_directory_most_recent_first(tmp_path):
@@ -713,6 +770,13 @@ def test_instruction_fallbacks_setting_adds_a_fallback_instruction_file(tmp_path
     assert [f.name for f in session.project_files(tmp_path)] == ["RULES.md"]
     (tmp_path / "AGENTS.md").write_text("a")
     assert [f.name for f in session.project_files(tmp_path)] == ["AGENTS.md"]
+    (tmp_path / "AGENTS.md").unlink()
+    (tmp_path / ".agents").mkdir()
+    (tmp_path / ".agents" / "AGENTS.md").write_text("a")
+    fhl_config.save_setting("instruction_fallbacks", ["CLAUDE.md"])
+    assert [f.relative_to(tmp_path) for f in session.project_files(tmp_path)] == [Path("CLAUDE.md")]  # configured first
+    (tmp_path / "CLAUDE.md").unlink()
+    assert [f.relative_to(tmp_path) for f in session.project_files(tmp_path)] == [Path(".agents/AGENTS.md")]
 
 
 def test_instruction_fallbacks_ignores_paths_hidden_names_and_duplicates(tmp_path):

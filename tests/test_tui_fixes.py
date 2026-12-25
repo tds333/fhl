@@ -1242,8 +1242,8 @@ def test_builtin_message_commands_are_in_the_menu_and_send_their_text(tmp_path):
     assert len(srv.requests) == 2
 
 
-def test_skills_are_slash_commands_in_the_menu_and_send_their_note(tmp_path, isolated_home):
-    skill = isolated_home / "skills" / "deploy"
+def test_skills_are_slash_commands_in_the_menu_and_send_their_note(tmp_path):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv, drv = started(tmp_path, [[say("deployed")]])

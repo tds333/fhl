@@ -512,7 +512,8 @@ def set_trust(cwd: Path, trusted: bool) -> None:
 
 
 def project_files(cwd: Path) -> list[Path]:
-    """AGENTS.md from the repository root down to cwd, plus one directory above cwd, outermost first."""
+    """The instructions files in `project_dirs(cwd)`, outermost first: per directory the first of `AGENTS.md`, a
+    configured fallback, and `.agents/AGENTS.md`."""
     found = []
     fallbacks = fhl_config.load_settings().get("instruction_fallbacks", INSTRUCTION_FALLBACKS)
     if not isinstance(fallbacks, list):
@@ -529,11 +530,16 @@ def project_files(cwd: Path) -> list[Path]:
             and name not in names
         ):
             names.append(name)
+    candidates = [Path(name) for name in names] + [Path(".agents") / PROJECT_FILE]
+    own = user_file()
+    own = own.resolve() if own else None
     for d in project_dirs(cwd):
-        for name in names:
-            f = d / name
+        for rel in candidates:
+            f = d / rel
             if f.is_file():
-                found.append(f)
+                # the person's own ~/.agents/AGENTS.md is already the user instructions, not a project's
+                if own is None or f.resolve() != own:
+                    found.append(f)
                 break
     return found
 
@@ -557,8 +563,8 @@ def environment(cwd: Path) -> str:
 
 
 def user_file() -> Path | None:
-    """The person's own instructions for every session: AGENTS.md in $FHL_CONFIG_HOME."""
-    f = auth.config_home() / "AGENTS.md"
+    """The person's own instructions for every session: the shared `~/.agents/AGENTS.md`."""
+    f = Path.home() / ".agents" / PROJECT_FILE
     return f if f.is_file() else None
 
 
@@ -604,11 +610,17 @@ def project_dirs(cwd: Path) -> list[Path]:
 
 
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
-    """Where skills are looked for: the person's own, the shared `~/.agents/skills`, then (in a folder they trust)
-    `.agents/skills` in the same directories as project instructions."""
-    dirs = [auth.config_home() / "skills", Path.home() / ".agents" / "skills"]
+    """Where skills are looked for: the person's own `~/.agents/skills`, then (in a folder they trust) `.agents/skills`
+    in the same directories as project instructions."""
+    dirs = [Path.home() / ".agents" / "skills"]
+    seen = {d.resolve() for d in dirs}
     if project:
-        dirs += [base / ".agents" / "skills" for base in project_dirs(cwd)]
+        for base in project_dirs(cwd):
+            d = base / ".agents" / "skills"
+            resolved = d.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                dirs.append(d)
     return dirs
 
 

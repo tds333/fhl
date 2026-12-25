@@ -141,9 +141,10 @@ A turn longer than 30 seconds rings the terminal bell when it ends; set `"notify
 ## What the model is given
 
 The first message of a session carries the environment (cwd, OS, shell, date, git root), your own
-`~/.config/fhl/AGENTS.md` if you keep one, every `AGENTS.md` from the current directory up to your home
+`~/.agents/AGENTS.md` if you keep one, every instruction file from the current directory up to your home
 directory when inside it (outside it, up to the repository root, or the current directory when there is no
-repository), and one line per skill. The system prompt is
+repository), and one line per skill. In each directory the first of `AGENTS.md`, a configured
+`instruction_fallbacks` name and `.agents/AGENTS.md` is read. The system prompt is
 [`src/fhl/prompt.md`](https://github.com/tds333/fhl/blob/main/src/fhl/prompt.md): seven lines.
 
 ## Skills
@@ -159,8 +160,8 @@ description: Cut a release: bump the version, tag, build, publish.
 1. ...
 ```
 
-fhl looks in `~/.config/fhl/skills/` and `~/.agents/skills/`, and in a folder you trust also in
-`.agents/skills/` of the same directories it reads project `AGENTS.md` from. The model is told each skill's name,
+fhl looks in `~/.agents/skills/`, and in a folder you trust also in `.agents/skills/` of the same directories
+it reads project instructions from. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. A skill is also a slash command: `/release v1.2` (or a `/release` mentioned in a message) tells the model to
 read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about. Without
@@ -202,8 +203,8 @@ not start (no credentials, no task) and 130 when interrupted.
 - `-p -` reads the task from standard input. Standard input is read only when asked for like this.
 - `-c -p TASK` sends TASK as the next message of the most recent session in this directory, and
   `--resume ID -p TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this run.
-- Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its `AGENTS.md` and
-  project skills, and stderr says so when it has them.
+- Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
+  instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
 - A task or message that is a slash command of the kind that is a message (a skill by name, `/init` or `/review`)
   is sent as the text it stands for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are
   interactive only.
@@ -233,9 +234,9 @@ credentials. That is by design: you draw the boundary around fhl, not inside it.
 you do not trust, run fhl in a container or a VM ([container.md](container.md) has a ready setup).
 
 The first interactive start in a folder asks whether you trust it; the answer is kept per repository under `projects`
-in `~/.config/fhl/config.json`. Trust decides one thing: whether the folder's `AGENTS.md` and its
-project skills (`.agents/skills/`) go into the first message of a session. A folder you have
-not trusted cannot add instructions to the model that way. It does not limit what commands can do.
+in `~/.config/fhl/config.json`. Trust decides one thing: whether the folder's instructions (`AGENTS.md`,
+`.agents/AGENTS.md`) and its project skills (`.agents/skills/`) go into the first message of a session. A folder
+you have not trusted cannot add instructions to the model that way. It does not limit what commands can do.
 
 What still keeps a mistake small:
 
@@ -265,8 +266,8 @@ is off when the working directory is your home directory.
 |---|---|
 | `~/.config/fhl/auth.json` | credentials (mode 0600): the ChatGPT sign-in and saved API keys |
 | `~/.config/fhl/config.json` | your settings: every key is in [config.md](config.md) |
-| `~/.config/fhl/AGENTS.md` | your own instructions for every session |
-| `~/.config/fhl/skills/` | your skills |
+| `~/.agents/AGENTS.md` | your own instructions for every session, shared with other agents |
+| `~/.agents/skills/` | your skills, shared with other agents |
 | `~/.local/share/fhl/sessions/` | one directory per session: transcript, journal, call trace, its list of snapshots |
 | `~/.local/share/fhl/snapshots/` | one repository per folder worked in, holding the snapshots of all its sessions |
 | `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |

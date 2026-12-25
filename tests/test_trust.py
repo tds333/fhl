@@ -107,10 +107,12 @@ def test_an_untrusted_folders_agents_md_is_left_out(tmp_path):
     assert "Always answer in French." not in session.context_block(tmp_path, project=False)
 
 
-def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_out(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("name", ["AGENTS.md", ".agents/AGENTS.md"])
+def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_out(tmp_path, monkeypatch, capsys, name):
     work = tmp_path / "work"
     work.mkdir()
-    (work / "AGENTS.md").write_text("Always answer in French.\n")
+    (work / name).parent.mkdir(parents=True, exist_ok=True)
+    (work / name).write_text("Always answer in French.\n")
     srv = FakeResponses([[call("bash", 1, command="echo x > new.txt")], [say("written")]])
     try:
         fhl_config.save_setting("provider", "openai-responses")

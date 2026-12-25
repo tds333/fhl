@@ -150,23 +150,34 @@ def test_the_persons_own_instructions_come_before_the_projects(tmp_path, isolate
     plain = session.context_block(tmp_path)
     assert "user_instructions" not in plain and "<skills>" not in plain  # nothing there, nothing added
     isolated_home.mkdir(parents=True, exist_ok=True)
-    (isolated_home / "AGENTS.md").write_text("always answer in French\n")
+    (isolated_home / "AGENTS.md").write_text("not read: fhl's config dir\n")
+    assert "not read" not in session.context_block(tmp_path)
+    mine = tmp_path / "home" / ".agents" / "AGENTS.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("always answer in French\n")
     block = session.context_block(tmp_path)
-    mine = isolated_home / "AGENTS.md"
     assert f'<user_instructions path="{mine}">\nalways answer in French\n</user_instructions>' in block
     assert block.index("always answer in French") < block.index("project rules")
     assert "always answer in French" in session.context_block(tmp_path, project=False)  # theirs, whatever the folder
 
 
+def test_skills_in_the_fhl_config_home_are_not_read(tmp_path, isolated_home):
+    skill = isolated_home / "skills" / "old-place"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: old-place\ndescription: not read\n---\n")
+    assert session.skills(tmp_path) == []
+    assert "old-place" not in session.context_block(tmp_path)
+
+
 def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trusted_folder(
-    tmp_path, isolated_home, capsys, monkeypatch
+    tmp_path, capsys, monkeypatch
 ):
-    mine = isolated_home / "skills" / "release"
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    mine = tmp_path / "home" / ".agents" / "skills" / "release"
     mine.mkdir(parents=True)
     (mine / "SKILL.md").write_text(
         "---\nname: release\ndescription: >\n  Cut a release:\n  tag, build, publish.\n---\n# Steps\n"
     )
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     shared = tmp_path / "home" / ".agents" / "skills" / "shared"
     shared.mkdir(parents=True)
     (shared / "SKILL.md").write_text("---\nname: shared\ndescription: from the shared folder\n---\n")
@@ -204,7 +215,7 @@ def test_skills_are_named_with_their_description_and_the_projects_only_in_a_trus
     assert "release" in out and "db-migrations" in out and str(theirs / "SKILL.md") in out
 
 
-def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home):
+def test_project_skills_follow_the_agents_md_directories(tmp_path):
     home = tmp_path / "home"
     repo = home / "code" / "repo"
     sub = repo / "pkg" / "mod"
@@ -224,8 +235,6 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home
     assert [(s["name"], s["description"]) for s in session.skills(repo)] == [("shared", "root")]
     assert [(s["name"], s["description"]) for s in session.skills(home)] == [("shared", "home")]
     assert session.skill_dirs(sub) == [
-        isolated_home / "skills",
-        home / ".agents" / "skills",
         home / ".agents" / "skills",
         home / "code" / ".agents" / "skills",
         repo / ".agents" / "skills",
@@ -241,13 +250,27 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path, isolated_home
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(f"---\nname: shared\ndescription: {body}\n---\n")
     assert session.skill_dirs(deep) == [
-        isolated_home / "skills",
         home / ".agents" / "skills",
         outside / ".agents" / "skills",
         outside / "pkg" / ".agents" / "skills",
         deep / ".agents" / "skills",
     ]
     assert [(s["name"], s["description"]) for s in session.skills(deep)] == [("shared", "mod")]
+
+
+def test_skill_dirs_deduplicates_symlinked_directories(tmp_path, monkeypatch):
+    home = tmp_path / "real-home"
+    shared = home / ".agents" / "skills"
+    shared.mkdir(parents=True)
+    link = tmp_path / "home"
+    link.symlink_to(home)
+    monkeypatch.setenv("HOME", str(link))
+    repo = home / "code" / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".agents").mkdir()
+    (repo / ".agents" / "skills").symlink_to(shared)
+    assert session.skill_dirs(repo) == [link / ".agents" / "skills", home / "code" / ".agents" / "skills"]
 
 
 # ---- headless ------------------------------------------------------------------------------------------------------ #
@@ -266,8 +289,8 @@ def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
     assert users[1].startswith("Look through this repository") and "$ARGUMENTS" not in users[1]
 
 
-def test_print_mode_expands_skill_slash_commands(tmp_path, isolated_home, monkeypatch):
-    skill = isolated_home / "skills" / "deploy"
+def test_print_mode_expands_skill_slash_commands(tmp_path, monkeypatch):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([[say("deployed")]])

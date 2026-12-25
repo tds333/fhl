@@ -937,12 +937,12 @@ def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
         assert "F1" in "\n".join(keys)
 
 
-def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, isolated_home, monkeypatch):
+def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-from-the-environment")
     auth.Store().set_api_key("ANTHROPIC_API_KEY", "sk-ant-saved")
     fhl_config.save_setting("mcp_servers", {"files": {"command": "x"}, "docs": {"url": "http://127.0.0.1:9/mcp"}})
-    skill = isolated_home / "skills" / "release"
+    skill = tmp_path / "home" / ".agents" / "skills" / "release"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: release\ndescription: Cut a release\n---\n")
     d = session.create(tmp_path, interactive=True)

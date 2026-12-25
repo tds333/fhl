@@ -26,8 +26,8 @@ def test_expand_substitutes_arguments_and_respects_taken_names():
     assert commands.expand(None, "/init", taken={"/init"}) is None
 
 
-def test_skills_are_slash_commands_by_name_and_read_first(tmp_path, isolated_home):
-    skill = isolated_home / "skills" / "deploy"
+def test_skills_are_slash_commands_by_name_and_read_first(tmp_path):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: Deploy\ndescription: ship it\n---\nSteps\n")
 
@@ -53,8 +53,8 @@ def test_project_skills_as_commands_need_trust(tmp_path, isolated_home):
     assert trusted is not None and "Use the `deploy` skill" in trusted
 
 
-def test_a_skill_named_in_the_middle_of_a_message_is_expanded(tmp_path, isolated_home):
-    skill = isolated_home / "skills" / "deploy"
+def test_a_skill_named_in_the_middle_of_a_message_is_expanded(tmp_path):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
 

@@ -10,7 +10,7 @@ boundary around fhl, and inside it every decision is the model's.
 - **For code you do not trust, use a container or a VM.** [container.md](container.md) has a Dockerfile
   and the commands to run fhl in it on your project, signed in, without the rest of your home directory.
 - **Repository content is untrusted input.** The first time you start fhl in a folder it asks whether you trust
-  it. `AGENTS.md` and project skills are loaded into the first message of a session **only** in a
+  it. `AGENTS.md`, `.agents/AGENTS.md` and project skills are loaded into the first message of a session **only** in a
   folder you have trusted. The model still reads whatever files and command output it asks for, and a hostile file
   or web page can try to steer it (prompt injection); without a sandbox, a steered model can do anything a command
   can.
