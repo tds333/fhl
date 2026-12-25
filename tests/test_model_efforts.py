@@ -108,7 +108,9 @@ def test_new_sessions_and_model_switches_get_an_effort_the_model_takes(tmp_path)
     assert fhl_config.model_changes({**cfg, "reasoning_effort": "xhigh"}, "kimi-k3.1-pro")["reasoning_effort"] == "max"
     assert "reasoning_effort" not in fhl_config.model_changes(cfg, "kimi-k2.7-code")  # set by the model
     assert fhl_config.model_efforts(cfg, "kimi-k2.7-code") == []
-    assert fhl_config.model_efforts({**cfg, "api_base": "http://127.0.0.1:4000/v1"}) == list(ui.EFFORTS)
+    assert fhl_config.model_efforts({**cfg, "api_base": "http://127.0.0.1:4000/v1"}) == list(
+        modelmetadata.DEFAULT_EFFORTS
+    )
 
 
 def test_catalog_sync_stores_the_levels_and_a_model_list_refresh_keeps_them(monkeypatch):
@@ -212,5 +214,7 @@ def test_mistral_small_2603_defaults_fit_without_changing_other_services(tmp_pat
     assert cfg["reasoning_effort"] == "high"
     cfg = fhl_config.new_config(tmp_path, interactive=False, overrides={**overrides, "reasoning_effort": "none"})
     assert cfg["reasoning_effort"] == "none"
-    assert fhl_config.model_efforts({**cfg, "api_base": "https://gateway.example/v1"}) == list(ui.EFFORTS)
+    assert fhl_config.model_efforts({**cfg, "api_base": "https://gateway.example/v1"}) == list(
+        modelmetadata.DEFAULT_EFFORTS
+    )
     assert fhl_config.model_efforts({**cfg, "api_base": "https://api.cortecs.ai/v1"}) == []

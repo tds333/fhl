@@ -94,15 +94,6 @@ def test_ui_renderer_helpers_and_spinner(tmp_path, monkeypatch):
     r = make_renderer(tmp_path)
     assert "Thinking" not in r.paint_spinner("x", "Thinking") or True
 
-    out = tmp_path / "cmd.out"
-    out.write_text("$ echo hi\n1\n2\n", encoding="utf-8")
-    r.tool_file = str(out)
-    assert r.output_so_far() == "1\n2\n"
-    r.tool_file = str(tmp_path / "missing")
-    assert r.output_so_far() == ""
-    r.tool_file = None
-    assert r.output_so_far() == ""
-
     inside = tmp_path / "inside.txt"
     inside.write_text("x")
     assert r.rel(str(tmp_path / "inside.txt")) == "inside.txt"

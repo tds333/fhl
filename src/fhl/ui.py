@@ -60,7 +60,6 @@ from fhl.runtime.workdir import resolve_workdir
 from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
 from fhl.terminal_theme import TerminalTheme
 
-EFFORTS = ("low", "medium", "high", "xhigh", "max")  # offered for a model whose levels are not known
 # the commands as /help groups them; the `/` menu lists them in this order
 COMMAND_GROUPS = [
     (
@@ -794,15 +793,6 @@ class Renderer:
         if self.phase == "thinking" and not self.heard and time.time() - self.phase_t0 > WAIT_NOTE_S:
             return f"Waiting for {self.server} to answer"
         return self.title or {"writing": "Writing"}.get(self.phase or "", "Thinking")
-
-    def output_so_far(self) -> str:
-        """All the running command has written, for ctrl+o."""
-        path = self.tool_file
-        try:
-            text = Path(path).read_text(encoding="utf-8", errors="replace") if path else ""
-        except OSError:
-            return ""
-        return text.split("\n", 1)[1] if text.startswith("$ ") and "\n" in text else text
 
     def output_head(self, limit: int) -> tuple[list[str], int]:
         """The first *limit* lines the running command has written and how many lines follow them, streamed in

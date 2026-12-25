@@ -89,7 +89,6 @@ def test_a_running_command_shows_its_name_not_its_output_until_ctrl_o(tmp_path):
         wait_until(lambda: "$ for i in 1 2 3 4 5 6" in plain(drv.app.activity()), what="the command line")
         shown = plain(drv.app.activity())
         assert "line6" not in shown  # the output stays in the log and for ctrl+o, not under the activity line
-        assert drv.app.renderer.output_so_far().splitlines()[:2] == ["line1", "line2"]
         drv.send("\x1b")
         drv.wait_idle()
         drv.quit()
@@ -122,11 +121,10 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
         daemon=True,
     )
     t.start()
-    wait_until(lambda: "first" in inputs.shown_so_far(chunks), what="the first line, before the end")
+    wait_until(lambda: "first" in b"".join(chunks).decode("utf-8", "replace"), what="the first line, before the end")
     assert box == []
     t.join(10)
-    assert box[0][0] == 0 and inputs.shown_so_far(chunks).split() == ["first", "second"]
-    assert inputs.shown_so_far([b"50%\r75%\r100%\ndone\n"]) == "100%\ndone\n"  # a progress bar as it stands
+    assert box[0][0] == 0 and b"".join(chunks).decode("utf-8", "replace").split() == ["first", "second"]
 
     tail = ["one", "two"]
     with create_pipe_input() as inp:

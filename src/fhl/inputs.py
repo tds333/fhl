@@ -555,13 +555,6 @@ def run_shell(
     return proc.returncode, truncate_middle(b"".join(chunks).decode("utf-8", "replace"), max_chars, None)
 
 
-def shown_so_far(chunks: list[bytes], limit: int = 200_000) -> str:
-    """The end of what a running command has written, as text, for its live tail: a line a progress bar redraws
-    with carriage returns as it now stands."""
-    text = b"".join(chunks[-200:])[-limit:].decode("utf-8", "replace").replace("\r\n", "\n")
-    return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n"))
-
-
 class OutputLines:
     """The text a running command has written, line by line as it comes. A newline ends a line and a carriage
     return starts the unfinished line again (a progress bar); a carriage return before a newline counts once.
