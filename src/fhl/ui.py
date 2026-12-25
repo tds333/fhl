@@ -56,6 +56,7 @@ from fhl import (
 from fhl import config as fhl_config
 from fhl.runtime import auth, providers
 from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part, plan_signs
+from fhl.runtime.workdir import resolve_workdir
 from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
 from fhl.terminal_theme import TerminalTheme
 
@@ -1830,12 +1831,13 @@ class Interactive:
         self.agent.login_hint = "/login"  # a failed sign-in is fixed from here, without leaving
         self.agent.observer = self.observe
         self.agent.steerable = True  # someone types here: a message can steer a running response
-        hooks.attach(self.agent, session_dir, self.cwd)
+        workdir = _session_workdir(session_dir, self.cwd)
+        hooks.attach(self.agent, session_dir, workdir)
         self.resumed = bool(self.agent.start())
         self.fresh = not self.resumed or not self.agent.items
-        self.renderer.workdir = Path(self.agent.cfg.get("workdir") or self.cwd)
+        self.renderer.workdir = workdir
         self.renderer.server = urlparse_host(self.agent.cfg.get("api_base"))
-        self.snaps = Snapshots(session_dir, Path(self.agent.cfg.get("workdir") or self.cwd))
+        self.snaps = Snapshots(session_dir, workdir)
         self.snap_warned = False
         self._said, self._said_at = "", -1  # the reply being streamed, and the items before it
         self.status_cmd.trigger()
@@ -4296,6 +4298,15 @@ class JsonEvents:
 JSON_SCHEMA = 1  # of the events `-p --json` prints; raised when an event changes its meaning or loses a field
 
 
+def _session_workdir(session_dir: Path, fallback: Path | None = None) -> Path:
+    """The workdir in config.json before Agent.start() loads it, so hooks can run first with the right directory."""
+    try:
+        saved = json.loads((session_dir / "config.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        saved = {}
+    return resolve_workdir(saved if isinstance(saved, dict) else {}, fallback)
+
+
 def run_headless(
     session_dir: Path,
     *,
@@ -4309,11 +4320,7 @@ def run_headless(
     agent = Agent(session_dir)
     agent.log_to_stderr = False
     # Agent.__init__ starts with a null workdir (the process cwd) until start()/run() reads config.json.
-    try:
-        saved_cfg = json.loads((session_dir / "config.json").read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        saved_cfg = {}
-    workdir = Path((saved_cfg.get("workdir") if isinstance(saved_cfg, dict) else None) or Path.cwd())
+    workdir = _session_workdir(session_dir)
     hooks.attach(agent, session_dir, workdir)
     renderer: Any = (
         JsonEvents(json_out)

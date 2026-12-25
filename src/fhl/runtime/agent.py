@@ -413,9 +413,6 @@ def _tool_specs(user: str, workdir: Path) -> list[dict[str, Any]]:
     ]
 
 
-TOOLS: list[dict[str, Any]] = tool_specs("root")
-
-
 # ----------------------------------------------------------------------------------------------------------------- #
 def now() -> float:
     return time.time()

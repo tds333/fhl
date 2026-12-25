@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fhl import safepath, session
+from fhl.runtime.workdir import resolve_workdir
 
 TIMEOUT_S = 30
 # Left out of snapshots: a file larger than this (data, media, archives: rarely what a turn edits, and copying them
@@ -379,7 +380,9 @@ class Snapshots:
                 cfg = json.loads((index.parent / "config.json").read_text(encoding="utf-8"))
             except OSError, ValueError:
                 continue
-            if Path(cfg.get("workdir") or "/").resolve() != self.workdir.resolve():
+            recorded = session.info(index.parent).get("cwd")
+            fallback = Path(recorded) if isinstance(recorded, str) and recorded else None
+            if resolve_workdir(cfg, fallback) != self.workdir.resolve():
                 continue
             for other in others:
                 if other.get("owner") != index.parent.name or other.get("commit") in {e["commit"] for e in entries}:

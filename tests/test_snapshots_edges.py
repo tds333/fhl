@@ -167,6 +167,50 @@ def test_plan_detects_overlapping_session_and_ignores_bad_entries(tmp_path):
         snap.plan(entries)
 
 
+def other_session(root, name, recorded):
+    d = root / name
+    d.mkdir()
+    (d / "snapshots.json").write_text(
+        json.dumps([{"owner": name, "commit": "other", "time": 5, "end_time": 30}]), encoding="utf-8"
+    )
+    (d / "config.json").write_text(json.dumps({"workdir": None}), encoding="utf-8")
+    (d / "session.json").write_text(json.dumps({"cwd": str(recorded)}), encoding="utf-8")
+    return d
+
+
+def test_plan_detects_overlap_when_the_other_session_has_no_workdir(tmp_path, monkeypatch):
+    snap = make_snap(tmp_path)
+    root = snap.index.parent.parent
+    snap.index = root / "mine" / "snapshots.json"
+    snap.index.parent.mkdir(parents=True)
+    snap.workdir = root / "work"
+    snap.workdir.mkdir(exist_ok=True)
+    launch = root / "launch"
+    launch.mkdir()
+    monkeypatch.chdir(launch)  # not the folder the other session worked in
+    other_session(root, "overlap", snap.workdir)
+
+    entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
+    with pytest.raises(snapshots.SnapshotError, match="Another session overlapped"):
+        snap.plan(entries)
+
+
+def test_plan_ignores_other_session_without_workdir_in_a_different_recorded_folder(tmp_path, monkeypatch):
+    snap = make_snap(tmp_path)
+    root = snap.index.parent.parent
+    snap.index = root / "mine" / "snapshots.json"
+    snap.index.parent.mkdir(parents=True)
+    snap.workdir = root / "work"
+    snap.workdir.mkdir(exist_ok=True)
+    monkeypatch.chdir(snap.workdir)  # the reader's cwd must not stand in for the other session's folder
+    other_session(root, "elsewhere", root / "somewhere-else")
+
+    snap._commit = lambda *a: "now"
+    snap._git = lambda *a: ""
+    entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
+    assert snap.plan(entries) == ("now", [])
+
+
 def test_undo_restore_require_end_and_clear_dir(tmp_path):
     snap = make_snap(tmp_path)
     snap.entries = lambda: [{"commit": "c"}]

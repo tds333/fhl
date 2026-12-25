@@ -23,7 +23,6 @@ def outputs(h):
 def test_the_tool_is_bash_with_a_command_description_and_timeout(tmp_path):
     bash = runtime.tool_specs("root")[0]
     assert sorted(bash["parameters"]["properties"]) == ["command", "description", "timeout_s"]
-    assert runtime.tool_specs("root") == runtime.TOOLS
     h = make_session(tmp_path, "http://127.0.0.1:1", sandbox="workspace-write", approval="on-request")
     agent = load_runtime(h).Agent(h)
     agent.load_config()
