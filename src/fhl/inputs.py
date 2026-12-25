@@ -349,6 +349,30 @@ SHELL_BUILTINS = frozenset(
         "wait",
     }
 )
+SHELL_KEYWORDS = frozenset(
+    {
+        "!",
+        "case",
+        "coproc",
+        "do",
+        "done",
+        "elif",
+        "else",
+        "esac",
+        "fi",
+        "for",
+        "function",
+        "if",
+        "in",
+        "select",
+        "then",
+        "time",
+        "until",
+        "while",
+        "{",
+        "}",
+    }
+)
 _SHELL_WORD = re.compile(r"[^\w@%+=:,./-]")
 _commands_cache: tuple[str, float, list[str]] = ("", 0.0, [])
 
@@ -358,13 +382,27 @@ def shell_escape(word: str) -> str:
     return _SHELL_WORD.sub(r"\\\g<0>", word)
 
 
+def shell_escape_path(path: str) -> str:
+    """A path escaped for insertion, keeping a leading ~ or ~user active for the shell to expand."""
+    if path.startswith("~"):
+        cut = path.find("/")
+        if cut >= 0:
+            return path[: cut + 1] + shell_escape(path[cut + 1 :])
+        return path if path == "~" else shell_escape(path)
+    return shell_escape(path)
+
+
 def shell_commands() -> list[str]:
-    """Executable names on PATH and the shell builtins, sorted; rescanned when PATH changes or after 15 seconds."""
+    """Executable names on PATH, shell builtins, keywords and exported functions, sorted; rescanned when PATH
+    changes or after 15 seconds."""
     global _commands_cache
     path = os.environ.get("PATH", "")
     now = time.time()
     if path != _commands_cache[0] or now - _commands_cache[1] > 15:
-        names = set(SHELL_BUILTINS)
+        names = set(SHELL_BUILTINS) | set(SHELL_KEYWORDS)
+        for key in os.environ:
+            if key.startswith("BASH_FUNC_") and key.endswith("%%"):
+                names.add(key.removeprefix("BASH_FUNC_").removesuffix("%%"))
         for directory in path.split(os.pathsep):
             if not directory:
                 continue
@@ -418,7 +456,7 @@ def shell_context(before: str) -> tuple[str, str, int] | None:
                 words.append("".join(cur))
                 cur, word_start = [], None
             words = []
-        elif ch.isspace():
+        elif ch.isspace() or ch in "<>":
             if word_start is not None:
                 words.append("".join(cur))
                 cur, word_start = [], None
@@ -428,7 +466,11 @@ def shell_context(before: str) -> tuple[str, str, int] | None:
             cur.append(ch)
     if word_start is None:
         return None
-    return (words[0] if words else ""), "".join(cur), len(text) - word_start
+    command = next(
+        (word for word in words if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", word)),
+        "",
+    )
+    return command, "".join(cur), len(text) - word_start
 
 
 def shell_paths(
@@ -456,14 +498,13 @@ def shell_paths(
             continue
         try:
             is_dir = entry.is_dir(follow_symlinks=True)
-            executable = is_dir or os.access(entry.path, os.X_OK)
         except OSError:
             continue
         if dirs_only and not is_dir:
             continue
-        if executable_only and not executable:
+        if executable_only and not is_dir and not os.access(entry.path, os.X_OK):
             continue
-        insert = head + shell_escape(name) + ("/" if is_dir else " ")
+        insert = shell_escape_path(head) + shell_escape(name) + ("/" if is_dir else " ")
         label = head + name + ("/" if is_dir else "")
         found.append((not is_dir, name, is_dir, insert, label))
     found.sort(key=lambda x: (x[0], x[1].lower(), x[1]))

@@ -283,6 +283,10 @@ def test_bang_completion_takes_tab_and_enter_still_runs_the_command(tmp_path, mo
         drv.send("\t")
         wait_until(lambda: drv.prompt.menu_visible(), what="the shell completion menu on Tab")
         assert [c[1] for c in drv.prompt.menu] == ["echo", "echelon"]
+        drv.send("\x1b")
+        wait_until(lambda: not drv.prompt.menu_visible(), what="the completion menu closed")
+        drv.send("\t")
+        wait_until(lambda: drv.prompt.menu_visible(), what="the completion menu reopened on Tab")
         drv.send("\t")
         wait_until(lambda: drv.prompt.buffer.text == "!echo ", what="the completed command")
         drv.send("complete-me\r")

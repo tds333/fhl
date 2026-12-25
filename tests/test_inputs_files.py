@@ -90,6 +90,9 @@ def test_shell_completion_helpers_for_commands_paths_and_context(tmp_path, monke
     assert inputs.shell_context("!cat src/ma") == ("cat", "src/ma", 6)
     assert inputs.shell_context("!cat my\\ fi") == ("cat", "my fi", 6)
     assert inputs.shell_context("!cat 'my fi") == ("cat", "my fi", 6)
+    assert inputs.shell_context("!cat >ou") == ("cat", "ou", 2)
+    assert inputs.shell_context("!FOO=1 ec") == ("", "ec", 2)
+    assert inputs.shell_context("!FOO=1 cat fi") == ("cat", "fi", 2)
     assert inputs.shell_escape("my file") == "my\\ file"
 
     bin_dir = tmp_path / "bin"
@@ -97,9 +100,16 @@ def test_shell_completion_helpers_for_commands_paths_and_context(tmp_path, monke
     (bin_dir / "fhl-test-command").write_text("")
     (bin_dir / "fhl-test-command").chmod(0o755)
     (bin_dir / "not-executable").write_text("")
+    monkeypatch.setenv("BASH_FUNC_fhltest%%", "() { :; }")
     monkeypatch.setenv("PATH", str(bin_dir))
     commands = inputs.shell_commands()
-    assert "fhl-test-command" in commands and "not-executable" not in commands and "cd" in commands
+    assert (
+        "fhl-test-command" in commands
+        and "not-executable" not in commands
+        and "cd" in commands
+        and "if" in commands
+        and "fhltest" in commands
+    )
 
     work = tmp_path / "work"
     (work / "src").mkdir(parents=True)
@@ -108,6 +118,11 @@ def test_shell_completion_helpers_for_commands_paths_and_context(tmp_path, monke
     (work / "src" / ".hidden").write_text("")
     (work / "run.sh").write_text("")
     (work / "run.sh").chmod(0o755)
+    (work / "my dir").mkdir()
+    (work / "my dir" / "fi le.txt").write_text("")
+    assert inputs.shell_escape_path("my dir/") == "my\\ dir/"
+    assert inputs.shell_escape_path("~/my dir/") == "~/my\\ dir/"
+    assert [m[0] for m in inputs.shell_paths("my dir/fi", work)] == ["my\\ dir/fi\\ le.txt "]
     assert [m[0] for m in inputs.shell_paths("src/", work)] == ["src/main.py ", "src/my\\ file.txt "]
     assert inputs.shell_paths("src/.", work)[0][0] == "src/.hidden "
     assert [m[0] for m in inputs.shell_paths("src/", work, dirs_only=True)] == []

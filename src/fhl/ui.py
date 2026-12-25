@@ -1607,6 +1607,7 @@ class ShellStream:
         self.chunks: list[bytes] | None = None  # the run's growing list, as last seen
         self.fed = 0  # of it, chunks taken so far
         self.printed = 0  # complete lines printed inline
+        self.inline_partial: str | None = None  # the unfinished line already on the inline screen
         self.final: tuple[list[str], str] | None = None
         self.head = Text(" ! ", style="shell.bold")
         self.head.append(clean(command), style="shell")
@@ -1636,12 +1637,36 @@ class ShellStream:
             self.block.changed()
         else:
             self._print_complete()
+            if self.out.partial and self.out.partial != self.inline_partial:
+                self._show_inline(self.out.partial, False)
+
+    def _show_inline(self, line: str, newline: bool) -> None:
+        """Show *line* inline, replacing the unfinished line already printed when there is one."""
+        out = Text()
+        old = self.inline_partial
+        if old is not None:
+            self.r.c.file.write("\r")  # Rich strips carriage returns from printed text
+        out.append_text(self.r.elbow([line], "dim", self.indent))
+        if old is not None:
+            pad = max(tui.get_cwidth(old) - tui.get_cwidth(line), 0)
+            if pad:
+                out.append(" " * pad)
+        self.r.c.print(out, end="\n" if newline else "")
+        self.inline_partial = None if newline else line
+        if not newline:
+            self.r.c.file.flush()
 
     def _print_complete(self) -> None:
         lines = self.out.lines
-        if len(lines) > self.printed:
-            new, self.printed = lines[self.printed :], len(lines)
+        if len(lines) <= self.printed:
+            return
+        new, self.printed = lines[self.printed :], len(lines)
+        if self.inline_partial is None:
             self.r.c.print(self.r.elbow(new, "dim", self.indent))
+            return
+        self._show_inline(new[0], True)  # replaces the unfinished line it ended
+        if len(new) > 1:
+            self.r.c.print(self.r.elbow(new[1:], "dim", self.indent))
 
     def _build(self) -> Text | None:
         if self.final is not None:
@@ -1666,25 +1691,40 @@ class ShellStream:
         else:
             self._print_complete()
             if self.out.partial:
-                self.r.c.print(self.r.elbow([self.out.partial], "dim", self.indent))
+                self._show_inline(self.out.partial, True)
                 self.out.partial = ""
+            elif self.inline_partial is not None:
+                self._show_inline(self.inline_partial, True)
 
     def finish(self, output: str, status: str = "") -> None:
-        """The command ended with *output* (as returned, possibly middle-truncated) and *status* if it failed."""
+        """The command ended with *status* if it failed. *output* is the shared return value; the display uses
+        the normalized full stream so a progress bar stays one line and ctrl+o has all of it."""
         self.out.finish()
+        body = "\n".join(self.out.shown())
+        if not body and output:  # direct use without feed()
+            parsed = inputs.OutputLines()
+            parsed.feed(output.encode(), final=True)
+            body = "\n".join(parsed.shown())
+        lines = body.rstrip("\n").splitlines()
         if self.block is not None:
-            self.final = output.rstrip("\n").splitlines(), status
+            self.final = lines, status
             self.block.changed()
         else:
-            self._print_complete()
-            if self.out.partial:
-                self.r.c.print(self.r.elbow([self.out.partial], "dim", self.indent))
-                self.out.partial = ""
-            if not self.printed and not output.rstrip("\n"):
+            if not self.out.lines and not self.out.partial and self.inline_partial is None and lines:
+                for line in lines:
+                    self._show_inline(line, True)
+            else:
+                self._print_complete()
+                if self.out.partial:
+                    self._show_inline(self.out.partial, True)
+                    self.out.partial = ""
+                elif self.inline_partial is not None:
+                    self._show_inline(self.inline_partial, True)
+            if not self.printed and not lines and self.inline_partial is None:
                 self.r.c.print(self.r.elbow(["(no output)"], "dim", self.indent))
             if status:
                 self.r.c.print(self.r.status_text(status, self.indent))
-        self.r.last_output = (self.head, output)
+        self.r.last_output = (self.head, body)
 
 
 class Interactive:
@@ -2409,7 +2449,7 @@ class Interactive:
                 # (it has no keyboard: an editor or a password prompt waits until Esc)
                 chunks: list[bytes] = []
                 stream = self.renderer.shell_stream(command)
-                stop = threading.Event()
+                stop, finished = threading.Event(), threading.Event()
 
                 def follow() -> None:
                     while not stop.wait(0.05):
@@ -2418,24 +2458,37 @@ class Interactive:
                         except Exception:  # noqa: BLE001  (a display glitch must not stop the command)
                             return
 
+                def work() -> tuple[int, str]:
+                    try:
+                        return inputs.run_shell(command, self.cwd, limit, started=procs.append, output=chunks)
+                    finally:
+                        finished.set()
+
                 follower = threading.Thread(target=follow, name="fhl-shell-output", daemon=True)
                 follower.start()
                 try:
-                    done, got = self.wait(
-                        f"Running {command.splitlines()[0][:48]}",
-                        lambda: inputs.run_shell(command, self.cwd, limit, started=procs.append, output=chunks),
-                    )
-                finally:
+                    done, got = self.wait(f"Running {command.splitlines()[0][:48]}", work)
+                except BaseException:
                     stop.set()
+                    if procs:
+                        inputs.stop_shell(procs[0])
+                        finished.wait(2)
                     follower.join()
-                stream.feed(chunks)
+                    stream.feed(chunks)
+                    stream.stop()
+                    raise
+                stop.set()
                 if not done:
                     if procs:
                         inputs.stop_shell(procs[0])
+                        finished.wait(2)
+                    follower.join()
                     stream.feed(chunks)
                     stream.stop()
                     self.renderer.notice(f"stopped: {command.splitlines()[0][:60]}", "warn")
                     return
+                follower.join()
+                stream.feed(chunks)
                 rc, output = got
                 stream.finish(output, "" if rc == 0 else f"exit {rc}")
         except KeyboardInterrupt:

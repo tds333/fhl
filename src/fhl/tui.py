@@ -953,7 +953,7 @@ class InputArea:
     # ---- state ------------------------------------------------------------------------------------------------- #
     def read(self, prefill: str = "") -> str:
         self.buffer.reset(Document(prefill, len(prefill)))
-        self.menu_closed, self.help = False, False
+        self.menu_closed = False
         self._text_changed()
         if self.finding:
             self.end_find()
@@ -1099,8 +1099,11 @@ class InputArea:
 
     def _text_changed(self) -> None:
         self.menu_closed = False
-        self.help = False
         # Shell completions are only offered on Tab: a menu opening over a finished !command swallowed Enter.
+        if self.shell_mode():
+            self.menu, self.menu_at = [], 0
+            self.menu_kind, self.menu_span = "", 0
+            return
         self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor, shell=False), 0
 
     def _suggest(self, before: str, *, shell: bool = True) -> list[tuple[str, str, str]]:
@@ -1158,7 +1161,14 @@ class InputArea:
         insert = self.menu[self.menu_at][0]
         before = self.buffer.document.text_before_cursor
         span = getattr(self, "menu_span", 0)
-        token = before[-span:] if span else before if insert.startswith("/") else before.split()[-1]
+        raw = before[-span:] if span else ""
+        token = raw if span else before if insert.startswith("/") else before.split()[-1]
+        if (
+            getattr(self, "menu_kind", "") == "shell"
+            and raw[:1] in ("'", '"')
+            and self.buffer.document.text_after_cursor.startswith(raw[0])
+        ):
+            self.buffer.delete(1)  # the closing quote of the word being replaced
         self.buffer.delete_before_cursor(len(token))
         self.buffer.insert_text(insert)
         self.menu_closed = not insert.endswith("/")
@@ -1265,6 +1275,7 @@ class InputArea:
 
         @kb.add("tab", filter=~menu & typing & Condition(self.shell_mode))
         def _(event: Any) -> None:
+            self.menu_closed = False
             self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor), 0
             if not self.menu:
                 self.menu_kind, self.menu_span = "", 0
@@ -1382,7 +1393,7 @@ class InputArea:
             else:
                 self.app.exit(exception=EOFError())
 
-        @kb.add("?", filter=empty & typing & ~Condition(lambda: self.vim and not vi_insert()))
+        @kb.add("?", filter=(empty | helping) & typing & ~Condition(lambda: self.vim and not vi_insert()))
         def _(event: Any) -> None:
             self.help = not self.help
             self.help_page = 0

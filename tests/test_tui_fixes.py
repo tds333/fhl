@@ -175,8 +175,34 @@ def test_your_own_command_progress_bar_updates_in_place_above():
     stream.feed(b"75%\r")
     text = "\n".join(log.lines)
     assert "50%" not in text and text.count("75%") == 1
-    stream.finish("75%\n", "")
-    assert "\n".join(log.lines).count("75%") == 1
+    stream.feed(b"100%\ndone\n")
+    stream.finish("50%\r75%\r100%\ndone\n", "")
+    text = "\n".join(log.lines)
+    assert text.count("100%") == 1 and "done" in text and "50%" not in text and "75%" not in text
+
+
+def test_your_own_command_streams_partial_and_progress_inline():
+    buf = io.StringIO()
+    console = Console(file=buf, force_terminal=False, width=100, height=40, highlight=False)
+    r = ui.Renderer(console, live=True, draw_spinner=False)
+    stream = r.shell_stream("prog")
+    stream.feed(b"50%\r")
+    assert "50%" in buf.getvalue()
+    stream.feed(b"75%\r")
+    assert "75%" in buf.getvalue()
+    stream.feed(b"100%\ndone\n")
+    stream.finish("50%\r75%\r100%\ndone\n", "")
+    text = buf.getvalue()
+    assert text.count("100%") == 1 and text.count("done") == 1 and "75%" in text and "\r" in text
+
+
+def test_full_screen_final_output_uses_the_full_stream_not_the_truncated_copy():
+    r, log, _ = screen()
+    stream = r.shell_stream("big")
+    stream.feed(b"one\ntwo\n")
+    stream.finish("one\n…[999 chars truncated]…\ntwo\n", "")
+    text = "\n".join(log.lines)
+    assert "one" in text and "two" in text and "truncated" not in text
 
 
 def test_ctrl_o_shows_a_folded_own_command_whole_and_folds_it_back():
@@ -977,6 +1003,43 @@ def test_the_model_picker_accepts_a_display_name_without_offering_it_as_unlisted
         assert not any("did not list" in detail for _, detail in renders[-1][0])
         drv.send("\r")
         wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_question_mark_toggles_the_shortcuts_and_typing_leaves_them_open(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        drv.send("?")
+        wait_until(lambda: drv.prompt.help, what="the shortcuts")
+        drv.send("hello")
+        wait_until(lambda: drv.prompt.buffer.text == "hello", what="the typing")
+        assert drv.prompt.help  # typing keeps the shortcuts open
+        drv.send("?")
+        wait_until(lambda: not drv.prompt.help, what="the shortcuts closed")
+        assert drv.prompt.buffer.text == "hello"  # the toggle was not typed
+        drv.send("?")
+        wait_until(lambda: drv.prompt.buffer.text == "hello?", what="a typed question mark")
+        assert not drv.prompt.help
+        drv.send("\x03")
+        wait_until(lambda: not drv.prompt.buffer.text, what="the input cleared")
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_shortcuts_stay_open_after_a_command_runs(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        drv.send("?")
+        wait_until(lambda: drv.prompt.help, what="the shortcuts")
+        drv.send("/status\r")
+        wait_until(lambda: "model calls 0" in drv.out, what="the command output")
+        wait_until(lambda: drv.prompt.app.is_running, what="the input again")
+        assert drv.prompt.help  # running a command does not close the shortcuts
+        drv.send("?")
+        wait_until(lambda: not drv.prompt.help, what="the shortcuts closed")
         drv.quit()
     finally:
         srv.close()

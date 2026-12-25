@@ -398,6 +398,19 @@ def test_shell_input_completes_commands_paths_variables_and_replaces_only_the_wo
     area._accept_menu()
     assert area.buffer.text == "!cd src/" and not area.menu_closed
 
+    area.menu = area._suggest('!cat "src/ma')
+    area.buffer.set_document(Document('!cat "src/ma"', len('!cat "src/ma')))
+    area._accept_menu()
+    assert area.buffer.text == "!cat src/main.py "
+
+    from prompt_toolkit.history import InMemoryHistory
+
+    area.buffer = tui.InputBuffer(history=InMemoryHistory())
+    area.buffer.set_document(Document("!cat @ma", len("!cat @ma")))
+    area.menu, area.menu_kind, area.menu_span = [("stale", "stale", "")], "shell", 3
+    area._text_changed()
+    assert area.menu == [] and area.menu_kind == "" and area.menu_span == 0
+
 
 def test_input_hints_menu_help_suggest_and_ago(monkeypatch):
     from prompt_toolkit.enums import EditingMode
