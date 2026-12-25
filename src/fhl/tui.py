@@ -1562,12 +1562,12 @@ class InputArea:
                     filter=Condition(lambda: self.help and not self.menu_visible()),
                 ),
                 ConditionalContainer(
-                    Window(FormattedTextControl(lambda: _pt(self._status_row())), height=1, wrap_lines=False),
-                    filter=Condition(lambda: bool(self._status_line()) and not self.menu_visible() and not self.help),
-                ),
-                ConditionalContainer(
                     Window(height=1),
                     filter=Condition(lambda: self.help and not self.menu_visible()),
+                ),
+                ConditionalContainer(
+                    Window(FormattedTextControl(lambda: _pt(self._status_row())), height=1, wrap_lines=False),
+                    filter=Condition(lambda: bool(self._status_line()) and not self.menu_visible()),
                 ),
                 ConditionalContainer(
                     Window(FormattedTextControl(lambda: _pt(self._footer())), height=1),
@@ -1621,7 +1621,7 @@ class InputArea:
                     key, what = SHORTCUTS[i]
                     line += [("class:key", "  " + pad(key, key_w)), ("class:dim", pad(what, what_w))]
             lines.append(line)
-        available = max(2, _rows(self.app) - 6 - (2 if self.host.busy else 0))
+        available = max(2, _rows(self.app) - 6 - (1 if self._status_line() else 0) - (2 if self.host.busy else 0))
         paged = len(lines) > available
         count = available - 1 if paged else available
         pages = max(1, (len(lines) + count - 1) // count)
