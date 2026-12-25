@@ -95,6 +95,25 @@ def test_output_lines_reads_split_bytes_progress_and_the_unfinished_line():
     assert out.shown() == ["hé", "100%", "next"]
 
 
+def test_run_shell_uses_the_models_non_login_shell_with_sh_fallback(tmp_path, monkeypatch):
+    calls = []
+
+    class Proc:
+        returncode = 0
+
+        def __init__(self):
+            chunks = [b"hi", b""]
+            self.stdout = SimpleNamespace(read1=lambda n: chunks.pop(0))
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(inputs.shellenv, "command_shell", lambda: "/bin/sh")
+    monkeypatch.setattr(inputs.subprocess, "Popen", lambda argv, **kw: calls.append(argv) or Proc())
+    assert inputs.run_shell("echo hi", tmp_path) == (0, "hi")
+    assert calls == [["/bin/sh", "-c", "echo hi"]]
+
+
 def test_run_shell_and_stop_shell_edges(tmp_path, monkeypatch):
     class Proc:
         pid = 42
