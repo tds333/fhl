@@ -346,6 +346,59 @@ def test_copy_to_clipboard_fallback_and_programs(monkeypatch):
     assert ssh_out.writes
 
 
+def test_shell_input_completes_commands_paths_variables_and_replaces_only_the_word(tmp_path, monkeypatch):
+    from prompt_toolkit.buffer import Buffer
+    from prompt_toolkit.document import Document
+    from prompt_toolkit.enums import EditingMode
+
+    from fhl import inputs
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "main.py").write_text("")
+    (tmp_path / "src" / "my file.txt").write_text("")
+    (tmp_path / "run.sh").write_text("")
+    (tmp_path / "run.sh").chmod(0o755)
+    monkeypatch.setattr(inputs, "shell_commands", lambda: ["echo", "git", "python"])
+    monkeypatch.setenv("HOME", "/home/someone")
+
+    app = SimpleNamespace(
+        output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=80, rows=30)),
+        invalidate=lambda: None,
+        editing_mode=EditingMode.EMACS,
+    )
+    area: Any = object.__new__(tui.InputArea)
+    area.app = app
+    area.host = SimpleNamespace(busy=False)
+    area.commands = {}
+    area.files = SimpleNamespace(root=tmp_path, matches=lambda q, n: [])
+    area.needs_arg = set()
+    area.buffer = Buffer()
+    area.menu = []
+    area.menu_at = 0
+    area.menu_closed = False
+
+    assert area._suggest("!py") == [("python ", "python", "")]
+    assert area._suggest("!!gi")[0][0] == "git "
+    assert area._suggest("!echo hi; py")[0][0] == "python "
+    assert [c[0] for c in area._suggest("!cat src/")] == ["src/main.py ", "src/my\\ file.txt "]
+    assert area._suggest("!cat src/my")[0][0] == "src/my\\ file.txt "
+    assert area._suggest("!./ru")[0][0] == "./run.sh "
+    assert area._suggest("!cd sr") == [("src/", "src/", "folder")]
+    assert any(c[0] == "$HOME " for c in area._suggest("!echo $HO"))
+    assert area._suggest("!cat -n") == []
+
+    area.menu = area._suggest("!cat src/ma")
+    assert area.menu_kind == "shell" and area.menu[0][0] == "src/main.py "
+    area.buffer.set_document(Document("!cat src/ma", len("!cat src/ma")))
+    area._accept_menu()
+    assert area.buffer.text == "!cat src/main.py " and area.menu_closed
+
+    area.menu = area._suggest("!cd sr")
+    area.buffer.set_document(Document("!cd sr", len("!cd sr")))
+    area._accept_menu()
+    assert area.buffer.text == "!cd src/" and not area.menu_closed
+
+
 def test_input_hints_menu_help_suggest_and_ago(monkeypatch):
     from prompt_toolkit.enums import EditingMode
 

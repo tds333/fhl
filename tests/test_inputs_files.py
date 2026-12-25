@@ -82,6 +82,43 @@ def test_clipboard_image_macos_wayland_x11_and_errors(tmp_path, monkeypatch):
     assert inputs.clipboard_image() is None
 
 
+def test_shell_completion_helpers_for_commands_paths_and_context(tmp_path, monkeypatch):
+    assert inputs.shell_context("word") is None and inputs.shell_context("!") is None
+    assert inputs.shell_context("!ec") == ("", "ec", 2)
+    assert inputs.shell_context("!!ec") == ("", "ec", 2)
+    assert inputs.shell_context("!echo hi; ec") == ("", "ec", 2)
+    assert inputs.shell_context("!cat src/ma") == ("cat", "src/ma", 6)
+    assert inputs.shell_context("!cat my\\ fi") == ("cat", "my fi", 6)
+    assert inputs.shell_context("!cat 'my fi") == ("cat", "my fi", 6)
+    assert inputs.shell_escape("my file") == "my\\ file"
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "fhl-test-command").write_text("")
+    (bin_dir / "fhl-test-command").chmod(0o755)
+    (bin_dir / "not-executable").write_text("")
+    monkeypatch.setenv("PATH", str(bin_dir))
+    commands = inputs.shell_commands()
+    assert "fhl-test-command" in commands and "not-executable" not in commands and "cd" in commands
+
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "main.py").write_text("")
+    (work / "src" / "my file.txt").write_text("")
+    (work / "src" / ".hidden").write_text("")
+    (work / "run.sh").write_text("")
+    (work / "run.sh").chmod(0o755)
+    assert [m[0] for m in inputs.shell_paths("src/", work)] == ["src/main.py ", "src/my\\ file.txt "]
+    assert inputs.shell_paths("src/.", work)[0][0] == "src/.hidden "
+    assert [m[0] for m in inputs.shell_paths("src/", work, dirs_only=True)] == []
+    assert [m[0] for m in inputs.shell_paths("sr", work, dirs_only=True)] == ["src/"]
+    assert [m[0] for m in inputs.shell_paths("./ru", work, executable_only=True)] == ["./run.sh "]
+    assert [m[0] for m in inputs.shell_paths("sr", work, executable_only=True)] == ["src/"]
+
+    monkeypatch.setenv("FHL_TEST_VAR", "1")
+    assert "$FHL_TEST_VAR " in inputs.shell_envs("$FHL_TEST") and inputs.shell_envs("$FHL_TEST_") == ["$FHL_TEST_VAR "]
+
+
 def test_output_lines_reads_split_bytes_progress_and_the_unfinished_line():
     out = inputs.OutputLines()
     encoded = "hé".encode()

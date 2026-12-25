@@ -270,6 +270,29 @@ def test_bang_shares_output_and_double_bang_does_not(tmp_path):
     assert not any("private-output" in t for t in texts)
 
 
+def test_bang_completion_takes_tab_and_enter_still_runs_the_command(tmp_path, monkeypatch):
+    srv = FakeResponses([[say("Seen.")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        monkeypatch.setattr(inputs, "shell_commands", lambda: ["echo", "echelon", "other"])
+        drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
+        drv.send("!ec")
+        wait_until(lambda: drv.prompt.buffer.text == "!ec", what="the typed command")
+        assert not drv.prompt.menu_visible()  # typing alone does not open the shell menu
+        drv.send("\t")
+        wait_until(lambda: drv.prompt.menu_visible(), what="the shell completion menu on Tab")
+        assert [c[1] for c in drv.prompt.menu] == ["echo", "echelon"]
+        drv.send("\t")
+        wait_until(lambda: drv.prompt.buffer.text == "!echo ", what="the completed command")
+        drv.send("complete-me\r")
+        wait_until(lambda: "complete-me" in drv.out, what="the command output")
+        drv.wait_idle()
+        drv.quit()
+    finally:
+        srv.close()
+
+
 def test_an_image_path_in_a_message_is_attached(tmp_path):
     (tmp_path / "shot.png").write_bytes(PNG)
     srv = FakeResponses([[say("A screenshot.")]])

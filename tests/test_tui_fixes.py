@@ -179,16 +179,32 @@ def test_your_own_command_progress_bar_updates_in_place_above():
     assert "\n".join(log.lines).count("75%") == 1
 
 
+def test_ctrl_o_shows_a_folded_own_command_whole_and_folds_it_back():
+    r, log, logc = screen(height=20)
+    stream = r.shell_stream("seq")
+    body = "\n".join(str(i) for i in range(1, 101)) + "\n"
+    stream.feed(body.encode())
+    stream.finish(body, "")
+    assert "… +81 lines (ctrl+o for all of it)" in "\n".join(log.lines)
+    r.expanded = True
+    logc.reflow(r.c.width, force=True)
+    lines = [line.strip() for line in log.lines]
+    assert "… +81 lines" not in "\n".join(log.lines) and all(str(i) in lines for i in range(1, 101))
+    r.expanded = False
+    logc.reflow(r.c.width, force=True)
+    assert "… +81 lines (ctrl+o for all of it)" in "\n".join(log.lines)
+
+
 def test_your_own_long_command_folds_above_as_it_runs_and_stays_folded():
     r, log, _ = screen(height=20)
     stream = r.shell_stream("seq")
     body = "\n".join(str(i) for i in range(1, 101)) + "\n"
     stream.feed(body.encode())
     text = "\n".join(log.lines)
-    assert "… +81 lines" in text and "1" in text and "100" in text
+    assert "… +81 lines" in text and "ctrl+o" not in text and "1" in text and "100" in text
     stream.finish(body, "")
     text = "\n".join(log.lines)
-    assert text.count("… +81 lines") == 1 and " ! seq" in text
+    assert text.count("… +81 lines (ctrl+o for all of it)") == 1 and " ! seq" in text
 
 
 def test_bang_command_shows_its_output_while_it_runs_and_only_once(tmp_path):

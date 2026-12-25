@@ -1457,10 +1457,14 @@ class Renderer:
         out.append(clean(status), style="err")
         return out
 
-    def output_text(self, lines: list[str], status: str = "", indent: str = INDENT, keep: int = 6) -> Text:
+    def output_text(
+        self, lines: list[str], status: str = "", indent: str = INDENT, keep: int = 6, *, hint: bool = True
+    ) -> Text:
         if len(lines) > keep:
             head, tail = keep // 2, keep - keep // 2 - 1
-            more = f"… +{len(lines) - head - tail} lines" + (" (ctrl+o for all of it)" if self.live_blocks else "")
+            more = f"… +{len(lines) - head - tail} lines" + (
+                " (ctrl+o for all of it)" if self.live_blocks and hint else ""
+            )
             lines = lines[:head] + [more] + lines[-tail:]
         out = self.elbow(lines or ["(no output)"], "dim", indent)
         if status:
@@ -1470,7 +1474,7 @@ class Renderer:
 
     def output_lines(self, body: str, status: str = "", indent: str = INDENT, keep: int = 6) -> None:
         lines = body.rstrip("\n").splitlines()
-        self.c.print(Deferred(lambda: self.output_text(lines, status, indent, keep)))
+        self.c.print(Deferred(lambda: self.output_text(lines, status, indent, len(lines) if self.expanded else keep)))
 
     def expand_last(self) -> None:
         if not self.last_output:
@@ -1646,7 +1650,13 @@ class ShellStream:
             lines, status = "\n".join(self.out.shown()).rstrip("\n").splitlines(), ""
             if not lines:
                 return None  # nothing written yet: no blank line under the command
-        return self.r.output_text(lines, status, self.indent, self.keep)
+        return self.r.output_text(
+            lines,
+            status,
+            self.indent,
+            len(lines) if self.r.expanded else self.keep,
+            hint=self.final is not None,
+        )
 
     def stop(self) -> None:
         """The command was stopped (Esc): keep what it wrote, with no exit status."""

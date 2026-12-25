@@ -284,6 +284,204 @@ def image_path(text: str, cwd: Path) -> Path | None:
     return _image_file(raw, cwd, shell_escaped=not quoted)
 
 
+SHELL_BUILTINS = frozenset(
+    {
+        ".",
+        ":",
+        "[",
+        "alias",
+        "bg",
+        "bind",
+        "break",
+        "builtin",
+        "caller",
+        "cd",
+        "command",
+        "compgen",
+        "complete",
+        "compopt",
+        "continue",
+        "declare",
+        "dirs",
+        "disown",
+        "echo",
+        "enable",
+        "eval",
+        "exec",
+        "exit",
+        "export",
+        "false",
+        "fc",
+        "fg",
+        "getopts",
+        "hash",
+        "help",
+        "history",
+        "jobs",
+        "kill",
+        "let",
+        "local",
+        "logout",
+        "mapfile",
+        "popd",
+        "printf",
+        "pushd",
+        "pwd",
+        "read",
+        "readarray",
+        "readonly",
+        "return",
+        "set",
+        "shift",
+        "shopt",
+        "source",
+        "suspend",
+        "test",
+        "times",
+        "trap",
+        "true",
+        "type",
+        "typeset",
+        "ulimit",
+        "umask",
+        "unalias",
+        "unset",
+        "wait",
+    }
+)
+_SHELL_WORD = re.compile(r"[^\w@%+=:,./-]")
+_commands_cache: tuple[str, float, list[str]] = ("", 0.0, [])
+
+
+def shell_escape(word: str) -> str:
+    """A shell word escaped so bash/sh reads it as written (spaces, quotes, globs)."""
+    return _SHELL_WORD.sub(r"\\\g<0>", word)
+
+
+def shell_commands() -> list[str]:
+    """Executable names on PATH and the shell builtins, sorted; rescanned when PATH changes or after 15 seconds."""
+    global _commands_cache
+    path = os.environ.get("PATH", "")
+    now = time.time()
+    if path != _commands_cache[0] or now - _commands_cache[1] > 15:
+        names = set(SHELL_BUILTINS)
+        for directory in path.split(os.pathsep):
+            if not directory:
+                continue
+            try:
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        try:
+                            if entry.is_file() and os.access(entry.path, os.X_OK):
+                                names.add(entry.name)
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        _commands_cache = (path, now, sorted(names))
+    return _commands_cache[2]
+
+
+def shell_context(before: str) -> tuple[str, str, int] | None:
+    """For the `!`/`!!` command line typed *before* the cursor: the shell word being typed (quotes and escapes
+    removed), the command it belongs to ("" when it is the command word), and how many characters of *before* the
+    word takes. None when the input is not a shell command or the cursor is not in a word."""
+    if not before.startswith("!"):
+        return None
+    text = before[2:] if before.startswith("!!") else before[1:]
+    words: list[str] = []
+    cur: list[str] = []
+    word_start: int | None = None
+    quote: str | None = None
+    escape = False
+    for i, ch in enumerate(text):
+        if escape:
+            cur.append(ch)
+            escape = False
+        elif quote:
+            if ch == "\\" and quote == '"':
+                escape = True
+            elif ch == quote:
+                quote = None
+            else:
+                cur.append(ch)
+        elif ch in "'\"":
+            if word_start is None:
+                word_start = i
+            quote = ch
+        elif ch == "\\":
+            if word_start is None:
+                word_start = i
+            escape = True
+        elif ch in ";|&()\n":
+            if word_start is not None:
+                words.append("".join(cur))
+                cur, word_start = [], None
+            words = []
+        elif ch.isspace():
+            if word_start is not None:
+                words.append("".join(cur))
+                cur, word_start = [], None
+        else:
+            if word_start is None:
+                word_start = i
+            cur.append(ch)
+    if word_start is None:
+        return None
+    return (words[0] if words else ""), "".join(cur), len(text) - word_start
+
+
+def shell_paths(
+    token: str, cwd: Path, limit: int = 30, *, dirs_only: bool = False, executable_only: bool = False
+) -> list[tuple[str, str, bool]]:
+    """Paths under *cwd* whose last segment starts with *token*'s last segment, as (word to insert, label,
+    is_dir). Directories end in "/" and keep the menu open for the next segment; files end in a space."""
+    if token == "~":
+        return [("~/", "~/", True)]
+    slash = token.rfind("/")
+    head, base = (token[: slash + 1], token[slash + 1 :]) if slash >= 0 else ("", token)
+    expanded = os.path.expanduser(head) if head.startswith("~") else head
+    folder = cwd / expanded if expanded and not os.path.isabs(expanded) else Path(expanded or cwd)
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return []
+    found: list[tuple[bool, str, bool, str, str]] = []
+    for entry in entries:
+        name = entry.name
+        if base:
+            if not name.startswith(base):
+                continue
+        elif name.startswith("."):
+            continue
+        try:
+            is_dir = entry.is_dir(follow_symlinks=True)
+            executable = is_dir or os.access(entry.path, os.X_OK)
+        except OSError:
+            continue
+        if dirs_only and not is_dir:
+            continue
+        if executable_only and not executable:
+            continue
+        insert = head + shell_escape(name) + ("/" if is_dir else " ")
+        label = head + name + ("/" if is_dir else "")
+        found.append((not is_dir, name, is_dir, insert, label))
+    found.sort(key=lambda x: (x[0], x[1].lower(), x[1]))
+    return [(insert, label, is_dir) for _, _, is_dir, insert, label in found[:limit]]
+
+
+def shell_envs(token: str, limit: int = 30) -> list[str]:
+    """Words for completing a `$NAME` or `${NAME}` token from the environment."""
+    if not token.startswith("$"):
+        return []
+    braced = token.startswith("${")
+    prefix = token[2:] if braced else token[1:]
+    if prefix and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", prefix):
+        return []
+    names = sorted(k for k in os.environ if k.startswith(prefix))
+    return [("${" + name + "} " if braced else "$" + name + " ") for name in names[:limit]]
+
+
 def run_shell(
     command: str, cwd: Path, max_chars: int = 40000, started: Any = None, output: list[bytes] | None = None
 ) -> tuple[int, str]:

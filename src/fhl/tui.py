@@ -14,6 +14,7 @@ import textwrap
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Protocol, cast
 
 from prompt_toolkit.application import Application
@@ -58,7 +59,7 @@ from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from prompt_toolkit.selection import PasteMode, SelectionState, SelectionType
 from prompt_toolkit.utils import get_cwidth
 
-from fhl import meter
+from fhl import inputs, meter
 
 Fragments = list[tuple[str, str]]
 
@@ -902,6 +903,8 @@ class InputArea:
         self.menu: list[tuple[str, str, str]] = []  # (text to insert, label, description)
         self.menu_at = 0
         self.menu_closed = False
+        self.menu_kind = ""  # command | file | shell
+        self.menu_span = 0  # characters before the cursor the insert replaces
         self.help = False
         self.help_page = 0
         self.flash_text, self.flash_until = "", 0.0
@@ -1097,21 +1100,56 @@ class InputArea:
     def _text_changed(self) -> None:
         self.menu_closed = False
         self.help = False
-        self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor), 0
+        # Shell completions are only offered on Tab: a menu opening over a finished !command swallowed Enter.
+        self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor, shell=False), 0
 
-    def _suggest(self, before: str) -> list[tuple[str, str, str]]:
+    def _suggest(self, before: str, *, shell: bool = True) -> list[tuple[str, str, str]]:
+        self.menu_span, self.menu_kind = 0, ""
         if before.startswith("/") and " " not in before and "\n" not in before:
+            self.menu_span, self.menu_kind = len(before), "command"
             starts = [c for c in self.commands if c.startswith(before)]
             inside = [c for c in self.commands if before[1:] and before[1:] in c[1:] and c not in starts]
             return [(c, c, self.commands[c]) for c in starts + inside]
         word = before.split()[-1] if before and not before[-1].isspace() else ""
         if word.startswith("@") and self.files is not None:
             # a folder goes in without the space after it, and the menu stays open on what is inside it
+            self.menu_span, self.menu_kind = len(word), "file"
             return [
                 ("@" + p + ("" if p.endswith("/") else " "), p, "folder" if p.endswith("/") else "")
                 for p in self.files.matches(word[1:], 30)
             ]
+        if shell and before.startswith("!"):
+            context = inputs.shell_context(before)
+            if context is not None:
+                command, token, span = context
+                if token:
+                    self.menu_span, self.menu_kind = span, "shell"
+                    return self._shell_menu(command, token)
         return []
+
+    def _shell_cwd(self) -> Path:
+        root = getattr(self, "cwd", None) or getattr(self.files, "root", None)
+        return Path(root) if root is not None else Path.cwd()
+
+    def _shell_menu(self, command: str, token: str) -> list[tuple[str, str, str]]:
+        """What a `!`/`!!` shell word completes to: commands, paths (folders open), `$` variables."""
+        if token.startswith("$"):
+            return [(word, word.rstrip(), "variable") for word in inputs.shell_envs(token)]
+        if not command and "/" not in token and not token.startswith("~"):
+            return [
+                (name + " ", name, "builtin" if name in inputs.SHELL_BUILTINS else "")
+                for name in inputs.shell_commands()
+                if name.startswith(token)
+            ][:30]
+        if token.startswith("-") and command not in ("cd", "pushd"):
+            return []
+        paths = inputs.shell_paths(
+            token,
+            self._shell_cwd(),
+            dirs_only=command in ("cd", "pushd"),
+            executable_only=not command,
+        )
+        return [(insert, label, "folder" if is_dir else "") for insert, label, is_dir in paths]
 
     def menu_visible(self) -> bool:
         return bool(self.menu) and not self.menu_closed
@@ -1119,7 +1157,8 @@ class InputArea:
     def _accept_menu(self) -> str:
         insert = self.menu[self.menu_at][0]
         before = self.buffer.document.text_before_cursor
-        token = before if insert.startswith("/") else before.split()[-1]
+        span = getattr(self, "menu_span", 0)
+        token = before[-span:] if span else before if insert.startswith("/") else before.split()[-1]
         self.buffer.delete_before_cursor(len(token))
         self.buffer.insert_text(insert)
         self.menu_closed = not insert.endswith("/")
@@ -1202,7 +1241,7 @@ class InputArea:
         @kb.add("enter", filter=menu & typing)
         def _(event: Any) -> None:
             insert = self.menu[self.menu_at][0]
-            if insert.startswith("/"):
+            if getattr(self, "menu_kind", "") == "command":
                 if insert in self.needs_arg:
                     self._accept_menu()
                     self.buffer.insert_text(" ")
@@ -1223,6 +1262,12 @@ class InputArea:
         @kb.add("tab", filter=menu & typing)
         def _(event: Any) -> None:
             self._accept_menu()
+
+        @kb.add("tab", filter=~menu & typing & Condition(self.shell_mode))
+        def _(event: Any) -> None:
+            self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor), 0
+            if not self.menu:
+                self.menu_kind, self.menu_span = "", 0
 
         # with messages queued while the model works, ↑ on an empty input takes the last one back
         taking = Condition(lambda: self.host.busy and bool(getattr(self.host, "queued", None)))
