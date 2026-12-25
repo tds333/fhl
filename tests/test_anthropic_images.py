@@ -11,7 +11,7 @@ import pytest
 from fake_providers import FakeAnthropic, text, thinking, tool_use
 from fakes import load_runtime, make_session, meta, transcript
 
-from fhl.runtime import providers
+from fhl.runtime import imagefiles, providers
 
 # Keep provider replay tests independent of the optional terminal image decoder.
 PNG = base64.b64decode(
@@ -88,6 +88,26 @@ def test_path_images_are_sniffed_and_materialized_without_editing_items(tmp_path
     }
     assert items == original
     assert params(items, tmp_path) == sent
+
+
+def test_relative_image_paths_fall_back_to_the_process_cwd(tmp_path, monkeypatch):
+    path = tmp_path / "image.png"
+    path.write_bytes(PNG)
+    monkeypatch.chdir(tmp_path)
+    block = {"type": "image", "path": path.name}
+    items = messages(block)
+    agent = SimpleNamespace(
+        h=tmp_path,
+        items=items,
+        cfg={"model": "claude-opus-5-5", "provider": "anthropic"},
+        prompt="test",
+        tools=[],
+        provider=SimpleNamespace(name="anthropic"),
+    )
+    frozen = imagefiles.capture(agent)
+    assert list(blocks(frozen))[-1]["source"]["url"].startswith("fhl-image:")
+    sent = providers.Anthropic().params(agent)["messages"]
+    assert list(blocks(sent))[-1]["source"]["data"] == base64.b64encode(PNG).decode()
 
 
 @pytest.mark.parametrize(

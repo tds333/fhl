@@ -45,6 +45,7 @@ from typing import Any, Self, cast
 from . import anthropic, connpool, imagefiles
 from . import auth as _auth
 from .calltrace import mark_cache_points
+from .workdir import resolve_workdir as _workdir
 
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
@@ -1758,7 +1759,8 @@ class Anthropic:
         old = claude_name(model).startswith(NO_ADAPTIVE_THINKING)
         max_tokens = int(cfg.get("max_output_tokens") or (64000 if old else MAX_TOKENS))
         messages = self.materialize_images(
-            self.joined_results(self.sendable(imagefiles.outgoing(agent, self.name))), cfg.get("workdir") or "/app"
+            self.joined_results(self.sendable(imagefiles.outgoing(agent, self.name))),
+            str(_workdir(cfg)),
         )
         system = takes_system(model)
         # A system message must precede an assistant message or end the list. One that does not (the person's next

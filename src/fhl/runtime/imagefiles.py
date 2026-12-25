@@ -11,6 +11,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .workdir import resolve_workdir as _workdir
+
 PREFIX = "fhl-image:"
 DIRECTORY = "image-blobs"
 MAX_BYTES = 20_000_000
@@ -184,7 +186,7 @@ def capture(agent: Any) -> list[dict[str, Any]]:
     def freeze(url: str) -> str | None:
         if url[:5].lower() != "file:" and re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url):
             return None
-        workdir = Path(agent.cfg.get("workdir") or "/app")
+        workdir = _workdir(agent.cfg)
         cap = agent.cfg.get("image_max_bytes")
         limit = min(cap, MAX_BYTES) if type(cap) is int and cap > 0 else MAX_BYTES
         return _store(agent.h, local_data(url, workdir, agent.h, limit))

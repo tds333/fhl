@@ -27,7 +27,8 @@ def test_the_tool_is_bash_with_a_command_description_and_timeout(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1", sandbox="workspace-write", approval="on-request")
     agent = load_runtime(h).Agent(h)
     agent.load_config()
-    assert agent.tools == runtime.tool_specs(agent.user)  # an old session's sandbox setting changes nothing
+    # an old session's sandbox setting changes nothing
+    assert agent.tools == runtime.tool_specs(agent.user, workdir=agent.cfg.get("workdir"))
 
 
 def test_commands_run_with_the_persons_permissions(tmp_path):

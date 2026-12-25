@@ -436,7 +436,7 @@ def test_a_tool_that_raises_answers_the_model_instead_of_crashing(tmp_path):
         h = make_session(tmp_path, srv.url)
         (tmp_path / "file").write_text("x")
         cfg = json.loads((h / "config.json").read_text())
-        cfg["workdir"] = str(tmp_path / "file" / "sub")  # mkdir fails: the tool raises
+        cfg["workdir"] = str(tmp_path / "file" / "sub")  # not a directory: the tool raises
         (h / "config.json").write_text(json.dumps(cfg))
         assert load_runtime(h).Agent(h).run() == 0
     finally:

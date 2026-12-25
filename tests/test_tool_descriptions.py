@@ -1,6 +1,8 @@
 """Only interactive turns ask for bash descriptions, independently of optional progress updates."""
 
 import io
+import json
+from pathlib import Path
 
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text, tool_use
@@ -15,6 +17,8 @@ from fhl.runtime.agent import tool_specs
 
 def test_interactive_protocol_requires_description_and_returns_fresh_specs():
     specs = tool_specs("someone")
+    description = specs[0]["description"]
+    assert f"as someone in {Path.cwd()}" in description
     params = specs[0]["parameters"]
     assert set(params["properties"]) == {"command", "timeout_s", "description"}
     assert params["required"] == ["command", "description"]
@@ -45,7 +49,7 @@ def test_descriptions_survive_all_providers_and_progress_toggle_without_extra_re
         assert len(srv.requests) == 2
         a.cfg["progress_updates"] = not enabled
         a.load_prompt()
-        assert a.tools == tool_specs(a.user)
+        assert a.tools == tool_specs(a.user, workdir=a.cfg.get("workdir"))
         assert a.submit("check again") == ("replied", "Done")
         assert len(srv.requests) == 4
         for request in srv.requests:
@@ -78,6 +82,46 @@ def test_headless_runs_omit_description_even_with_progress_updates(tmp_path, pro
         srv.close()
 
 
+def test_bash_starts_in_configured_workdir_not_a_different_context_cwd(tmp_path):
+    work = tmp_path / "configured"
+    work.mkdir()
+    args = {"command": "pwd", "description": "Print working directory"}
+    srv = FakeResponses([[call("bash", 1, **args)], [say("Done")]])
+    try:
+        a = agent(tmp_path, srv, workdir=str(work))
+        (a.h / "task.md").write_text(session.context_block(tmp_path) + "Run pwd\n", encoding="utf-8")
+        seen = []
+        a.observer = lambda kind, data: seen.append((kind, data))
+        assert a.submit("check") == ("replied", "Done")
+        result = next(d for k, d in seen if k == "tool_end")["result"]
+        assert str(work.resolve()) in result
+        assert f"in {work.resolve()}" in a.tools[0]["description"]
+    finally:
+        srv.close()
+
+
+def test_missing_workdir_falls_back_to_the_process_cwd(tmp_path, monkeypatch):
+    launch = tmp_path / "launch"
+    launch.mkdir()
+    monkeypatch.chdir(launch)
+    args = {"command": "pwd", "description": "Print working directory"}
+    srv = FakeResponses([[call("bash", 1, **args)], [say("Done")]])
+    try:
+        a = agent(tmp_path, srv)
+        cfg = json.loads((a.h / "config.json").read_text(encoding="utf-8"))
+        cfg.pop("workdir")
+        (a.h / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        a.load_config()
+        seen = []
+        a.observer = lambda kind, data: seen.append((kind, data))
+        assert a.submit("check") == ("replied", "Done")
+        result = next(d for k, d in seen if k == "tool_end")["result"]
+        assert str(launch.resolve()) in result
+        assert f"in {Path.cwd()}" in a.tools[0]["description"]
+    finally:
+        srv.close()
+
+
 def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):
     srv = FakeResponses([[say("First")], [say("Second")], [say("Third")]])
     try:
@@ -102,6 +146,7 @@ def test_sh_fallback_is_announced_in_tool_and_context(tmp_path, monkeypatch):
     assert shellenv.command_shell() == "/bin/sh"
     description = tool_specs("root")[0]["description"]
     assert "POSIX shell command (sh -c; bash is not installed)" in description
+    assert f"as root in {Path.cwd()}" in description
     assert "POSIX sh syntax: no arrays, [[ ]], pipefail or process substitution" in description
     assert "bash -c" not in description
     assert "user shell: " in session.environment(tmp_path)

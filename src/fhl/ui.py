@@ -4308,7 +4308,7 @@ def run_headless(
     as its next message (*overrides*: the model and effort for this run) and ends when the model replies."""
     agent = Agent(session_dir)
     agent.log_to_stderr = False
-    # Agent.__init__ keeps DEFAULT_CONFIG["workdir"] ("/app") until start()/run() reads config.json.
+    # Agent.__init__ starts with a null workdir (the process cwd) until start()/run() reads config.json.
     try:
         saved_cfg = json.loads((session_dir / "config.json").read_text(encoding="utf-8"))
     except OSError, ValueError:

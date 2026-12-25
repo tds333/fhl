@@ -59,6 +59,7 @@ from . import imagefiles as _images
 from . import progress as _progress
 from . import providers as _providers
 from . import shellenv as _shellenv
+from .workdir import resolve_workdir as _workdir
 
 # Re-exported: the stream helpers live with the providers.
 StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamInterrupted
@@ -282,7 +283,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "parallel_tool_calls": True,
     "keep_reasoning_items": True,
     "compaction": dict(_compaction.DEFAULTS),
-    "workdir": "/app",
+    "workdir": None,
     "bash_timeout_s": 120,
     "cache_keepalive_s": 240,
     "cache_keepalive_max": None,
@@ -319,7 +320,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_output_tokens": "cap on output tokens per model call; null = no cap",
         "parallel_tool_calls": "whether the model may emit several tool calls in one turn (they run in order)",
         "keep_reasoning_items": "keep encrypted reasoning items in the transcript (continuity of reasoning across turns)",
-        "workdir": "cwd of bash and the base for relative paths",
+        "workdir": "cwd of bash and the base for relative paths; null = the process working directory",
         "bash_timeout_s": "default seconds before a bash command is killed (bash may pass timeout_s per call)",
         "cache_keepalive_s": "anthropic: while a command runs, refresh the prompt cache this many seconds after the "
         "last request began, so that a wait longer than the cache's five-minute lifetime does "
@@ -352,9 +353,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
-def tool_specs(user: str = "root", *, interactive: bool = True) -> list[dict[str, Any]]:
-    """The one tool, bash. Its description names the account commands run as (root in most task containers)."""
-    specs = _tool_specs(user)
+def tool_specs(
+    user: str = "root", *, interactive: bool = True, workdir: str | Path | None = None
+) -> list[dict[str, Any]]:
+    """The one tool, bash. Its description names the account and working directory commands run with."""
+    specs = _tool_specs(user, _workdir({"workdir": workdir}))
     if not interactive:
         return specs
     params = specs[0]["parameters"]
@@ -379,15 +382,15 @@ def tool_specs(user: str = "root", *, interactive: bool = True) -> list[dict[str
     return specs
 
 
-def _tool_specs(user: str) -> list[dict[str, Any]]:
+def _tool_specs(user: str, workdir: Path) -> list[dict[str, Any]]:
     shell = _shellenv.command_shell_name()
     if shell == "sh":
         run = (
-            f"Run a POSIX shell command (sh -c; bash is not installed) as {user} in the workdir from config.json. "
+            f"Run a POSIX shell command (sh -c; bash is not installed) as {user} in {workdir}. "
             "Use POSIX sh syntax: no arrays, [[ ]], pipefail or process substitution. "
         )
     else:
-        run = f"Run a bash command (bash -c) as {user} in the workdir from config.json. "
+        run = f"Run a bash command (bash -c) as {user} in {workdir}. "
     return [
         {
             "type": "function",
@@ -887,7 +890,7 @@ class Agent:
 
     @property
     def tools(self) -> list[dict[str, Any]]:
-        return tool_specs(self.user, interactive=self._interactive)
+        return tool_specs(self.user, interactive=self._interactive, workdir=_workdir(self.cfg))
 
     # ---- files -------------------------------------------------------------------------------------------------- #
     def log(self, msg: str) -> None:
@@ -1868,8 +1871,7 @@ class Agent:
             return f"bash: timeout_s must be a number of seconds, got {json.dumps(raw_timeout)[:200]}; the command was not run"
         if timeout < 1 or timeout > 86400:
             return f"bash: timeout_s must be between 1 and 86400 seconds, got {timeout}; the command was not run"
-        cwd = self.cfg.get("workdir") or "/app"
-        Path(cwd).mkdir(parents=True, exist_ok=True)
+        cwd = _workdir(self.cfg)
         outfile = self.out_path(k)
         env = _shellenv.filter_env(dict(os.environ), self.cfg.get("shell_environment_policy"))
         env["FHL_SESSION"] = str(self.h)
