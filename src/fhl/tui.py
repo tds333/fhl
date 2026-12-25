@@ -2,8 +2,8 @@
 
 Everything the agent prints scrolls above. Below it, while the model works, the thread's live end: an activity line
 (what it is doing, for how long, what is queued); then the input between two rules; then either suggestions for `/`
-commands and `@` files, the shortcut list (`?`), or a footer with the model, the context bar and cost on the left and
-hints on the right.
+commands and `@` files, the help (`F1`, or `?` while the input is empty), or a footer with the model, the context
+bar and cost on the left and hints on the right.
 When the model shrinks its context the bar moves up to a stage above the input, plays a slam there (meter.py) and
 moves back.
 """
@@ -1393,7 +1393,13 @@ class InputArea:
             else:
                 self.app.exit(exception=EOFError())
 
-        @kb.add("?", filter=(empty | helping) & typing & ~Condition(lambda: self.vim and not vi_insert()))
+        @kb.add("?", filter=empty & typing & ~Condition(lambda: self.vim and not vi_insert()))
+        def _(event: Any) -> None:
+            # only on an empty input: with text, ? is a question mark in the message
+            self.help = not self.help
+            self.help_page = 0
+
+        @kb.add("f1", filter=typing & ~menu)
         def _(event: Any) -> None:
             self.help = not self.help
             self.help_page = 0
@@ -1560,8 +1566,12 @@ class InputArea:
                     filter=Condition(lambda: bool(self._status_line()) and not self.menu_visible() and not self.help),
                 ),
                 ConditionalContainer(
+                    Window(height=1),
+                    filter=Condition(lambda: self.help and not self.menu_visible()),
+                ),
+                ConditionalContainer(
                     Window(FormattedTextControl(lambda: _pt(self._footer())), height=1),
-                    filter=Condition(lambda: not self.menu_visible() and not self.help),
+                    filter=Condition(lambda: not self.menu_visible()),
                 ),
             ]
         )
@@ -1611,7 +1621,7 @@ class InputArea:
                     key, what = SHORTCUTS[i]
                     line += [("class:key", "  " + pad(key, key_w)), ("class:dim", pad(what, what_w))]
             lines.append(line)
-        available = max(2, _rows(self.app) - 5 - (2 if self.host.busy else 0))
+        available = max(2, _rows(self.app) - 6 - (2 if self.host.busy else 0))
         paged = len(lines) > available
         count = available - 1 if paged else available
         pages = max(1, (len(lines) + count - 1) // count)
@@ -1640,7 +1650,7 @@ class InputArea:
             ]
         if self.host.busy:
             return [("class:dim", "enter queues a message")]
-        return [("class:dim", "? for shortcuts")]
+        return [("class:dim", "F1 for help")]
 
     def _status_line(self) -> str | None:
         """The user's status-line command output, if any (one row above the footer)."""

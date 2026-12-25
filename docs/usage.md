@@ -98,7 +98,7 @@ input and a footer with the model, effort, context use and cost.
 | Ctrl-O | show the commands' output in full (a running one as it comes), and fold it again |
 | PgUp, PgDn | scroll the conversation |
 | Ctrl-D | quit; the conversation stays in the terminal's scrollback (while the model works, a second Ctrl-D) |
-| `?` | list the shortcuts |
+| `F1` | show or hide the help (`?` does the same while the input is empty) |
 
 Type `/` for commands and `@` for files (the model reads a file itself if it wants to). A long paste is shown
 collapsed. Start a line with `!` to run a command yourself and share its output with the model; `!!` runs it without

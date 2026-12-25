@@ -566,7 +566,7 @@ def footer(columns):
 
 def test_the_footer_keeps_the_cost_and_the_hint_before_the_bar_and_shell_mode_has_one_mark():
     _, at_70 = footer(70)
-    assert "? for shortcuts" in at_70 and "≈$1.23" in at_70 and "42% context" in at_70 and "━" not in at_70
+    assert "F1 for help" in at_70 and "≈$1.23" in at_70 and "42% context" in at_70 and "━" not in at_70
     area, _ = footer(80)
     area.buffer.set_document(Document("!ls", 3))
     frags = [("", c) for c in "!ls"]
@@ -1008,7 +1008,7 @@ def test_the_model_picker_accepts_a_display_name_without_offering_it_as_unlisted
         srv.close()
 
 
-def test_question_mark_toggles_the_shortcuts_and_typing_leaves_them_open(tmp_path):
+def test_question_mark_toggles_the_shortcuts_on_an_empty_input_and_is_typed_with_text(tmp_path):
     srv, drv = started(tmp_path, [])
     try:
         drv.send("?")
@@ -1017,10 +1017,43 @@ def test_question_mark_toggles_the_shortcuts_and_typing_leaves_them_open(tmp_pat
         wait_until(lambda: drv.prompt.buffer.text == "hello", what="the typing")
         assert drv.prompt.help  # typing keeps the shortcuts open
         drv.send("?")
+        wait_until(lambda: drv.prompt.buffer.text == "hello?", what="a typed question mark")
+        assert drv.prompt.help  # with text in the input, ? is typed, not a toggle
+        drv.send("\x03")
+        wait_until(lambda: not drv.prompt.buffer.text, what="the input cleared")
+        drv.send("?")
         wait_until(lambda: not drv.prompt.help, what="the shortcuts closed")
-        assert drv.prompt.buffer.text == "hello"  # the toggle was not typed
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_f1_toggles_the_shortcuts_with_text_in_the_input(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        drv.send("hello")
+        wait_until(lambda: drv.prompt.buffer.text == "hello", what="the typing")
+        drv.send("\x1bOP")
+        wait_until(lambda: drv.prompt.help, what="the shortcuts")
         drv.send("?")
         wait_until(lambda: drv.prompt.buffer.text == "hello?", what="a typed question mark")
+        drv.send("\x1bOP")
+        wait_until(lambda: not drv.prompt.help, what="the shortcuts closed")
+        drv.send("\x03")
+        wait_until(lambda: not drv.prompt.buffer.text, what="the input cleared")
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_f1_does_not_toggle_help_under_the_command_menu(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        drv.send("/")
+        wait_until(lambda: drv.prompt.menu_visible(), what="the command menu")
+        drv.send("\x1bOP")
+        drv.send("x")  # queued after F1: the menu takes it, proving F1 was handled
+        wait_until(lambda: drv.prompt.buffer.text == "/x", what="the keys")
         assert not drv.prompt.help
         drv.send("\x03")
         wait_until(lambda: not drv.prompt.buffer.text, what="the input cleared")

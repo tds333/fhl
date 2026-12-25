@@ -3095,7 +3095,7 @@ class Interactive:
                 table.add_row(Text(title, style="title"), "")
                 for name, about in group.items():
                     table.add_row(Text("  " + name, style="accent"), about)
-            keys = tui.SHORTCUTS + [("\\ enter", "new line"), ("?", "these keys")]
+            keys = tui.SHORTCUTS + [("\\ enter", "new line"), ("F1", "for help")]
             key_w, what_w = max(len(k) for k, _ in keys), max(len(w) for _, w in keys)
             cols = max(1, min(3, (room + 2) // (key_w + what_w + 4)))
             rows = -(-len(keys) // cols)
@@ -3103,7 +3103,7 @@ class Interactive:
             for _ in range(cols):
                 grid.add_column(style="accent", no_wrap=True, min_width=key_w)
                 grid.add_column(style="dim", no_wrap=True, min_width=what_w)
-            for r in range(rows):  # down the columns, as the footer's `?` lists them
+            for r in range(rows):  # down the columns, as the shortcut list shows them
                 cells: list[str] = []
                 for c in range(cols):
                     i = c * rows + r

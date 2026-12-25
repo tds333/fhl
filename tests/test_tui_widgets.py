@@ -429,7 +429,7 @@ def test_input_hints_menu_help_suggest_and_ago(monkeypatch):
     area.finding = None
     area._width = lambda: 80
 
-    assert area._hints() == [("class:dim", "? for shortcuts")]
+    assert area._hints() == [("class:dim", "F1 for help")]
     area.finding = "typing"
     assert "type to search" in area._hints()[0][1]
     area.find = SimpleNamespace(text="x")

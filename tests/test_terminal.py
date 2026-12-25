@@ -490,24 +490,36 @@ def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows()
     parts = ("gpt-6.1-sol · high", 0.42, "≈$1.23")
     area = input_area(160, parts)
     wide = plain(area._footer())
-    assert wide.startswith("  gpt-6.1-sol · high   ? for shortcuts")
+    assert wide.startswith("  gpt-6.1-sol · high   F1 for help")
     assert wide.count("━") == meter.bar_width(160, area.bar_kind)
     assert wide.rstrip().endswith("42%   ≈$1.23")
-    at_100 = plain(input_area(100, parts)._footer())
-    assert tui.BAR_MIN <= at_100.count("━") < meter.bar_width(100, area.bar_kind)  # a shorter bar first
-    assert "≈$1.23" in at_100 and "? for shortcuts" in at_100
+    at_74 = plain(input_area(74, parts)._footer())
+    assert tui.BAR_MIN <= at_74.count("━") < meter.bar_width(74, area.bar_kind)  # a shorter bar first
+    assert "≈$1.23" in at_74 and "F1 for help" in at_74
     assert plain(input_area(80, parts)._footer()).split()[-4:] == ["context", "━" * 16, "42%", "≈$1.23"]
     at_60 = plain(input_area(60, parts)._footer())
     assert at_60.split() == [
         "gpt-6.1-sol",
         "·",
         "high",
-        "?",
+        "F1",
         "for",
-        "shortcuts",
+        "help",
         "42%",
         "context",
-    ]  # no room for a bar or cost
+        "≈$1.23",
+    ]  # no room for a bar
+    at_56 = plain(input_area(56, parts)._footer())
+    assert at_56.split() == [
+        "gpt-6.1-sol",
+        "·",
+        "high",
+        "F1",
+        "for",
+        "help",
+        "42%",
+        "context",
+    ]  # nor for the cost
     assert plain(input_area(40, parts)._footer()).split() == [
         "gpt-6.1-sol",
         "·",
@@ -523,7 +535,24 @@ def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows()
         assert "Copied 120 characters" in plain(area._footer()) or columns == 20  # what was just said stays
         assert get_cwidth(plain(area._footer())) <= max(columns, 23)
     busy = plain(input_area(120, parts, busy=True)._footer())
-    assert "enter queues a message" in busy and "? for shortcuts" not in busy
+    assert "enter queues a message" in busy and "F1 for help" not in busy
+
+
+def test_the_footer_and_status_row_stay_visible_while_the_help_is_open():
+    from prompt_toolkit.layout import ConditionalContainer
+
+    area = input_area(100, ("gpt-6.1-sol · high", 0.42, "≈$1.23"))
+    area.host.status_line_text = lambda: "branch main"
+    children = area._layout().children
+    footer, status, gap = children[-1], children[-2], children[-3]
+    assert all(isinstance(c, ConditionalContainer) for c in (footer, status, gap))
+    assert footer.filter() and status.filter() and not gap.filter()
+    area.help = True
+    assert footer.filter()  # the model, effort, context and cost stay on screen
+    assert status.filter()  # the status-line row stays too
+    assert gap.filter()  # with a blank line above the status row
+    area.menu = [("a", "b", "c")]
+    assert not footer.filter() and not status.filter() and not gap.filter()  # the menu still takes their place
 
 
 def test_the_command_menu_and_the_shortcuts_fit_a_narrow_terminal():
@@ -905,6 +934,7 @@ def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
         assert lines.index("  Setup") < servers < lines.index("  Keys")
         keys = lines[lines.index("  Keys") + 1 :]
         assert len(keys) == {60: 10, 120: 7}[width] and "esc esc" in "\n".join(keys)  # compact: in columns
+        assert "F1" in "\n".join(keys)
 
 
 def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, isolated_home, monkeypatch):
