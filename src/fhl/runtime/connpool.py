@@ -7,6 +7,7 @@ CONNECT tunnels (HTTPS through a proxy) are not pooled.
 """
 
 import atexit
+import hashlib
 import http.client
 import os
 import select
@@ -262,9 +263,26 @@ class _HandlerMixin:
         host = req.host
         if not host:
             raise urllib.error.URLError("no host given")
+        headers = dict(req.unredirected_hdrs)
+        headers.update(req.headers)
+        headers = {name.title(): val for name, val in headers.items()}
         tunnel = getattr(req, "_tunnel_host", None)
+        tunnel_headers: dict[str, str] = {}
+        proxy_auth = None
         if tunnel:
-            key: _PoolKey | None = None
+            proxy_auth = headers.pop("Proxy-Authorization", None)
+            if proxy_auth is not None:
+                tunnel_headers["Proxy-Authorization"] = proxy_auth
+            # A tunnel is only good for the same proxy, target, TLS setup and proxy credentials.
+            proxy_id = hashlib.sha256(proxy_auth.encode()).hexdigest() if proxy_auth else None
+            key: _PoolKey | None = (
+                self.scheme,
+                host,
+                tls_id,
+                tunnel,
+                getattr(req, "_tunnel_port", None),
+                proxy_id,
+            )
         elif issubclass(conn_class, http.client.HTTPSConnection):
             key = (self.scheme, host, tls_id)
         else:
@@ -283,6 +301,9 @@ class _HandlerMixin:
                         kwargs["context"] = context
                     conn = conn_class(host, **kwargs)
                     conn.set_debuglevel(getattr(self, "_debuglevel", 0))
+                    if tunnel:
+                        # http.client refuses set_tunnel once the socket exists; a reused connection already has it.
+                        conn.set_tunnel(tunnel, headers=tunnel_headers)
                 else:
                     conn.timeout = req.timeout
                     conn._track = self.track
@@ -292,15 +313,6 @@ class _HandlerMixin:
                         if self.track:
                             self.track(conn.sock)
                 conn._pool_key = key
-                headers = dict(req.unredirected_hdrs)
-                headers.update(req.headers)
-                headers = {name.title(): val for name, val in headers.items()}
-                if tunnel:
-                    tunnel_headers = {}
-                    proxy_auth = headers.pop("Proxy-Authorization", None)
-                    if proxy_auth is not None:
-                        tunnel_headers["Proxy-Authorization"] = proxy_auth
-                    conn.set_tunnel(tunnel, headers=tunnel_headers)
             except OSError as err:
                 if conn is not None:
                     _close_quietly(conn)

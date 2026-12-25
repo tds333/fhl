@@ -2,6 +2,8 @@
 
 import http.client
 import json
+import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -335,3 +337,128 @@ def test_reused_connection_failure_before_request_is_closed(api):
     assert api.closed.wait(2)
     assert auth.get_json(api.url + "/two", timeout=2) == {"path": "/two"}
     assert api.connections == 2
+
+
+class _ConnectProxy:
+    """A tiny HTTP CONNECT proxy that relays every tunnel to one local target."""
+
+    def __init__(self, target: tuple[str, int]) -> None:
+        self.target = (target[0], int(target[1]))
+        self.connections = 0
+        self.connects: list[str] = []
+        self._listener = socket.socket()
+        self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._listener.bind(("127.0.0.1", 0))
+        self._listener.listen(8)
+        self.port = self._listener.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                client, _ = self._listener.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self._handle, args=(client,), daemon=True).start()
+
+    def _handle(self, client: socket.socket) -> None:
+        buf = b""
+        try:
+            while b"\r\n\r\n" not in buf:
+                chunk = client.recv(4096)
+                if not chunk:
+                    client.close()
+                    return
+                buf += chunk
+            head, _, rest = buf.partition(b"\r\n\r\n")
+            self.connects.append(head.decode("latin-1"))
+            upstream = socket.create_connection(self.target)
+            client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            if rest:
+                upstream.sendall(rest)
+        except OSError:
+            client.close()
+            return
+
+        def pump(src: socket.socket, dst: socket.socket) -> None:
+            try:
+                while data := src.recv(65536):
+                    dst.sendall(data)
+            except OSError:
+                pass
+            finally:
+                try:
+                    dst.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
+
+        threading.Thread(target=pump, args=(client, upstream), daemon=True).start()
+        pump(upstream, client)
+
+    def close(self) -> None:
+        self._listener.close()
+
+
+class _PassTLS:
+    post_handshake_auth = None
+
+    def set_alpn_protocols(self, protocols: Any) -> None:
+        pass
+
+    def wrap_socket(self, sock: Any, server_hostname: Any = None) -> Any:
+        return sock
+
+
+def _passthrough_tls(monkeypatch: Any) -> None:
+    monkeypatch.setattr(ssl, "_create_default_https_context", lambda: _PassTLS())
+
+
+def _proxy_env(monkeypatch: Any, url: str) -> None:
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setenv("no_proxy", "")
+    monkeypatch.setenv("HTTPS_PROXY", url)
+    monkeypatch.setenv("https_proxy", url)
+
+
+def test_https_proxy_tunnel_is_reused(api, monkeypatch):
+    proxy = _ConnectProxy(api.server_address)
+    try:
+        _proxy_env(monkeypatch, f"http://127.0.0.1:{proxy.port}")
+        _passthrough_tls(monkeypatch)
+        assert auth.get_json("https://api.example.test/one", timeout=2) == {"path": "/one"}
+        assert auth.get_json("https://api.example.test/two", timeout=2) == {"path": "/two"}
+        assert proxy.connections == 1 and len(proxy.connects) == 1
+    finally:
+        proxy.close()
+    assert api.connections == 1 and api.paths == ["/one", "/two"]
+
+
+def test_tunnel_is_not_reused_across_targets_or_credentials(api, monkeypatch):
+    proxy = _ConnectProxy(api.server_address)
+    try:
+        _proxy_env(monkeypatch, f"http://user1:pw@127.0.0.1:{proxy.port}")
+        _passthrough_tls(monkeypatch)
+        assert auth.get_json("https://api.example.test/one", timeout=2) == {"path": "/one"}
+        assert auth.get_json("https://other.example.test/two", timeout=2) == {"path": "/two"}
+        _proxy_env(monkeypatch, f"http://user2:pw@127.0.0.1:{proxy.port}")
+        assert auth.get_json("https://api.example.test/three", timeout=2) == {"path": "/three"}
+        assert proxy.connections == 3 and len(proxy.connects) == 3
+        assert "dXNlcjE6cHc=" in proxy.connects[0]
+        assert "dXNlcjI6cHc=" in proxy.connects[2]
+    finally:
+        proxy.close()
+
+
+def test_tunnel_honours_connection_close(api, monkeypatch):
+    proxy = _ConnectProxy(api.server_address)
+    try:
+        _proxy_env(monkeypatch, f"http://127.0.0.1:{proxy.port}")
+        _passthrough_tls(monkeypatch)
+        assert auth.get_json("https://api.example.test/close", timeout=2) == {"path": "/close"}
+        assert auth.get_json("https://api.example.test/one", timeout=2) == {"path": "/one"}
+        assert proxy.connections == 2 and len(proxy.connects) == 2
+    finally:
+        proxy.close()
