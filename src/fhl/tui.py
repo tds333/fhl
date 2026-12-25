@@ -269,6 +269,37 @@ class ScreenLog:
                 self.offset = max(0, self.offset + len(self.lines) - before)
         self.on_change()
 
+    def replace(self, start: int, end: int, text: str) -> int:
+        """Replace lines start..end with *text*: one block drawn again in place, the lines after it untouched.
+        Returns how many lines the log gained or lost, to shift the blocks that follow."""
+        with self.lock:
+            start = max(0, min(start, len(self.lines)))
+            stop = max(start, min(end, len(self.lines)))
+            parts = text.split("\n")
+            # the trailing "" is where the next print goes; a following block already has its own such line
+            lines = [] if text == "" else parts[:-1] if text.endswith("\n") and stop < len(self.lines) else parts
+            before = len(self.lines)
+            self.lines = self.lines[:start] + lines + self.lines[stop:]
+            delta = len(self.lines) - before
+
+            def shifted(pos: Pos) -> Pos | None:
+                line, col = pos
+                if line < start:
+                    return pos
+                if line >= stop:  # after the lines replaced: moves with them
+                    return (line + delta, col)
+                return None  # inside the replaced lines: no longer points at the same text
+
+            if self.sel is not None:
+                first, last = shifted(self.sel[0]), shifted(self.sel[1])
+                self.sel = None if first is None or last is None else (first, last)
+            if self.found is not None:
+                self.found = shifted(self.found)
+            if self.offset:
+                self.offset = max(0, self.offset + delta)
+        self.on_change()
+        return delta
+
     def scroll(self, lines: int) -> None:
         with self.lock:
             self.offset = max(0, self.offset + lines)
@@ -506,15 +537,30 @@ class LogConsole:
         self.console, self.log = console, log
         self.blocks: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.starts: list[int] = []
+        self.counts: list[int] = []  # lines each block occupies, so one block can be redrawn without its neighbours
         self.lock = threading.RLock()
+        self._printing = False  # a nested console.print from inside a renderable is part of the outer block
         original = console.print
 
         def print_(*objects: Any, **kwargs: Any) -> None:
             with self.lock:
+                end = kwargs.get("end", "\n")
+                if not str(end).endswith("\n"):  # a block is whole lines, so its own lines count its newlines
+                    kwargs = {**kwargs, "end": str(end) + "\n"}
+                if self._printing:
+                    original(*objects, **kwargs)
+                    return
+                self._printing = True
                 n = len(self.blocks)
+                start = log.mark()
+                try:
+                    original(*objects, **kwargs)
+                finally:
+                    self._printing = False
+                # registered only once the print went through, so the lists stay the same length if it raises
                 self.blocks.append((objects, kwargs))
-                self.starts.append(log.mark())
-                original(*objects, **kwargs)
+                self.starts.append(start)
+                self.counts.append(log.mark() - start)
                 for obj in objects:
                     if hasattr(obj, "bind"):
                         obj.bind(lambda n=n: self.redraw_from(n))
@@ -526,7 +572,7 @@ class LogConsole:
 
     def clear(self) -> None:
         with self.lock:
-            self.blocks, self.starts = [], []
+            self.blocks, self.starts, self.counts = [], [], []
             self.log.splice(0, "", whole=True)
 
     def mark(self) -> int:
@@ -541,7 +587,7 @@ class LogConsole:
             if n >= len(self.blocks):
                 return
             line = self.starts[n]
-            del self.blocks[n:], self.starts[n:]
+            del self.blocks[n:], self.starts[n:], self.counts[n:]
             self.log.splice(line, "")
 
     def marks(self) -> list[int]:
@@ -578,13 +624,37 @@ class LogConsole:
             texts = []
             for objects, kwargs in self.blocks[n:]:
                 with self.console.capture() as cap:
-                    self.print(*objects, **kwargs)
+                    self._printing = True
+                    try:
+                        self.print(*objects, **kwargs)
+                    finally:
+                        self._printing = False
                 texts.append(cap.get())
             line = self.starts[n]
-            for i, text in enumerate(texts):
+            counts = [text.count("\n") for text in texts]
+            self.counts[n:] = counts
+            for i, count in enumerate(counts):
                 self.starts[n + i] = line
-                line += text.count("\n")
+                line += count
             self.log.splice(self.starts[n], "".join(texts), whole=n == 0 and not preserve_view)
+
+    def redraw_at(self, n: int) -> None:
+        """Draw one block again in place, leaving the blocks after it alone (a summary line or one command)."""
+        with self.lock:
+            if n >= len(self.blocks):
+                return
+            objects, kwargs = self.blocks[n]
+            with self.console.capture() as cap:
+                self._printing = True
+                try:
+                    self.print(*objects, **kwargs)
+                finally:
+                    self._printing = False
+            start = self.starts[n]
+            delta = self.log.replace(start, start + self.counts[n], cap.get())
+            self.counts[n] += delta
+            for i in range(n + 1, len(self.starts)):
+                self.starts[i] += delta
 
 
 class LogControl(UIControl):

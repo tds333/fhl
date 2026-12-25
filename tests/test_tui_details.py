@@ -6,6 +6,7 @@ import subprocess
 import time
 
 from fakes import FakeResponses, call, say
+from prompt_toolkit.output import DummyOutput
 from repl_driver import Driver, wait_question, wait_until
 from rich.console import Console
 from rich.text import Text
@@ -304,3 +305,198 @@ def test_a_model_name_the_service_does_not_list_is_asked_about_not_saved(tmp_pat
         drv.quit()
     finally:
         srv.close()
+
+
+def test_a_failed_command_is_not_drawn_again_on_every_later_command(monkeypatch):
+    r, log = screen()
+    drawn = []
+    for name in ("write", "replace", "splice"):
+        real = getattr(log, name)
+
+        def record(*args, _real=real, **kwargs):
+            drawn.append(str(args[-1]))
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(log, name, record)
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "make bad"}})
+    assert "Running 0 shell commands" not in shown(log)
+    r("tool_end", {"name": "bash", "args": {"command": "make bad"}, "result": "boom\n[exit 2, 0.1s]"})
+    assert "Ran 1 shell command · 1 failed" in shown(log)
+    r("tool_start", {"name": "bash", "args": {"command": "make good"}})
+    r("tool_end", {"name": "bash", "args": {"command": "make good"}, "result": "ok\n[exit 0, 0.1s]"})
+    r.gap("reply")
+    assert sum("boom" in text for text in drawn) == 1
+    text = shown(log)
+    assert "Ran 2 shell commands · 1 failed" in text
+    assert "$ make bad" in text and "boom" in text and "ok" not in text
+
+
+def test_expanded_mode_updates_only_the_running_command_block(monkeypatch):
+    r, log = screen()
+    r.expanded = True
+    drawn = []
+    for name in ("write", "replace", "splice"):
+        real = getattr(log, name)
+
+        def record(*args, _real=real, **kwargs):
+            drawn.append(str(args[-1]))
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(log, name, record)
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "make one"}})
+    r("tool_end", {"name": "bash", "args": {"command": "make one"}, "result": "first\n[exit 0, 1.0s]"})
+    assert "first" in shown(log)
+    before = len(drawn)
+    r("tool_start", {"name": "bash", "args": {"command": "make two"}})
+    r("tool_end", {"name": "bash", "args": {"command": "make two"}, "result": "second\n[exit 0, 1.0s]"})
+    r.gap("reply")
+    assert not any("first" in text for text in drawn[before:])  # the earlier command stays as drawn
+    assert sum("second" in text for text in drawn[before:]) == 1
+    assert "first" in shown(log) and "second" in shown(log)
+
+
+def test_ctrl_o_toggles_the_whole_command_output_in_and_out():
+    r, log = screen()
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "make one"}})
+    r("tool_end", {"name": "bash", "args": {"command": "make one"}, "result": "first line\n[exit 0, 1.0s]"})
+    r.gap("reply")
+    assert "first line" not in shown(log)
+    r.expanded = True
+    r.logc.reflow(100, force=True)
+    assert "first line" in shown(log) and "$ make one" in shown(log)
+    r.expanded = False
+    r.logc.reflow(100, force=True)
+    assert "first line" not in shown(log) and "Ran 1 shell command" in shown(log)
+
+
+def test_a_model_call_while_a_command_is_still_running_keeps_the_group():
+    r, log = screen()
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "make bad"}})
+    r("model_call", {"turn": 2})  # early: the command has not reported its end yet
+    r("tool_end", {"name": "bash", "args": {"command": "make bad"}, "result": "boom\n[exit 2, 1.0s]"})
+    r.gap("reply")
+    text = shown(log)
+    assert "Ran 1 shell command · 1 failed" in text and text.count("$ make bad") == 1 and "boom" in text
+
+
+def test_an_interrupted_command_stops_reading_as_running_when_expanded():
+    r, log = screen()
+    r.expanded = True
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "sleep 30"}})
+    assert "running" in shown(log)
+    r.interrupted()
+    text = shown(log)
+    assert "running" not in text and "stopped" in text and "Ran 1 shell command · stopped" in text
+
+
+def test_more_than_three_failures_show_an_overflow_line_and_fold_with_ctrl_o():
+    r, log = screen()
+    r("model_call", {"turn": 1})
+    for n in range(5):
+        r("tool_start", {"name": "bash", "args": {"command": f"make bad{n}"}})
+        r("tool_end", {"name": "bash", "args": {"command": f"make bad{n}"}, "result": f"boom{n}\n[exit 2, 0.1s]"})
+    r.gap("reply")
+    text = shown(log)
+    assert "Ran 5 shell commands · 5 failed" in text
+    assert "boom0" in text and "boom2" in text and "boom3" not in text and "boom4" not in text
+    assert "… and 2 more failed (ctrl+o for every command)" in text
+    r.expanded = True
+    r.logc.reflow(100, force=True)
+    text = shown(log)
+    assert "boom4" in text and "more failed" not in text
+    r.expanded = False
+    r.logc.reflow(100, force=True)
+    text = shown(log)
+    assert "… and 2 more failed" in text and "boom4" not in text
+
+
+def test_a_successful_folded_command_detail_is_not_redrawn(monkeypatch):
+    r, _ = screen()
+    r("model_call", {"turn": 1})
+    calls = []
+    real = r.command_text
+
+    def counting(g, c, i):
+        calls.append(i)
+        return real(g, c, i)
+
+    monkeypatch.setattr(r, "command_text", counting)
+    r("tool_start", {"name": "bash", "args": {"command": "make good"}})
+    assert len(calls) == 1  # drawn once (empty) when the command starts
+    r("tool_end", {"name": "bash", "args": {"command": "make good"}, "result": "ok\n[exit 0, 0.1s]"})
+    assert len(calls) == 1  # folded success has nothing to draw: no redraw
+
+
+def test_expanded_output_follows_the_running_command_only_when_it_grows(tmp_path, monkeypatch):
+    log = tui.ScreenLog()
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        console=Console(file=log, force_terminal=True, width=100, color_system=None),  # ty: ignore[invalid-argument-type]
+        pt_output=DummyOutput(),
+    )
+    app.log, app.logc = log, tui.LogConsole(app.c, log)
+    app.renderer.logc, app.renderer.live_blocks = app.logc, True
+    app.renderer.expanded = True
+    out = tmp_path / "cmd.out"
+    out.write_text("$ echo one\none\n")
+    app.renderer("model_call", {"turn": 1})
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "echo one"}, "output": str(out)})
+    assert "one" in "\n".join(log.lines)
+    calls = []
+    real = app.logc.redraw_at
+    monkeypatch.setattr(app.logc, "redraw_at", lambda n: (calls.append(n), real(n))[1])
+    out.write_text("$ echo one\none\ntwo\n")  # written before the first tick: must not be swallowed
+    app.follow_running()
+    assert calls and "two" in "\n".join(log.lines)
+    calls.clear()
+    app.follow_running()
+    assert calls == []  # nothing new written: no redraw
+
+
+def test_ctrl_o_toggled_on_mid_command_does_not_swallow_later_growth(tmp_path, monkeypatch):
+    log = tui.ScreenLog()
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        console=Console(file=log, force_terminal=True, width=100, color_system=None),  # ty: ignore[invalid-argument-type]
+        pt_output=DummyOutput(),
+    )
+    app.log, app.logc = log, tui.LogConsole(app.c, log)
+    app.renderer.logc, app.renderer.live_blocks = app.logc, True
+    out = tmp_path / "cmd.out"
+    out.write_text("$ echo one\none\n")
+    app.renderer("model_call", {"turn": 1})
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "echo one"}, "output": str(out)})
+    out.write_text("$ echo one\none\ntwo\n")
+    app.expand_last()  # expanded now: draws what the file holds ("two")
+    assert "two" in "\n".join(log.lines)
+    out.write_text("$ echo one\none\ntwo\nthree\n")
+    app.follow_running()
+    assert "three" in "\n".join(log.lines)  # growth after the toggle is drawn
+
+
+def test_ctrl_o_expands_and_folds_the_commands_of_a_full_screen_session(tmp_path):
+    log = tui.ScreenLog()
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        console=Console(file=log, force_terminal=True, width=100, color_system=None),  # ty: ignore[invalid-argument-type]
+        pt_output=DummyOutput(),
+    )
+    app.log, app.logc = log, tui.LogConsole(app.c, log)
+    app.renderer.logc, app.renderer.live_blocks = app.logc, True
+    app.renderer("model_call", {"turn": 1})
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "make one"}})
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "make one"}, "result": "first line\n[exit 0, 1.0s]"})
+    app.renderer.gap("reply")
+    assert "first line" not in "\n".join(log.lines)
+    app.expand_last()
+    assert app.renderer.expanded and "first line" in "\n".join(log.lines)
+    app.expand_last()
+    assert not app.renderer.expanded and "first line" not in "\n".join(log.lines)

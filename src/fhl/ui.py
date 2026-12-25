@@ -118,9 +118,10 @@ DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "
 INDENT = " │    "  # tool output and diffs, under the thread
 FRAMES = tui.SPIN
 FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
-TAIL_LINES = 4  # of a running command's output, under the activity line
+LINES_SHOWN = 500  # of a command's whole output in ctrl+o, before "… +N lines"
+LINE_CHARS = 1 << 16  # of one line of running output kept for the display; the rest is drained unread
 DOING_WIDTH = 12  # columns "Thinking…" and "Writing…" share, so the timer and tokens keep their column
-TAIL_DELAY_S = 0.5  # a command that ends sooner never takes these rows: they would flash the log above
+TAIL_DELAY_S = 0.5  # a command that ends sooner never shows its line: it would flash the log above
 WAIT_NOTE_S = 5.0  # seconds without a byte back before "Waiting for …"
 MCP_TIMEOUT_S = 30.0  # for a server to list its tools when /mcp asks
 PERMISSION_KEYS = ("project_instructions",)
@@ -469,6 +470,17 @@ class Md(Markdown):
         super().__init__(clean(text), code_theme=code_theme, hyperlinks=False)
 
 
+def _draws_nothing(out: Any) -> bool:
+    """Whether a block's build has no lines to show yet: a Deferred then yields nothing, not a blank line."""
+    if out is None:
+        return True
+    if isinstance(out, Text):
+        return not out.plain
+    if isinstance(out, Group):
+        return not out.renderables
+    return isinstance(out, str) and not out
+
+
 class Deferred:
     """A renderable built when it is drawn, at the width it is drawn at: the full screen draws its log again when
     the terminal's width changes (a resize, Cmd+/Cmd-), and what was fitted to the old width is fitted anew."""
@@ -487,7 +499,9 @@ class Deferred:
             self.redraw()
 
     def __rich_console__(self, console: Console, options: Any) -> Any:
-        yield self.build()
+        out = self.build()
+        if not _draws_nothing(out):
+            yield out
 
 
 # a run of shell commands is summed up by kind: what it searched, read and listed, and what else it ran
@@ -543,11 +557,6 @@ ESCAPES = re.compile(
 )
 
 
-def plain_line(line: str) -> str:
-    """A line of a command's output as text to show in a cell grid: its colours and other escapes left out."""
-    return ESCAPES.sub("", line.expandtabs(4))
-
-
 def clean(text: Any) -> str:
     """Text from the model or a command with terminal control sequences removed: written raw, they act on the
     terminal (clear the screen, move the cursor, set the clipboard) instead of being read. Newlines and tabs stay."""
@@ -577,10 +586,10 @@ class Commands:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []  # command, result (None while it runs)
-        self.done = False
-        self.block: Deferred | None = None
+        self.details: list[Deferred] = []  # one block per command in the full-screen log
+        self.block: Deferred | None = None  # the summary line
         self.printed = False
-        self.shown = False  # one command ran long enough for the activity area to show it
+        self.shown = False  # the activity area showed this run's command line since the last model call/redraw
 
 
 def tail_lines(body: str, limit: int, hint: str = "") -> list[str]:
@@ -757,7 +766,8 @@ class Renderer:
         self.heard = False  # a byte of this model call has come back
         self.server = "the server"  # who is waited for, by its host name
         self.tool_file: str | None = None  # where the running command's output is being written
-        self._tail: tuple[Any, list[str]] = (None, [])
+        self.shown_header: tuple[str, str] | None = None  # (command, clock) of the last command shown there
+        self.followed: tuple[int, int, int] | None = None  # output stat the expanded view last drew it at
         self.logc: Any = None  # the full screen's LogConsole: lets a retry take a cut reply back
         self.call_state: tuple[Any, ...] | None = None
         self.set_theme(style.detect(theme))
@@ -784,27 +794,6 @@ class Renderer:
             return f"Waiting for {self.server} to answer"
         return self.title or {"writing": "Writing"}.get(self.phase or "", "Thinking")
 
-    def live_tail(self, limit: int) -> list[str]:
-        """The last lines the running command has written so far (read from its output file, at most every 0.2s)."""
-        path = self.tool_file
-        if not path or limit <= 0:
-            return []
-        try:
-            st = os.stat(path)
-        except OSError:
-            return []
-        key = (path, st.st_size, int(time.time() * 5))
-        if self._tail[0] != key:
-            with open(path, "rb") as f:
-                f.seek(max(st.st_size - 16384, 0))
-                text = f.read().decode("utf-8", "replace")
-            if st.st_size <= 16384 and self.tool:  # the file starts with the "$ command" line
-                prefix = f"$ {self.tool[1].get('command', '')}\n"
-                text = text.removeprefix(prefix)
-            lines = [line.rsplit("\r", 1)[-1] for line in text.replace("\r\n", "\n").rstrip("\n").split("\n")]
-            self._tail = (key, [line for line in lines if line.strip()] if text.strip() else [])
-        return self._tail[1][-limit:]
-
     def output_so_far(self) -> str:
         """All the running command has written, for ctrl+o."""
         path = self.tool_file
@@ -813,6 +802,78 @@ class Renderer:
         except OSError:
             return ""
         return text.split("\n", 1)[1] if text.startswith("$ ") and "\n" in text else text
+
+    def output_head(self, limit: int) -> tuple[list[str], int]:
+        """The first *limit* lines the running command has written and how many lines follow them, streamed in
+        bounded chunks so a huge output is neither kept nor split whole. Trailing newlines start no extra blank
+        lines, as in the finished output's rstrip("\\n").splitlines()."""
+
+        def drain(f: Any, scan: Any) -> None:
+            while True:  # the rest of a line too long to show
+                rest = f.readline(LINE_CHARS)
+                if not rest:
+                    return
+                scan(rest)
+                if rest.endswith("\n"):
+                    return
+
+        path = self.tool_file
+        if not path or limit <= 0:
+            return [], 0
+        raw_nl = tail_nl = 0
+        has_text = False
+
+        def scan(text: str) -> None:
+            nonlocal raw_nl, tail_nl, has_text
+            raw_nl += text.count("\n")
+            body = text.rstrip("\n")
+            if body:
+                has_text = True
+                tail_nl = len(text) - len(body)
+            else:
+                tail_nl += len(text)
+
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                first = f.readline(LINE_CHARS)
+                if first.startswith("$ "):
+                    if not first.endswith("\n"):  # the header line is not complete yet, or is a long command
+                        drain(f, lambda _text: None)
+                else:
+                    f.seek(0)
+                lines: list[str] = []
+                while len(lines) < limit:
+                    line = f.readline(LINE_CHARS)
+                    if not line:
+                        break
+                    scan(line)
+                    body = line.rstrip("\n")
+                    if not line.endswith("\n"):
+                        if len(line) == LINE_CHARS:
+                            body += "…"
+                        drain(f, scan)
+                    lines.append(body)
+                while True:
+                    chunk = f.read(1 << 20)
+                    if not chunk:
+                        break
+                    scan(chunk)
+        except OSError:
+            return [], 0
+        total = raw_nl - tail_nl + 1 if has_text else 0
+        if total > limit:
+            return lines[:limit], total - limit
+        return lines[:total], 0
+
+    def mark_followed(self) -> None:
+        """Record the output stat the running command's expanded block was last drawn at."""
+        self.followed = None
+        if self.tool_file:
+            try:
+                st = os.stat(self.tool_file)
+            except OSError:
+                return
+            self.followed = (st.st_size, st.st_mtime_ns, st.st_ino)
 
     def set_theme(self, name: str) -> None:
         if getattr(self, "theme", None) == name:
@@ -986,6 +1047,10 @@ class Renderer:
     def __call__(self, kind: str, data: dict[str, Any]) -> None:
         if kind == "model_call":
             self.settle()
+            # The model thinks again: drop the held command line, but keep the run open so commands across model
+            # calls share one summary line. A command still reporting keeps its line, as in gap() for a notice.
+            if self.group is not None and not any(c["result"] is None for c in self.group.calls):
+                self.clear_activity()
             self.in_reply = False
             self.retrying, self.heard = None, False
             self.phase, self.phase_t0 = "thinking", time.time()
@@ -1024,7 +1089,7 @@ class Renderer:
                         self.spinner.start("thinking")
         elif kind == "tool_start":
             self.settle()
-            self.tool_file, self._tail = data.get("output"), (None, [])
+            self.tool_file = data.get("output")
             self.tool_start(data["name"], data["args"])
         elif kind == "tool_end":
             self.tool_end(data["name"], data["args"], str(data["result"]))
@@ -1126,8 +1191,11 @@ class Renderer:
         self.c.print(self.threaded(Text(clean(text), style=style_)))
 
     def interrupted(self) -> None:
-        if self.group and self.group.calls and self.group.calls[-1]["result"] is None:
-            self.group.calls[-1]["result"] = STOPPED  # its run reads "Ran …", not "Running …", from here on
+        g = self.group
+        if g and g.calls and g.calls[-1]["result"] is None:
+            g.calls[-1]["result"] = STOPPED  # its run reads "Ran …", not "Running …", from here on
+            if g.details:
+                g.details[-1].changed()  # a running command's block says so until it is redrawn
         self.settle(finished=False)
         t = Text("Interrupted", style="err")
         t.append(" · tell the model what to do instead", style="dim")
@@ -1175,19 +1243,29 @@ class Renderer:
 
     def tool_start(self, name: str, args: dict[str, Any]) -> None:
         self.close_line()
+        self.followed = None  # a new command: what ctrl+o shows is drawn fresh
         self.tool, self.phase, self.phase_t0 = (name, args), "tool", time.time()
         if self.live and name == "bash":
             g = self.group
             if g is None:
                 self.gap("tool")
                 g = self.group = Commands()
-                g.block = Deferred(lambda: self.group_text(g))
-                if self.live_blocks:
-                    self.c.print(g.block, no_wrap=True, crop=False)
-                    g.printed = True
-            g.calls.append({"command": str(args.get("command", "")), "args": args, "result": None})
+                build = self.group_summary if self.live_blocks else self.group_text
+                g.block = Deferred(lambda g=g, build=build: build(g))
             assert g.block is not None
-            g.block.changed()
+            c = {"command": str(args.get("command", "")), "args": args, "result": None}
+            i = len(g.calls)
+            g.calls.append(c)
+            if self.live_blocks:
+                if not g.printed:
+                    self.live_print(g.block)
+                    g.printed = True
+                else:
+                    g.block.changed()
+                self.mark_followed()  # before the block is drawn: anything written after is redrawn
+                detail = Deferred(lambda g=g, c=c, i=i: self.command_text(g, c, i))
+                g.details.append(detail)
+                self.live_print(detail)
             return
         if self.live:
             return
@@ -1203,6 +1281,7 @@ class Renderer:
         if name == "bash" and self.live and self.group:
             g = self.group
             assert g.block is not None
+            failed_before = len(self.failed(g))
             running = [c for c in g.calls if c["result"] is None]
             if running:
                 running[0]["result"] = result
@@ -1211,7 +1290,19 @@ class Renderer:
                 Deferred(lambda: self.header(name, args, Text(status, style="dim" if ok else "err"))),
                 result,
             )
-            g.block.changed()
+            if g.printed:
+                if running and g.details:
+                    i = next(k for k, c in enumerate(g.calls) if c is running[0])
+                    if i < len(g.details) and (self.expanded or not ok):
+                        g.details[i].changed()  # a folded success stays empty: nothing to draw
+                g.block.changed()
+                failed = self.failed(g)
+                if len(failed) > FAILED_SHOWN and len(failed) != failed_before:
+                    # the last failure shown carries the "… and N more failed" line: refresh it when the count moved
+                    last = failed[FAILED_SHOWN - 1]
+                    k = next((k for k, c in enumerate(g.calls) if c is last), None)
+                    if k is not None and k < len(g.details):
+                        g.details[k].changed()
         elif name == "bash":
             body, ok, status = bash_parts(result)
             head = Deferred(lambda: self.header(name, args, Text(status, style="dim" if ok else "err")))
@@ -1223,43 +1314,84 @@ class Renderer:
         else:
             self.result(name, args, False, result.splitlines()[:3])
 
+    def live_print(self, block: Deferred) -> None:
+        """Print a block that redraws only itself when it changes, leaving the blocks after it untouched."""
+        self.c.print(block, no_wrap=True, crop=False)
+        if self.logc is not None:
+            n = len(self.logc.blocks) - 1
+            block.bind(lambda n=n: self.logc.redraw_at(n))
+
+    def clear_activity(self) -> None:
+        """Forget the held command line (and that this run showed it) while the run itself may stay open."""
+        self.shown_header = None
+        if self.group is not None:
+            self.group.shown = False
+
     def end_group(self) -> None:
         """The run of commands is over: it becomes its summary line (printed now where it could not be drawn live)."""
         g, self.group = self.group, None
+        self.clear_activity()
         if g is None or g.block is None:
             return
-        g.done = True
         if g.printed:
             g.block.changed()
         else:
             self.c.print(g.block, no_wrap=True, crop=False)
 
-    def group_text(self, g: Commands) -> Text:
+    def failed(self, g: Commands) -> list[dict[str, Any]]:
+        return [c for c in g.calls if c["result"] not in (None, STOPPED) and not bash_parts(c["result"])[1]]
+
+    def group_summary(self, g: Commands) -> Text:
         """Summary line: "Ran 2 shell commands" once done, "Running …" while one runs (the activity line names
-        it and times it). A command that failed stays in sight under the summary, with the end of its output; with
-        ctrl+o every command is there, with its status and its whole output."""
-        if self.expanded:
-            return self.group_detail(g)
+        it and times it), with how many failed or stopped. The full-screen log redraws only this line on every
+        command; each command's own block sits under it."""
         commands = [c["command"] for c in g.calls]
         running = bool(g.calls) and g.calls[-1]["result"] is None
         line = summary_text(commands, active=running)
-        failed = [c for c in g.calls if c["result"] not in (None, STOPPED) and not bash_parts(c["result"])[1]]
+        failed = self.failed(g)
         if not running:
             line.stylize("dim")
         if failed:
             line.append(f" · {len(failed)} failed", style="err")
         if any(c["result"] == STOPPED for c in g.calls):
             line.append(" · stopped", style="dim")
-        t = gutter(self.c, Text(BRANCH, style="rule"), line, Text(PIPE + "  ", style="rule"))
+        return gutter(self.c, Text(BRANCH, style="rule"), line, Text(PIPE + "  ", style="rule"))
+
+    def group_text(self, g: Commands) -> Text:
+        """The whole run printed once (inline): its summary, then a failed command's end of output under it."""
+        t = self.group_summary(g)
+        failed = self.failed(g)
         for c in failed[:FAILED_SHOWN]:
             t.append("\n")
             t.append_text(self.failure(c))
         if len(failed) > FAILED_SHOWN:
-            more = f"… and {len(failed) - FAILED_SHOWN} more failed"
-            more += " (ctrl+o for every command)" if self.live else ""
-            lead = Text(PIPE + "    ", style="rule")
             t.append("\n")
-            t.append_text(gutter(self.c, lead, Text(more, style="dim"), lead))
+            t.append_text(self.overflow_note(g))
+        return t
+
+    def overflow_note(self, g: Commands) -> Text:
+        """How many failures a folded run leaves out (ctrl+o shows every command)."""
+        more = f"… and {len(self.failed(g)) - FAILED_SHOWN} more failed"
+        more += " (ctrl+o for every command)" if self.live_blocks else ""  # inline ctrl+o shows only the last one
+        lead = Text(PIPE + "    ", style="rule")
+        return gutter(self.c, lead, Text(more, style="dim"), lead)
+
+    def command_text(self, g: Commands, c: dict[str, Any], i: int) -> Text:
+        """One command under the live summary in the full-screen log: a failure's end of its output (the last one
+        shown carries the overflow line), or with ctrl+o the command's whole output; empty (no line at all) while
+        there is nothing to show for it."""
+        if self.expanded:
+            t = Text() if i == 0 else Text(PIPE + "\n", style="rule")
+            t.append_text(self.command_detail(c, c is g.calls[-1]))
+            return t
+        failed = self.failed(g)
+        rank = next((k for k, f in enumerate(failed) if f is c), None)
+        if rank is None or rank >= FAILED_SHOWN:
+            return Text("")
+        t = self.failure(c)
+        if rank == FAILED_SHOWN - 1 and len(failed) > FAILED_SHOWN:
+            t.append("\n")
+            t.append_text(self.overflow_note(g))
         return t
 
     def failure(self, c: dict[str, Any]) -> Text:
@@ -1267,41 +1399,40 @@ class Renderer:
         where the reason usually is."""
         body, _, status = bash_parts(c["result"])
         t = self.header("bash", c["args"], Text(status, style="err"), lead=PIPE + "    ")
-        hint = "" if not self.live else " (ctrl+o for all of it)" if self.c.width >= 56 else " (ctrl+o)"
+        hint = "" if not self.live_blocks else " (ctrl+o for all of it)" if self.c.width >= 56 else " (ctrl+o)"
         for line in tail_lines(body, FAILED_LINES, hint):
             t.append("\n")
             t.append(PIPE + "      ", style="rule")
             t.append(self.fit(clean(line), 9), style="dim")
         return t
 
-    def group_detail(self, g: Commands) -> Text:
-        """ctrl+o: each command whole (a heredoc's every line), how it ended and all of its output; the one running
-        with what it has written so far."""
+    def command_detail(self, c: dict[str, Any], last: bool) -> Text:
+        """ctrl+o: one command whole (a heredoc's every line), how it ended and all of its output, or what the
+        running one has written so far."""
         t = Text()
-        for i, c in enumerate(g.calls):
-            if i:
-                t.append("\n")
-                t.append(PIPE, style="rule")
-                t.append("\n")
-            if c["result"] is None:
-                t.append_text(self.header("bash", c["args"], Text("running", style="accent")))
-                body, ok = (self.output_so_far() if c is g.calls[-1] else ""), True
-            else:
-                body, ok, status = bash_parts(c["result"])
-                t.append_text(self.header("bash", c["args"], Text(status, style="dim" if ok else "err")))
-            for line in str(c["args"].get("command", "")).strip().splitlines()[1:]:
-                t.append("\n")
-                t.append(PIPE + "  ", style="rule")
-                t.append(self.fit(clean("  " + line.expandtabs(4)), 5))
-            if c["result"] is None and not body.strip():
-                continue
-            lines = body.rstrip("\n").splitlines() or ["(no output)"]
-            if len(lines) > 500:
-                lines = lines[:500] + [f"… +{len(lines) - 500} lines"]
-            for line in lines:
-                t.append("\n")
-                t.append(INDENT, style="rule")
-                t.append(self.fit(clean(line), len(INDENT) + 1), style="dim")
+        more = 0
+        if c["result"] is None:
+            t.append_text(self.header("bash", c["args"], Text("running", style="accent")))
+            lines, more = self.output_head(LINES_SHOWN) if last else ([], 0)
+        else:
+            body, ok, status = bash_parts(c["result"])
+            t.append_text(self.header("bash", c["args"], Text(status, style="dim" if ok else "err")))
+            lines = body.rstrip("\n").splitlines()
+            if len(lines) > LINES_SHOWN:
+                more, lines = len(lines) - LINES_SHOWN, lines[:LINES_SHOWN]
+        for line in str(c["args"].get("command", "")).strip().splitlines()[1:]:
+            t.append("\n")
+            t.append(PIPE + "  ", style="rule")
+            t.append(self.fit(clean("  " + line.expandtabs(4)), 5))
+        if c["result"] is None and last and not any(line.strip() for line in lines) and not more:
+            return t
+        if not lines and not more:
+            lines = ["(no output)"] if c["result"] is not None else lines
+        lines = [*lines, f"… +{more} lines"] if more else lines
+        for line in lines:
+            t.append("\n")
+            t.append(INDENT, style="rule")
+            t.append(self.fit(clean(line), len(INDENT) + 1), style="dim")
         return t
 
     def result(self, name: str, args: dict[str, Any], ok: bool, lines: list[str]) -> None:
@@ -1314,7 +1445,7 @@ class Renderer:
         lines = body.rstrip("\n").splitlines()
         if len(lines) > keep:
             head, tail = keep // 2, keep - keep // 2 - 1
-            more = f"… +{len(lines) - head - tail} lines" + (" (ctrl+o for all of it)" if self.live else "")
+            more = f"… +{len(lines) - head - tail} lines" + (" (ctrl+o for all of it)" if self.live_blocks else "")
             lines = lines[:head] + [more] + lines[-tail:]
 
         def build() -> Text:
@@ -1629,6 +1760,7 @@ class Interactive:
         with self.logc.lock if self.logc else contextlib.nullcontext():
             self.renderer.set_theme(name)
             if self.logc:
+                self.renderer.mark_followed()  # before the redraw: anything written after it is redrawn
                 self.logc.redraw_from(0, preserve_view=True)
         if self.prompt:
             self.prompt.app.style = self.style
@@ -1666,35 +1798,30 @@ class Interactive:
         shown = doing if doing.endswith("…") else doing + "…"
         out += shimmer(shown, now, p, r.theme)
         out.append(("class:dim", " " * max(DOING_WIDTH - tui.get_cwidth(shown), 0) + tail))
+        g = r.group
         tool, started = r.tool, r.phase_t0
-        reserve = 0
-        if tool and tool[0] == "bash":
-            g = r.group
-            show = g.shown if g is not None else False
-            if not show and now - started >= TAIL_DELAY_S:
-                show = True
-                if g is not None:
-                    g.shown = True
-            if show:
+        bash = bool(tool and tool[0] == "bash")
+        show = bool(g and g.shown) or (bash and now - started >= TAIL_DELAY_S)
+        if show and bash and g is not None:
+            g.shown = True
+        if show:
+            # Once a command has run long enough to show its line, the area keeps that row for the whole run:
+            # growing and shrinking it between commands moved the whole log above up and down.
+            running = bash and now - started >= TAIL_DELAY_S
+            if running:
+                assert tool is not None
                 clock = " · " + tui.duration(now - started)
                 first = (str(tool[1].get("command", "")).strip().splitlines() or [""])[0]
+                r.shown_header = (first, clock)
+            if r.shown_header:
+                first, clock = r.shown_header
+                # a command that is still running keeps the shell mark; a held line reads as already finished
                 out += [
                     ("class:rule", "\n" + PIPE + "  "),
-                    ("class:shell", "$ "),
-                    ("", tui.fit(first, max(width - 8 - len(clock), 12))),
+                    ("class:shell", "$ ") if running else ("class:dim", "  "),
+                    ("" if running else "class:dim", tui.fit(first, max(width - 8 - len(clock), 12))),
                     ("class:dim", clock),
                 ]
-                # the tail of what it has written so far (ctrl+o shows all of it, above). Its rows stay reserved
-                # once shown: growing and shrinking the area moved the whole log above up and down.
-                hide = r.expanded and self.logc is not None
-                tail = [] if hide else r.live_tail(TAIL_LINES)
-                for line in tail:
-                    out += [
-                        ("class:rule", "\n" + PIPE + "    "),
-                        ("class:dim", tui.fit(plain_line(line), max(width - 8, 12))),
-                    ]
-                if not hide:
-                    reserve = TAIL_LINES - len(tail)
         for n, text in enumerate(self.queued):
             first = text.splitlines()[0] if text else ""
             note = " · at the next step"
@@ -1705,8 +1832,6 @@ class Interactive:
                 ("class:accent", "↳ "),
                 ("class:dim", tui.fit(first, max(width - 8 - len(note), 12)) + note),
             ]
-        if reserve:
-            out += [("class:rule", "\n" + PIPE + "    ")] * reserve
         return out
 
     @property
@@ -1814,6 +1939,7 @@ class Interactive:
             self.redraw_conversation(every=True)  # the earlier steps of a resumed session too
             self.flash("Showing every step and command · ctrl+o to fold the commands")
             return
+        self.renderer.mark_followed()  # before the reflow: anything written after it is redrawn
         self.logc.reflow(self.c.width, force=True)
         self.flash(
             "Showing every command and its output · ctrl+o to fold"
@@ -1984,18 +2110,33 @@ class Interactive:
         """With ctrl+o open, the running command's whole output grows in the log as it comes."""
         while True:
             time.sleep(0.5)
-            r = self.renderer
-            g = r.group
-            if (
-                r.expanded
-                and g is not None
-                and g.block is not None
-                and g.printed
-                and r.tool_file
-                and g.calls
-                and g.calls[-1]["result"] is None
-            ):
-                g.block.changed()
+            self.follow_running()
+
+    def follow_running(self) -> None:
+        """Redraw the running command's expanded block only when its output file has changed."""
+        r = self.renderer
+        g = r.group
+        path = r.tool_file
+        if not (
+            r.expanded
+            and g is not None
+            and g.block is not None
+            and g.printed
+            and path
+            and g.calls
+            and g.calls[-1]["result"] is None
+            and g.details
+        ):
+            return
+        try:
+            st = os.stat(path)
+        except OSError:
+            return
+        state = (st.st_size, st.st_mtime_ns, st.st_ino)
+        # the tool can have ended while the stat ran: then there is no running block to grow any more
+        if state != r.followed and g is r.group and g.calls and g.calls[-1]["result"] is None:
+            r.followed = state
+            g.details[-1].changed()
 
     def loop(self, patch_stdout: Any) -> int:
         assert self.prompt is not None
@@ -2649,6 +2790,7 @@ class Interactive:
         self.logc.clear()
         r = self.renderer
         r.printed, r.in_turn, r.in_reply, r.group, r.last_kind = False, False, False, None, None
+        r.clear_activity()
         self.c.print()
         self.print_banner(self.c)
         r.printed, r.last_kind = True, "banner"

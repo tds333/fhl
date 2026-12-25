@@ -180,10 +180,10 @@ def test_a_failed_command_shows_the_end_of_its_output_and_a_long_one_says_how_to
     lines = buf.getvalue().splitlines()
     at = next(i for i, line in enumerate(lines) if "Ran 5 shell commands · 4 failed" in line)
     assert lines[at + 1].startswith(" │    $ make target0") and lines[at + 1].endswith("exit 2 · 3.0s")
-    assert lines[at + 2] == " │      … +24 earlier lines (ctrl+o for all of it)"
+    assert lines[at + 2] == " │      … +24 earlier lines"  # inline ctrl+o only shows the last command, so no hint
     assert lines[at + 3] == " │      step 24" and lines[at + 9] == " │      error: linker failed"  # eight lines
     assert lines[at + 10].startswith(" │    $ make target1") and lines[at + 11].startswith(" │    $ make target2")
-    assert lines[at + 12] == " │    … and 1 more failed (ctrl+o for every command)"  # three are shown
+    assert lines[at + 12] == " │    … and 1 more failed"  # three are shown; inline ctrl+o shows only the last
     assert "target4" not in buf.getvalue() and "fine" not in buf.getvalue()  # it went well
 
 
@@ -217,9 +217,8 @@ def test_long_lines_wrap_beside_the_thread_in_a_narrow_terminal():
     assert summary[0].startswith(" ├─ Searched for 1 pattern, read 1 file,") and summary[1].startswith(" │  ")
     cut = next(line for line in lines if "very_long" in line)
     assert cut.startswith(" │    $ python3 very_long_s") and "…" in cut and cut.endswith("exit 1 · 0.1s")
-    assert " │      … +13 earlier lines (ctrl+o)" in lines  # the short form of the hint
-    more = lines.index(" │    … and 1 more failed (ctrl+o for every")
-    assert lines[more + 1] == " │    command)"
+    assert " │      … +13 earlier lines" in lines  # inline ctrl+o only shows the last command, so no hint
+    assert " │    … and 1 more failed" in lines  # inline ctrl+o only shows the last command, so no hint
     assert all(line.startswith((" │", " ├─", " ╰─", " ›", "    ")) for line in lines)
     closing = lines[lines.index(next(line for line in lines if line.startswith(" ╰─"))) :]
     assert len(closing) > 1 and all(line.startswith("    ") for line in closing[1:])
@@ -269,9 +268,164 @@ def test_a_short_command_neither_flashes_into_the_activity_area_nor_resizes_it_l
     assert len(plain(app.activity()).split("\n")) == 1  # just the activity line while the command is new
     app.renderer.phase_t0 = time.time() - 1
     shown = plain(app.activity()).split("\n")
-    assert shown[1] == " │  $ ls · 1s" and len(shown) == 2 + ui.TAIL_LINES  # the tail's rows are reserved from here
+    assert shown[1] == " │  $ ls · 1s" and len(shown) == 2  # just the command line under the activity line
     out.write_text("$ ls\none\ntwo\nthree\nfour\nfive\nsix\n")
     assert len(plain(app.activity()).split("\n")) == len(shown)  # more output does not move the log
+
+
+def test_the_activity_area_keeps_its_height_between_commands_of_one_run(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\ntwo\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    full = plain(app.activity()).split("\n")
+    assert len(full) == 2
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "ls"}, "result": "one\ntwo\n[exit 0, 1.0s]"})
+    assert len(plain(app.activity()).split("\n")) == len(full)  # between commands the row stays
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "make"}, "output": str(out)})
+    assert len(plain(app.activity()).split("\n")) == len(full)
+    app.renderer.end_group()
+    assert len(plain(app.activity()).split("\n")) == 1  # only when the run ends does it collapse
+
+
+def test_a_short_command_after_a_long_one_keeps_the_last_header(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    assert "$ ls" in plain(app.activity())
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "ls"}, "result": "one\n[exit 0, 1.0s]"})
+    out.write_text("$ true\n")
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "true"}, "output": str(out)})
+    assert "$ true" not in plain(app.activity())  # too short to replace the held header
+    assert "ls · 1s" in plain(app.activity()) and "$ ls" not in plain(app.activity())  # held as a past command
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "true"}, "result": "[exit 0, 0.0s]"})
+    assert "ls · 1s" in plain(app.activity())
+    app.renderer.end_group()
+
+
+def test_expanded_mode_keeps_the_activity_height_between_commands(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    log = tui.ScreenLog()
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=log, force_terminal=True, width=60, color_system=None),  # ty: ignore[invalid-argument-type]
+    )
+    app.log, app.logc = log, tui.LogConsole(app.c, log)
+    app.renderer.logc, app.renderer.live_blocks = app.logc, True
+    app.renderer.expanded = True
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    full = plain(app.activity()).split("\n")
+    assert len(full) == 2
+    assert "one" not in plain(app.activity())  # the output is only in the log, never in the activity area
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "ls"}, "result": "one\n[exit 0, 1.0s]"})
+    assert len(plain(app.activity()).split("\n")) == len(full)
+    assert "one" not in plain(app.activity())
+    app.renderer.end_group()
+
+
+def test_commands_across_model_calls_of_one_run_share_one_summary(tmp_path):
+    buf = io.StringIO()
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=buf, width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("model_call", {"turn": 1})
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "make one"}, "output": str(out)})
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "make one"}, "result": "one\n[exit 0, 0.1s]"})
+    app.renderer("model_call", {"turn": 2})
+    assert len(plain(app.activity()).split("\n")) == 1  # thinking: no held command line
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "make two"}, "output": str(out)})
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "make two"}, "result": "/tmp\n[exit 0, 0.1s]"})
+    app.renderer.gap("reply")
+    text = buf.getvalue()
+    assert "Ran 2 shell commands" in text and "Ran 1 shell command" not in text
+
+
+def test_the_command_line_goes_when_the_model_starts_thinking_again(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("model_call", {"turn": 1})
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    assert "$ ls" in plain(app.activity())
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "ls"}, "result": "one\n[exit 0, 1.0s]"})
+    assert "ls · 1s" in plain(app.activity())  # held between commands of the batch
+    app.renderer("model_call", {"turn": 1})
+    assert len(plain(app.activity()).split("\n")) == 1 and "ls" not in plain(app.activity())
+
+
+def test_a_finished_commands_header_reads_as_past(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    assert "$ ls" in plain(app.activity())
+    app.renderer("tool_end", {"name": "bash", "args": {"command": "ls"}, "result": "one\n[exit 0, 1.0s]"})
+    assert "$ ls" not in plain(app.activity()) and " │    ls" in plain(app.activity())
+    app.renderer.end_group()
+
+
+def test_redraw_conversation_clears_the_held_command_line(tmp_path):
+    app = ui.Interactive(
+        session.create(tmp_path, interactive=True),
+        tmp_path,
+        pt_output=DummyOutput(),
+        console=Console(file=io.StringIO(), width=60),
+    )
+    out = tmp_path / "bash.out"
+    out.write_text("$ ls\none\n")
+    app.turn_t0 = time.time()
+    app.renderer("tool_start", {"name": "bash", "args": {"command": "ls"}, "output": str(out)})
+    app.renderer.phase_t0 = time.time() - 1
+    assert "$ ls" in plain(app.activity())
+    app.logc = SimpleNamespace(clear=lambda: None)  # ty: ignore[invalid-assignment]
+    app.redraw_conversation()
+    assert app.renderer.shown_header is None
 
 
 def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monkeypatch):

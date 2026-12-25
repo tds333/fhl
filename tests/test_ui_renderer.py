@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-from rich.console import Console
+from rich.console import Console, Group
 from rich.text import Text
 
 from fhl import attachments, ui
@@ -97,14 +97,11 @@ def test_ui_renderer_helpers_and_spinner(tmp_path, monkeypatch):
     out = tmp_path / "cmd.out"
     out.write_text("$ echo hi\n1\n2\n", encoding="utf-8")
     r.tool_file = str(out)
-    r.tool = ("bash", {"command": "echo hi"})
-    assert r.live_tail(10) == ["1", "2"]
     assert r.output_so_far() == "1\n2\n"
     r.tool_file = str(tmp_path / "missing")
     assert r.output_so_far() == ""
     r.tool_file = None
-    assert r.live_tail(10) == [] and r.output_so_far() == ""
-    assert r.live_tail(0) == []
+    assert r.output_so_far() == ""
 
     inside = tmp_path / "inside.txt"
     inside.write_text("x")
@@ -188,7 +185,53 @@ def test_ui_renderer_replay_paths(tmp_path, monkeypatch):
     assert any(c[0] == "gap" for c in calls)
 
 
-def test_ui_renderer_retry_group_detail_and_events(tmp_path, monkeypatch):
+def test_deferred_draws_a_falsy_renderable_but_not_an_empty_text():
+    buf = io.StringIO()
+    c = Console(file=buf, force_terminal=False, width=40)
+
+    class Falsy:
+        def __bool__(self):
+            return False
+
+        def __rich_console__(self, console, options):
+            yield Text("drawn")
+
+    c.print(ui.Deferred(lambda: Text("")))
+    c.print(ui.Deferred(lambda: Group()))
+    c.print(ui.Deferred(lambda: ""))
+    c.print(ui.Deferred(lambda: Falsy()))
+    c.print("end")
+    assert buf.getvalue().split() == ["drawn", "end"]
+
+
+def test_output_head_counts_remaining_lines_and_bounds_a_long_line(tmp_path):
+    r = ui.Renderer(Console(file=io.StringIO(), width=80), live=True, draw_spinner=False)
+    out = tmp_path / "cmd.out"
+    r.tool_file = str(out)
+    out.write_text("$ echo\n" + "".join(f"line{i}\n" for i in range(7)))
+    assert r.output_head(3) == (["line0", "line1", "line2"], 4)
+    assert r.output_head(10) == ([f"line{i}" for i in range(7)], 0)
+    out.write_text("$ echo\n" + "x" * (ui.LINE_CHARS + 100) + "\nafter\n")
+    lines, more = r.output_head(10)
+    assert len(lines) == 2 and lines[0].endswith("…") and lines[1] == "after" and more == 0
+    out.write_text("$ echo\na\n\n\n")  # trailing newlines start no blank lines
+    assert r.output_head(10) == (["a"], 0)
+    out.write_text("$ echo\na\n\nb\n")  # an inner blank line stays
+    assert r.output_head(10) == (["a", "", "b"], 0)
+    long_mid = "x" * (ui.LINE_CHARS + 5)
+    out.write_text("$ echo\none\ntwo\n" + long_mid + "\nafter1\nafter2\n")
+    lines, more = r.output_head(4)
+    assert lines[:2] == ["one", "two"] and lines[2] == long_mid[: ui.LINE_CHARS] + "…" and lines[3] == "after1"
+    assert more == 1
+    out.write_text("$ echo\n" + "\n" * 5)  # only newlines: no lines at all
+    assert r.output_head(10) == ([], 0)
+    out.write_text("$ echo\n")  # no output yet
+    assert r.output_head(10) == ([], 0)
+    out.write_text("$ echo")  # the header line is not complete yet
+    assert r.output_head(10) == ([], 0)
+
+
+def test_ui_renderer_retry_command_detail_and_events(tmp_path, monkeypatch):
     r = make_renderer(tmp_path, live=False)
     notices = []
     r.notice = lambda text, style_="": notices.append((text, style_))
@@ -237,9 +280,9 @@ def test_ui_renderer_retry_group_detail_and_events(tmp_path, monkeypatch):
         {"command": "running", "args": {"command": "running"}, "result": None},
         {"command": "many", "args": {"command": "many"}, "result": "x\n" * 600 + "[exit 0, 1.0s]"},
     ]
-    r.output_so_far = lambda: "live"
-    detail = r.group_detail(g)
-    assert "echo one" in detail.plain and "running" in detail.plain and "lines" in detail.plain
+    r.output_head = lambda limit: (["live"], 0)
+    detail = "\n".join(r.command_detail(c, c is g.calls[-1]).plain for c in g.calls)
+    assert "echo one" in detail and "running" in detail and "lines" in detail
 
     r.result("tool", {}, False, ["line"])
     r.result("tool", {}, True, [])
@@ -302,7 +345,9 @@ def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
     monkeypatch.setattr(ui.inputs, "clipboard_image", lambda: PNG)
     assert obj.paste_image().startswith("[Image #")
 
-    obj.renderer = SimpleNamespace(expanded=False, expand_last=lambda: played.append("renderer-expand"))
+    obj.renderer = SimpleNamespace(
+        expanded=False, expand_last=lambda: played.append("renderer-expand"), mark_followed=lambda: None
+    )
     obj.logc = None
     obj.expand_last()
     assert played[-1] == "renderer-expand"

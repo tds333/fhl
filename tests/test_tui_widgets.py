@@ -5,6 +5,7 @@ import subprocess
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
 from prompt_toolkit.mouse_events import MouseButton, MouseEventType
 from rich.console import Console
 from rich.text import Text
@@ -148,6 +149,100 @@ def test_screen_log_search_marks_parsing_and_selection():
     assert log.selected() == ""
     log.release()
     assert log.sel is None
+
+
+def test_screen_log_replace_keeps_a_selection_in_step_and_drops_one_it_replaces():
+    log = tui.ScreenLog()
+    log.lines = ["one", "two", "three", ""]
+    log.sel = ((2, 0), (2, 2))
+    log.replace(0, 1, "one\nextra\n")
+    assert log.lines[:4] == ["one", "extra", "two", "three"]
+    assert log.sel == ((3, 0), (3, 2)) and log.selected() == "thr"
+    log.sel = ((0, 1), (2, 1))
+    log.replace(1, 3, "x\n")
+    assert log.sel is None
+
+
+def test_log_console_redraw_at_shrinks_a_block_and_keeps_the_next():
+    log = tui.ScreenLog()
+    console = Console(file=log, force_terminal=True, color_system=None, width=40, highlight=False)  # ty: ignore[invalid-argument-type]
+    logc = tui.LogConsole(console, log)
+
+    class Item:
+        def __init__(self, text):
+            self.text = text
+
+        def __rich_console__(self, console, options):
+            yield Text(self.text)
+
+    first, second = Item("a\nb\nc"), Item("two")
+    console.print(first)
+    console.print(second)
+    first.text = "x"
+    logc.redraw_at(0)
+    assert log.lines[:3] == ["x", "two", ""]
+    assert logc.counts[:2] == [1, 1] and logc.starts[:2] == [0, 1]
+
+
+def test_log_console_prints_whole_lines_and_absorbs_a_nested_print():
+    log = tui.ScreenLog()
+    console = Console(file=log, force_terminal=True, color_system=None, width=40, highlight=False)  # ty: ignore[invalid-argument-type]
+    logc = tui.LogConsole(console, log)
+
+    class Inner:
+        def __rich_console__(self, console, options):
+            console.print("inner", end="")
+            yield Text("outer")
+
+    console.print(Inner(), end="")
+    assert log.lines[:3] == ["inner", "outer", ""]
+    assert logc.counts == [2]
+    logc.redraw_at(0)
+    assert log.lines[:3] == ["inner", "outer", ""]
+
+
+def test_log_console_keeps_blocks_consistent_when_a_print_fails():
+    log = tui.ScreenLog()
+    console = Console(file=log, force_terminal=True, color_system=None, width=40, highlight=False)  # ty: ignore[invalid-argument-type]
+    logc = tui.LogConsole(console, log)
+
+    class Bad:
+        def __rich_console__(self, console, options):
+            raise RuntimeError("bad renderable")
+
+    console.print("ok")
+    with pytest.raises(RuntimeError):
+        console.print(Bad())
+    assert len(logc.blocks) == len(logc.starts) == len(logc.counts) == 1
+
+
+def test_log_console_redraw_at_keeps_a_direct_write_after_its_block():
+    log = tui.ScreenLog()
+    console = Console(file=log, force_terminal=True, color_system=None, width=40, highlight=False)  # ty: ignore[invalid-argument-type]
+    logc = tui.LogConsole(console, log)
+
+    class Item:
+        def __init__(self, text):
+            self.text = text
+            self.bound = None
+
+        def bind(self, callback):
+            self.bound = callback
+
+        def __rich_console__(self, console, options):
+            yield Text(self.text)
+
+    first, second = Item("one"), Item("two")
+    console.print(first)
+    console.print(second)
+    log.write("direct\n")
+    first.text = "one\ntwo lines"
+    logc.redraw_at(0)
+    assert log.lines[:4] == ["one", "two lines", "two", "direct"]
+    second.text = "TWO"
+    logc.redraw_at(1)
+    assert log.lines[:4] == ["one", "two lines", "TWO", "direct"]
+    assert logc.counts[:2] == [2, 1]
 
 
 def test_log_console_print_clear_drop_reflow_and_control(monkeypatch):
