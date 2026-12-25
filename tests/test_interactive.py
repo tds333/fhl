@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, say, transcript
+from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, read_json, say, transcript
 from prompt_toolkit.key_binding import KeyPress
 from prompt_toolkit.keys import Keys
 from repl_driver import Driver, wait_until
@@ -150,7 +150,7 @@ def test_reasoning_items_rejected_after_a_model_switch_are_dropped(tmp_path):
             pass
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            body = read_json(self)
             requests.append(body)
             if any(i.get("type") == "reasoning" for i in body["input"]):
                 send_json(

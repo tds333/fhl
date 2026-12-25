@@ -4,7 +4,18 @@ import json
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-from fakes import FakeAuth, FakeResponses, call, developer_texts, load_runtime, make_session, say, send_json, transcript
+from fakes import (
+    FakeAuth,
+    FakeResponses,
+    call,
+    developer_texts,
+    load_runtime,
+    make_session,
+    read_json,
+    say,
+    send_json,
+    transcript,
+)
 from test_runtime import serve
 
 from fhl import config as fhl_config
@@ -102,7 +113,7 @@ def test_apple_fm_overflow_is_context_full_and_not_retried(tmp_path, stream):
             pass
 
         def do_POST(self):
-            posts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            posts.append(read_json(self))
             if not stream:
                 return send_json(self, 500, FM_OVERFLOW)
             data = (

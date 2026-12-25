@@ -5,7 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-from fakes import say, send_json, send_sse, stream_events
+from fakes import read_json, say, send_json, send_sse, stream_events
 from prompt_toolkit.document import Document
 from prompt_toolkit.key_binding.vi_state import InputMode
 from prompt_toolkit.selection import SelectionState
@@ -177,7 +177,7 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
             pass
 
         def do_POST(self):
-            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            requests.append(read_json(self))
             if len(requests) == 1:
                 entered.set()
                 release.wait(10)

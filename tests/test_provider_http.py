@@ -1,5 +1,7 @@
 """Provider HTTP headers on the wire."""
 
+import gzip
+import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version as package_version
@@ -179,3 +181,155 @@ def test_reasoning_check_sends_the_user_agent(tmp_path):
         srv.close()
     agents = [{k.lower(): v for k, v in h.items()}.get("user-agent") for h in srv.headers]
     assert agents == [f"fhl/{package_version('fhl')}"] * 2
+
+
+@pytest.fixture
+def post_capture():
+    records: list[tuple[dict[str, str], bytes]] = []
+    mode: dict[str, Any] = {"sse": False, "reject": None, "reject_all": False}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            records.append(({k.lower(): v for k, v in self.headers.items()}, raw))
+            reject = mode["reject"]
+            if reject and (mode["reject_all"] or self.headers.get("Content-Encoding") == "gzip"):
+                send_json(self, *reject)
+                return
+            if mode["sse"]:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(b"data: hello\n\n")
+            else:
+                send_json(self, 200, {"ok": True})
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}", records, mode
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_post_gzips_large_json_body(tmp_path, post_capture):
+    url, records, _ = post_capture
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+    headers = {"Content-Type": "application/json", "X-Test-Header": "unchanged"}
+    original = dict(headers)
+    plain = json.dumps(body).encode()
+
+    assert providers._post(agent, url, headers, body, None) == {"ok": True}
+
+    ((seen_headers, raw),) = records
+    assert headers == original
+    assert seen_headers["content-encoding"] == "gzip"
+    assert raw[:2] == b"\x1f\x8b"
+    assert gzip.decompress(raw) == plain
+    assert len(raw) < len(plain)
+    assert seen_headers["content-type"] == "application/json"
+    assert seen_headers["user-agent"] == f"fhl/{package_version('fhl')}"
+
+
+def test_post_leaves_small_json_body_plain(tmp_path, post_capture):
+    url, records, _ = post_capture
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x"}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+
+    ((seen_headers, raw),) = records
+    assert "content-encoding" not in seen_headers
+    assert raw == json.dumps(body).encode()
+
+
+def test_post_leaves_body_plain_when_request_gzip_is_off(tmp_path, post_capture):
+    url, records, _ = post_capture
+    agent = runtime.Agent(tmp_path / "session")
+    agent._request_gzip_off = True
+    body = {"model": "fake", "text": "x" * 8192}
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+
+    ((seen_headers, raw),) = records
+    assert "content-encoding" not in seen_headers
+    assert raw == json.dumps(body).encode()
+
+
+def test_post_gzips_large_streaming_request_and_reads_sse(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["sse"] = True
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192, "stream": True}
+
+    out = providers._post(agent, url, {"Content-Type": "application/json"}, body, lambda lines: b"".join(lines))
+
+    ((seen_headers, raw),) = records
+    assert seen_headers["content-encoding"] == "gzip"
+    assert gzip.decompress(raw) == json.dumps(body).encode()
+    assert b"data: hello" in out
+
+
+@pytest.mark.parametrize(
+    ("status", "payload"),
+    [
+        (415, {"error": {"message": "Unsupported Media Type"}}),
+        (400, {"error": {"message": "Unsupported Content-Encoding: gzip"}}),
+    ],
+)
+def test_post_retries_plain_when_gzip_is_rejected(tmp_path, post_capture, status, payload):
+    url, records, mode = post_capture
+    mode["reject"] = (status, payload)
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+    plain = json.dumps(body).encode()
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+
+    assert len(records) == 2
+    first_headers, first_raw = records[0]
+    second_headers, second_raw = records[1]
+    assert first_headers["content-encoding"] == "gzip"
+    assert gzip.decompress(first_raw) == plain
+    assert "content-encoding" not in second_headers
+    assert second_raw == plain
+    assert agent._request_gzip_off is True
+
+    assert providers._post(agent, url, {"Content-Type": "application/json"}, body, None) == {"ok": True}
+    assert len(records) == 3
+    assert "content-encoding" not in records[2][0]
+    assert records[2][1] == plain
+
+
+def test_post_does_not_retry_gzip_rejection_more_than_once(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
+    mode["reject_all"] = True
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+
+    with pytest.raises(providers.HTTPStatusError) as error:
+        providers._post(agent, url, {"Content-Type": "application/json"}, body, None)
+
+    assert error.value.status == 415
+    assert len(records) == 2
+    assert agent._request_gzip_off is True
+
+
+def test_post_does_not_retry_unrelated_400(tmp_path, post_capture):
+    url, records, mode = post_capture
+    mode["reject"] = (400, {"error": {"message": "model not found"}})
+    agent = runtime.Agent(tmp_path / "session")
+    body = {"model": "fake", "text": "x" * 8192}
+
+    with pytest.raises(providers.HTTPStatusError) as error:
+        providers._post(agent, url, {"Content-Type": "application/json"}, body, None)
+
+    assert error.value.status == 400
+    assert len(records) == 1
+    assert not getattr(agent, "_request_gzip_off", False)

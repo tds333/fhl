@@ -23,6 +23,7 @@ Standard library only.
 import base64
 import contextlib
 import copy
+import gzip
 import hashlib
 import json
 import math
@@ -740,29 +741,44 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
     return _auth.api_opener(track=tracker.track, check_cancel=getattr(tracker.agent, "_check_cancel", None))
 
 
-def _post(
+REQUEST_GZIP_MIN_BYTES = 4096
+
+
+def _encoded_body(agent: Any, body: dict[str, Any]) -> tuple[bytes, bool]:
+    """The JSON body, gzipped above the threshold unless the agent already turned compression off."""
+    plain = json.dumps(body).encode("utf-8")
+    if len(plain) < REQUEST_GZIP_MIN_BYTES or getattr(agent, "_request_gzip_off", False):
+        return plain, False
+    return gzip.compress(plain, compresslevel=6, mtime=0), True
+
+
+def _gzip_rejected(exc: HTTPStatusError) -> bool:
+    if exc.status == 415:
+        return True
+    return exc.status == 400 and any(
+        word in exc.body.lower() for word in ("content-encoding", "gzip", "encoding", "compress")
+    )
+
+
+def _post_attempt(
     agent: Any,
     url: str,
     headers: dict[str, str],
+    data: bytes,
+    compressed: bool,
     body: dict[str, Any],
     read_stream: Any,
-    *,
-    tracker: _SocketTracker | None = None,
-    timeout: float | None = None,
+    active: _SocketTracker,
+    timeout: float | None,
 ) -> dict[str, Any]:
-    """POST a JSON body; read a stream when one was asked for (the ChatGPT route sends no Content-Type), else JSON."""
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
+    send_headers = {**headers, **({"Content-Encoding": "gzip"} if compressed else {})}
+    req = urllib.request.Request(url, data=data, method="POST", headers=send_headers)
     if not req.has_header("User-agent"):
         req.add_header("User-Agent", agent.user_agent)
-    active = tracker if tracker is not None else _SocketTracker(agent)
-    scope = contextlib.nullcontext(active) if tracker is not None else active
     try:
-        with (
-            scope,
-            _abortable_opener(active).open(
-                req, timeout=timeout if timeout is not None else response_timeout(agent)
-            ) as resp,
-        ):
+        with _abortable_opener(active).open(
+            req, timeout=timeout if timeout is not None else response_timeout(agent)
+        ) as resp:
             agent._response_started = True
             agent._resp = resp
             try:
@@ -789,6 +805,31 @@ def _post(
             raise HTTPStatusError(exc.code, exc.read().decode("utf-8", "replace"), _retry_after(exc.headers)) from None
         finally:
             exc.close()
+
+
+def _post(
+    agent: Any,
+    url: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    read_stream: Any,
+    *,
+    tracker: _SocketTracker | None = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
+    """POST a JSON body; read a stream when one was asked for (the ChatGPT route sends no Content-Type), else JSON."""
+    data, compressed = _encoded_body(agent, body)
+    active = tracker if tracker is not None else _SocketTracker(agent)
+    scope = contextlib.nullcontext(active) if tracker is not None else active
+    with scope:
+        try:
+            return _post_attempt(agent, url, headers, data, compressed, body, read_stream, active, timeout)
+        except HTTPStatusError as exc:
+            if not compressed or not _gzip_rejected(exc):
+                raise
+            agent._request_gzip_off = True
+            plain, _ = _encoded_body(agent, body)
+            return _post_attempt(agent, url, headers, plain, False, body, read_stream, active, timeout)
 
 
 # ----------------------------------------------------------------------------------------------------------------- #

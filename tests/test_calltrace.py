@@ -3,7 +3,7 @@
 import json
 from http.server import BaseHTTPRequestHandler
 
-from fakes import load_runtime, make_session, say, send_json, send_sse, stream_events
+from fakes import load_runtime, make_session, read_body, say, send_json, send_sse, stream_events
 from test_runtime import serve
 
 from fhl import config as fhl_config
@@ -37,7 +37,7 @@ def test_requests_are_rebuilt_exactly_failures_kept_and_edits_name_what_they_cut
             pass
 
         def do_POST(self):
-            sent.append(self.rfile.read(int(self.headers["Content-Length"])))
+            sent.append(read_body(self))
             k = len(sent)
             if k == 1:
                 return send_json(self, 503, {"error": {"message": "overloaded, try again"}})

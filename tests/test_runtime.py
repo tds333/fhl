@@ -20,6 +20,7 @@ from fakes import (
     load_runtime,
     make_session,
     meta,
+    read_json,
     say,
     send_sse,
     transcript,
@@ -320,7 +321,7 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
             pass
 
         def do_POST(self):
-            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            request = read_json(self)
             requests.append(request)
             if any(i.get("call_id") == "orphan" for i in request["input"]):
                 error = {
@@ -534,7 +535,7 @@ def test_image_rejected_by_the_api_is_dropped_instead_of_killing_the_run(tmp_pat
             pass
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            body = read_json(self)
             has_image = any(
                 c.get("type") == "input_image"
                 for i in body["input"]

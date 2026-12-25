@@ -5,7 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 
-from fakes import SERVER_POLL_INTERVAL, send_json
+from fakes import SERVER_POLL_INTERVAL, read_json, send_json
 
 
 def _sse(handler, events, content_type="text/event-stream"):
@@ -30,7 +30,7 @@ class _Server:
                 pass
 
             def do_POST(self) -> None:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                body = read_json(self)
                 srv.requests.append(body)
                 srv.headers.append({k.lower(): v for k, v in self.headers.items()})
                 srv.paths.append(self.path)

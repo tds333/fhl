@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 from fake_ws import FakeResponsesWS
-from fakes import FakeResponses, load_runtime, make_session, meta, say, send_json
+from fakes import FakeResponses, load_runtime, make_session, meta, read_json, say, send_json
 from test_provider_conformance import _dummy_agent
 from test_runtime import serve
 
@@ -92,7 +92,7 @@ def test_rejected_tier_does_not_retry_downgrade_or_switch_credentials(tmp_path, 
             pass
 
         def do_POST(self):
-            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            requests.append(read_json(self))
             headers.append(self.headers["Authorization"])
             send_json(
                 self,

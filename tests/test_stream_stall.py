@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from fake_providers import FakeAnthropic, FakeChat, text
 from fake_ws import GUID, FakeResponsesWS, _frame, _read_frame
-from fakes import FakeResponses, load_runtime, make_session, say, transcript
+from fakes import FakeResponses, load_runtime, make_session, read_json, say, transcript
 
 from fhl.runtime import providers
 
@@ -196,7 +196,7 @@ def test_a_slow_reply_between_keepalives_is_not_cut(tmp_path, monkeypatch):
     took = []
 
     def do_POST(self):
-        srv.requests.append(json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0))))
+        srv.requests.append(read_json(self))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

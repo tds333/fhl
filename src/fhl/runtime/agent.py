@@ -857,6 +857,7 @@ class Agent:
         self.tools_gate: Any = None  # an Event set once the files' snapshot is taken (see ui)
         self.steerable = False  # set by an interface someone types into (see Responses)
         self._ws_off = False  # the service refused WebSocket mode: HTTP for the session
+        self._request_gzip_off = False  # the service rejected Content-Encoding: gzip
         self._ws_conn: Any = None  # (url, headers, ws, last_used) of the Responses WebSocket kept between calls
         self._inbox: list[tuple[str, list[dict[str, Any]]]] = []  # keep each message paired with its images
         self._inbox_lock = threading.Lock()

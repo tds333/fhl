@@ -1,6 +1,7 @@
 """Test helpers: a scripted Responses API and a session directory."""
 
 import base64
+import gzip
 import json
 import os
 import shutil
@@ -26,6 +27,17 @@ def load_runtime(session: Path):
     runtime_agent.H = session
     runtime_agent.RETRY_DELAY_S = RETRY_DELAY_S
     return runtime_agent
+
+
+def read_body(handler):
+    raw = handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+    if (handler.headers.get("Content-Encoding") or "").lower() == "gzip":
+        return gzip.decompress(raw)
+    return raw
+
+
+def read_json(handler):
+    return json.loads(read_body(handler))
 
 
 def send_json(handler, status, payload, headers=None):
@@ -78,8 +90,7 @@ class FakeResponses:
                 pass
 
             def do_POST(self):
-                n = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(n))
+                body = read_json(self)
                 srv.requests.append(body)
                 srv.paths.append(self.path)
                 srv.headers.append(dict(self.headers))

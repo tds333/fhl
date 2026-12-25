@@ -5,7 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from fakes import call, load_runtime, make_session, meta, say, send_sse, stream_events, transcript
+from fakes import call, load_runtime, make_session, meta, read_json, say, send_sse, stream_events, transcript
 
 NORMALIZATION_ERROR = (
     "input_image image_url normalization error: expected normalized InputImageContentCore.image_url "
@@ -49,7 +49,7 @@ def test_streamed_image_rejection_allows_the_agent_to_fix_the_input(tmp_path, ev
             pass
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            body = read_json(self)
             requests.append(body)
             parts = images(body["input"])
             if any(p["image_url"] == bad_url for p in parts):
