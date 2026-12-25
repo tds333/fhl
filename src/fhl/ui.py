@@ -1178,6 +1178,13 @@ class Renderer:
         )
         self.last_output = (head, output)
 
+    def shell_stream(self, command: str) -> ShellStream:
+        """Your own command as it runs: its output appears above while it runs, not below the waiting line and
+        again above once it ends."""
+        indent = INDENT if self.in_turn else " " * len(INDENT)
+        keep = max(self.c.height - 12, 20) if self.live else 40
+        return ShellStream(self, command, indent, keep)
+
     def info(self, renderable: Any, kind: str = "info") -> None:
         """A command's answer, indented under the command (beside the thread when a turn is under way)."""
         self.close_line()
@@ -1316,8 +1323,11 @@ class Renderer:
 
     def live_print(self, block: Deferred) -> None:
         """Print a block that redraws only itself when it changes, leaving the blocks after it untouched."""
-        self.c.print(block, no_wrap=True, crop=False)
-        if self.logc is not None:
+        if self.logc is None:
+            self.c.print(block, no_wrap=True, crop=False)
+            return
+        with self.logc.lock:  # no other print may slip in before the block's place in the log is taken
+            self.c.print(block, no_wrap=True, crop=False)
             n = len(self.logc.blocks) - 1
             block.bind(lambda n=n: self.logc.redraw_at(n))
 
@@ -1441,22 +1451,26 @@ class Renderer:
             self.c.print(Deferred(lambda: self.header(name, args, None if ok else Text("failed", style="err"))))
         self.c.print(Deferred(lambda: self.elbow(lines, "dim" if ok else "err")))
 
-    def output_lines(self, body: str, status: str = "", indent: str = INDENT, keep: int = 6) -> None:
-        lines = body.rstrip("\n").splitlines()
+    def status_text(self, status: str, indent: str = INDENT) -> Text:
+        out = Text()
+        out.append(indent, style="rule")
+        out.append(clean(status), style="err")
+        return out
+
+    def output_text(self, lines: list[str], status: str = "", indent: str = INDENT, keep: int = 6) -> Text:
         if len(lines) > keep:
             head, tail = keep // 2, keep - keep // 2 - 1
             more = f"… +{len(lines) - head - tail} lines" + (" (ctrl+o for all of it)" if self.live_blocks else "")
             lines = lines[:head] + [more] + lines[-tail:]
+        out = self.elbow(lines or ["(no output)"], "dim", indent)
+        if status:
+            out.append("\n")
+            out.append_text(self.status_text(status, indent))
+        return out
 
-        def build() -> Text:
-            out = self.elbow(lines or ["(no output)"], "dim", indent)
-            if status:
-                out.append("\n")
-                out.append(indent, style="rule")
-                out.append(clean(status), style="err")
-            return out
-
-        self.c.print(Deferred(build))
+    def output_lines(self, body: str, status: str = "", indent: str = INDENT, keep: int = 6) -> None:
+        lines = body.rstrip("\n").splitlines()
+        self.c.print(Deferred(lambda: self.output_text(lines, status, indent, keep)))
 
     def expand_last(self) -> None:
         if not self.last_output:
@@ -1575,6 +1589,92 @@ def said_item(provider: str, text: str) -> dict[str, Any] | None:
     if provider == providers.ANTHROPIC:
         return {"role": "assistant", "content": [{"type": "text", "text": text}]}
     return None
+
+
+class ShellStream:
+    """One of your own `!commands` as it runs: what it writes appears above as it comes. On the full screen it is a
+    block drawn again as it grows (and folded when it ends); inline each complete line is printed once. When the
+    command ends the status and any unfinished line are added, without printing the output above a second time."""
+
+    def __init__(self, renderer: Renderer, command: str, indent: str, keep: int) -> None:
+        self.r = renderer
+        self.indent, self.keep = indent, keep
+        self.out = inputs.OutputLines()
+        self.chunks: list[bytes] | None = None  # the run's growing list, as last seen
+        self.fed = 0  # of it, chunks taken so far
+        self.printed = 0  # complete lines printed inline
+        self.final: tuple[list[str], str] | None = None
+        self.head = Text(" ! ", style="shell.bold")
+        self.head.append(clean(command), style="shell")
+        renderer.gap("shell")
+        renderer.c.print(self.head)
+        self.block: Deferred | None = None
+        if renderer.live_blocks:
+            self.block = Deferred(self._build)
+            renderer.live_print(self.block)
+
+    def feed(self, chunks: list[bytes] | bytes) -> None:
+        """Show what the command wrote since the last call: *chunks* is the run's growing list, or new bytes."""
+        got = False
+        if isinstance(chunks, (bytes, bytearray)):
+            self.out.feed(bytes(chunks))
+            got = True
+        else:
+            if chunks is not self.chunks:  # a new list is new output, not the whole run again
+                self.chunks, self.fed = chunks, 0
+            while self.fed < len(chunks):
+                self.out.feed(chunks[self.fed])
+                self.fed += 1
+                got = True
+        if not got:
+            return
+        if self.block is not None:
+            self.block.changed()
+        else:
+            self._print_complete()
+
+    def _print_complete(self) -> None:
+        lines = self.out.lines
+        if len(lines) > self.printed:
+            new, self.printed = lines[self.printed :], len(lines)
+            self.r.c.print(self.r.elbow(new, "dim", self.indent))
+
+    def _build(self) -> Text | None:
+        if self.final is not None:
+            lines, status = self.final
+        else:
+            lines, status = "\n".join(self.out.shown()).rstrip("\n").splitlines(), ""
+            if not lines:
+                return None  # nothing written yet: no blank line under the command
+        return self.r.output_text(lines, status, self.indent, self.keep)
+
+    def stop(self) -> None:
+        """The command was stopped (Esc): keep what it wrote, with no exit status."""
+        self.out.finish()
+        if self.block is not None:
+            self.block.changed()
+        else:
+            self._print_complete()
+            if self.out.partial:
+                self.r.c.print(self.r.elbow([self.out.partial], "dim", self.indent))
+                self.out.partial = ""
+
+    def finish(self, output: str, status: str = "") -> None:
+        """The command ended with *output* (as returned, possibly middle-truncated) and *status* if it failed."""
+        self.out.finish()
+        if self.block is not None:
+            self.final = output.rstrip("\n").splitlines(), status
+            self.block.changed()
+        else:
+            self._print_complete()
+            if self.out.partial:
+                self.r.c.print(self.r.elbow([self.out.partial], "dim", self.indent))
+                self.out.partial = ""
+            if not self.printed and not output.rstrip("\n"):
+                self.r.c.print(self.r.elbow(["(no output)"], "dim", self.indent))
+            if status:
+                self.r.c.print(self.r.status_text(status, self.indent))
+        self.r.last_output = (self.head, output)
 
 
 class Interactive:
@@ -2293,25 +2393,44 @@ class Interactive:
         try:
             if self.prompt is None:  # no screen to keep alive (a test, a pipe)
                 rc, output = inputs.run_shell(command, self.cwd, limit)
+                self.renderer.shell(command, rc, output)
             else:
                 # in a thread, with a line saying it runs: the screen froze, and Esc could not stop it
                 # (it has no keyboard: an editor or a password prompt waits until Esc)
                 chunks: list[bytes] = []
-                done, got = self.wait(
-                    f"Running {command.splitlines()[0][:48]}",
-                    lambda: inputs.run_shell(command, self.cwd, limit, started=procs.append, output=chunks),
-                    tail=lambda: inputs.shown_so_far(chunks),
-                )
+                stream = self.renderer.shell_stream(command)
+                stop = threading.Event()
+
+                def follow() -> None:
+                    while not stop.wait(0.05):
+                        try:
+                            stream.feed(chunks)
+                        except Exception:  # noqa: BLE001  (a display glitch must not stop the command)
+                            return
+
+                follower = threading.Thread(target=follow, name="fhl-shell-output", daemon=True)
+                follower.start()
+                try:
+                    done, got = self.wait(
+                        f"Running {command.splitlines()[0][:48]}",
+                        lambda: inputs.run_shell(command, self.cwd, limit, started=procs.append, output=chunks),
+                    )
+                finally:
+                    stop.set()
+                    follower.join()
+                stream.feed(chunks)
                 if not done:
                     if procs:
                         inputs.stop_shell(procs[0])
+                    stream.feed(chunks)
+                    stream.stop()
                     self.renderer.notice(f"stopped: {command.splitlines()[0][:60]}", "warn")
                     return
                 rc, output = got
+                stream.finish(output, "" if rc == 0 else f"exit {rc}")
         except KeyboardInterrupt:
             self.renderer.notice("stopped", "warn")
             return
-        self.renderer.shell(command, rc, output)
         if not share:
             return
         shared = f"I ran this command myself:\n$ {command}\n{output.rstrip()}\n[exit {rc}]"

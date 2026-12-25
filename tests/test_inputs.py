@@ -257,8 +257,10 @@ def test_bang_shares_output_and_double_bang_does_not(tmp_path):
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("!echo visible-output\r")
         wait_until(lambda: "The model will see this output" in drv.out, what="the shared command")
+        drv.wait_idle()
         drv.send("!!echo private-output\r")
         wait_until(lambda: "private-output" in drv.out, what="the private command")
+        drv.wait_idle()
         drv.turn("what did my command print?")
         drv.quit()
     finally:

@@ -155,6 +155,63 @@ def test_your_own_command_streams_its_output_to_the_screen(tmp_path):
     assert got and got[0][0] is True
 
 
+def test_your_own_command_streams_above_and_does_not_print_twice():
+    r, log, _ = screen()
+    stream = r.shell_stream("run me")
+    stream.feed(b"one\n")
+    lines = [line.strip() for line in log.lines]
+    assert log.lines.count(" ! run me") == 1 and "one" in lines and "two" not in lines
+    stream.feed(b"two\n")
+    stream.finish("one\ntwo\n", "")
+    lines = [line.strip() for line in log.lines]
+    assert lines.count("one") == 1 and lines.count("two") == 1
+
+
+def test_your_own_command_progress_bar_updates_in_place_above():
+    r, log, _ = screen()
+    stream = r.shell_stream("prog")
+    stream.feed(b"50%\r")
+    assert "50%" in "\n".join(log.lines)
+    stream.feed(b"75%\r")
+    text = "\n".join(log.lines)
+    assert "50%" not in text and text.count("75%") == 1
+    stream.finish("75%\n", "")
+    assert "\n".join(log.lines).count("75%") == 1
+
+
+def test_your_own_long_command_folds_above_as_it_runs_and_stays_folded():
+    r, log, _ = screen(height=20)
+    stream = r.shell_stream("seq")
+    body = "\n".join(str(i) for i in range(1, 101)) + "\n"
+    stream.feed(body.encode())
+    text = "\n".join(log.lines)
+    assert "… +81 lines" in text and "1" in text and "100" in text
+    stream.finish(body, "")
+    text = "\n".join(log.lines)
+    assert text.count("… +81 lines") == 1 and " ! seq" in text
+
+
+def test_bang_command_shows_its_output_while_it_runs_and_only_once(tmp_path):
+    srv = FakeResponses([[say("Seen.")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
+        (tmp_path / "alpha.txt").write_text("FIRST-OUT\n", encoding="utf-8")
+        (tmp_path / "beta.txt").write_text("SECOND-OUT\n", encoding="utf-8")
+        command = "cat alpha.txt; while [ ! -f go ]; do sleep .02; done; cat beta.txt"
+        drv.send(f"!!{command}\r")
+        wait_until(lambda: "FIRST-OUT" in drv.out, what="the first line while the command runs")
+        assert "SECOND-OUT" not in drv.out and any(app.is_running for app in tui._questions)
+        (tmp_path / "go").write_text("", encoding="utf-8")
+        wait_until(lambda: "SECOND-OUT" in drv.out, what="the second line")
+        drv.wait_idle()
+        assert drv.out.count("FIRST-OUT") == 1 and drv.out.count("SECOND-OUT") == 1
+        drv.quit()
+    finally:
+        srv.close()
+
+
 def test_the_wait_preview_reserves_its_rows_as_output_appears():
     tail: list[str] = []
     with create_pipe_input() as inp:

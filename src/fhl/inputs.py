@@ -1,6 +1,7 @@
 """What the person types: slash-command and @file completion, image paths in a message, and `!command`."""
 
 import builtins
+import codecs
 import os
 import re
 import shutil
@@ -318,6 +319,51 @@ def shown_so_far(chunks: list[bytes], limit: int = 200_000) -> str:
     with carriage returns as it now stands."""
     text = b"".join(chunks[-200:])[-limit:].decode("utf-8", "replace").replace("\r\n", "\n")
     return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n"))
+
+
+class OutputLines:
+    """The text a running command has written, line by line as it comes. A newline ends a line and a carriage
+    return starts the unfinished line again (a progress bar); a carriage return before a newline counts once.
+    *lines* are the complete lines, *partial* is the line still being written; bytes are decoded as they come,
+    so a character split across reads stays whole."""
+
+    def __init__(self) -> None:
+        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self._cr = False
+        self.lines: list[str] = []
+        self.partial = ""
+
+    def feed(self, data: bytes, final: bool = False) -> int:
+        """Take the next bytes and return how many complete lines that ended."""
+        before = len(self.lines)
+        for ch in self._decoder.decode(data, final):
+            if self._cr:
+                self._cr = False
+                if ch == "\n":
+                    self._end()
+                    continue
+                self.partial = ""
+            if ch == "\r":
+                self._cr = True
+            elif ch == "\n":
+                self._end()
+            else:
+                self.partial += ch
+        return len(self.lines) - before
+
+    def finish(self) -> int:
+        """End the stream: bytes still undecoded are read, a trailing carriage return leaves the text before it."""
+        n = self.feed(b"", final=True)
+        self._cr = False
+        return n
+
+    def shown(self) -> list[str]:
+        """The lines as they stand now: the complete ones and the one still being written."""
+        return self.lines + ([self.partial] if self.partial else [])
+
+    def _end(self) -> None:
+        self.lines.append(self.partial)
+        self.partial = ""
 
 
 def stop_shell(proc: Any) -> None:

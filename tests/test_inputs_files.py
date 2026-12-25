@@ -82,6 +82,19 @@ def test_clipboard_image_macos_wayland_x11_and_errors(tmp_path, monkeypatch):
     assert inputs.clipboard_image() is None
 
 
+def test_output_lines_reads_split_bytes_progress_and_the_unfinished_line():
+    out = inputs.OutputLines()
+    encoded = "hé".encode()
+    assert out.feed(encoded[:1]) == 0 and out.feed(encoded[1:]) == 0
+    assert out.partial == "hé"
+    assert out.feed(b"\n50%\r75%") == 1  # a progress bar rewrites its unfinished line
+    assert out.lines == ["hé"] and out.partial == "75%"
+    assert out.feed(b"\r100%\r\nnext\r") == 1  # CRLF ends a line once; a trailing CR leaves the text before it
+    assert out.lines == ["hé", "100%"] and out.partial == "next"
+    out.finish()
+    assert out.shown() == ["hé", "100%", "next"]
+
+
 def test_run_shell_and_stop_shell_edges(tmp_path, monkeypatch):
     class Proc:
         pid = 42
