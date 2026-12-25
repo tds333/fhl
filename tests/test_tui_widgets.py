@@ -538,3 +538,27 @@ def test_input_buffer_placeholder_editing_and_cut_tokens():
     lined = Document("a [Image #1]\nb", cursor_position=5, selection=SelectionState(0, SelectionType.LINES))
     remaining, deleted = buf.cut_tokens(lined)
     assert "\n" in remaining.text or "\n" in deleted.text
+
+
+def test_mid_message_menu_offers_only_skills():
+    area: Any = object.__new__(tui.InputArea)
+    area.commands = {"/model": "m", "/deploy": "ship", "/debug": "dbg"}
+    area.skills = ["/deploy", "/debug"]
+    area.files = None
+    assert [m[0] for m in area._suggest("run /de")] == ["/deploy", "/debug"]
+    assert [m[0] for m in area._suggest("use /deploy then /de")] == ["/debug"]
+    assert area._suggest("run /mo") == []
+    assert [m[0] for m in area._suggest("/mo")] == ["/model"]
+    assert [m[0] for m in area._suggest("/deploy then /de")] == ["/debug"]
+    assert area._suggest("example `run /de") == []
+    assert area._suggest("example\n```sh\nrun /de") == []
+    assert [m[0] for m in area._suggest("`run /deploy` then /de")] == ["/deploy", "/debug"]
+
+
+def test_mid_message_menu_offers_an_available_skill_even_when_its_name_is_a_path():
+    area: Any = object.__new__(tui.InputArea)
+    area.commands = {"/tmp": "skill", "/deploy": "ship"}
+    area.skills = ["/tmp", "/deploy"]
+    area.files = None
+    assert [m[0] for m in area._suggest("see /tmp")] == ["/tmp"]
+    assert [m[0] for m in area._suggest("see /de")] == ["/deploy"]

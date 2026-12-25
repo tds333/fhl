@@ -65,6 +65,18 @@ def test_a_skill_named_in_the_middle_of_a_message_is_expanded(tmp_path):
     assert commands.inline_names("a /deploy /Deploy\n`b` /x-y") == ["deploy", "x-y"]
 
 
+def test_inline_skill_claims_an_existing_path_only_when_the_skill_is_available(tmp_path):
+    assert commands.expand(tmp_path, "see /tmp") is None
+
+    skill = tmp_path / "home" / ".agents" / "skills" / "tmp"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: tmp\ndescription: temporary files\n---\nSteps\n", encoding="utf-8")
+
+    expanded = commands.expand(tmp_path, "see /tmp")
+    assert expanded is not None and "Use the `tmp` skill" in expanded
+    assert "Use the `tmp` skill" in (commands.expand(tmp_path, "/tmp") or "")
+
+
 def test_expand_appends_arguments_when_the_template_has_no_placeholder(monkeypatch):
     monkeypatch.setitem(commands.BUILTIN, "plain", ("plain message", "Do it"))
     assert commands.expand(None, "/plain") == "Do it"

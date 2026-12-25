@@ -5,6 +5,7 @@ import subprocess
 
 import pytest
 from fakes import FakeResponses, say
+from prompt_toolkit.document import Document
 from repl_driver import Driver, wait_until
 
 from fhl import config as fhl_config
@@ -311,3 +312,68 @@ def test_an_image_path_in_a_message_is_attached(tmp_path):
     parts = srv.requests[0]["input"][-1]["content"]
     assert parts[0]["text"].endswith("what is in shot.png?") and parts[1]["type"] == "input_image"
     assert "shot.png·40bytes" in re.sub(r"\s", "", drv.out)  # long paths wrap; under 1 KB in bytes
+
+
+def test_enter_completes_an_inline_skill_without_sending_the_message(tmp_path, isolated_home):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv = FakeResponses([[say("Done.")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
+        drv.send("Please /dep")
+        area = drv.prompt
+        wait_until(area.menu_visible, what="the inline skill menu")
+        drv.send("\r")
+        wait_until(lambda: area.buffer.text == "Please /deploy ", what="the completed skill without sending")
+        assert drv.app.turns_started == 0 and not srv.requests
+        drv.turn("staging")
+        text = srv.requests[0]["input"][-1]["content"][0]["text"]
+        assert "Please /deploy staging" in text and text.count("Use the `deploy` skill") == 1
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_tab_completes_an_inline_skill_with_a_trailing_space(tmp_path, isolated_home):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv = FakeResponses([])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
+        drv.send("Please /dep")
+        area = drv.prompt
+        wait_until(area.menu_visible, what="the inline skill menu")
+        drv.send("\t")
+        wait_until(lambda: area.buffer.text == "Please /deploy ", what="the tab completion with a space")
+        assert drv.app.turns_started == 0 and not srv.requests
+        area.buffer.set_document(Document(""))
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_enter_does_not_add_a_space_before_punctuation(tmp_path, isolated_home):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv = FakeResponses([])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
+        area = drv.prompt
+        area.buffer.set_document(Document("Please /dep, then", len("Please /dep")))
+        wait_until(area.menu_visible, what="the inline skill menu")
+        drv.send("\r")
+        wait_until(lambda: area.buffer.text == "Please /deploy, then", what="the completion before punctuation")
+        assert drv.app.turns_started == 0 and not srv.requests
+        area.buffer.set_document(Document(""))
+        drv.quit()
+    finally:
+        srv.close()

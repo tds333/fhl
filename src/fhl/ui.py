@@ -2299,8 +2299,9 @@ class Interactive:
                     continue
                 prefill, self.prefill = self.prefill, ""
                 try:
-                    self.prompt.commands = self.menu_commands()
+                    self.prompt.commands, self.prompt.skills = self.prompt_commands()
                 except Exception:  # noqa: BLE001  (skills that cannot be read: the built-ins stay)
+                    self.prompt.skills = []
                     self.prompt.commands = COMMANDS
                 try:
                     text, self.first = (self.first, None) if self.first else (self.prompt.read(prefill), None)
@@ -2516,13 +2517,15 @@ class Interactive:
         """Whether this folder's own instructions and skills are used (decided when the session began)."""
         return self.agent.cfg.get("project_instructions", True) is not False
 
+    def prompt_commands(self) -> tuple[dict[str, str], list[str]]:
+        """The `/` menu and the "/name" skills it offers in the middle of a message."""
+        found = commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)
+        mine = {"/" + c["name"]: c["description"] + (" (skill)" if c["kind"] == "skill" else "") for c in found}
+        return {**COMMANDS, **mine}, ["/" + c["name"] for c in found if c["kind"] == "skill"]
+
     def menu_commands(self) -> dict[str, str]:
         """The `/` menu: fhl's internal commands, the skills by name and the built-in message commands."""
-        mine = {
-            "/" + c["name"]: c["description"] + (" (skill)" if c["kind"] == "skill" else "")
-            for c in commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)
-        }
-        return {**COMMANDS, **mine}
+        return self.prompt_commands()[0]
 
     def start_turn(self, text: str, images: list[tuple[str, bytes]] | None = None) -> None:
         self.agent.reset_cancel()

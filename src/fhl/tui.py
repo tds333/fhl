@@ -59,7 +59,7 @@ from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from prompt_toolkit.selection import PasteMode, SelectionState, SelectionType
 from prompt_toolkit.utils import get_cwidth
 
-from fhl import inputs, meter
+from fhl import commands, inputs, meter
 
 Fragments = list[tuple[str, str]]
 
@@ -894,6 +894,7 @@ class InputArea:
         vim: bool = False,
     ) -> None:
         self.host, self.commands, self.files, self.needs_arg = host, commands, files, needs_arg
+        self.skills: list[str] = []  # "/name" of each skill, offered in the middle of a message
         self.buffer = InputBuffer(history=history, multiline=True, on_text_changed=lambda _: self._text_changed())
         self.find = Buffer(multiline=False, on_text_changed=lambda _: self._find_changed())  # Ctrl-F's query
         self.finding: str | None = None  # Ctrl-F: "typing" the query, or "moving" between its matches
@@ -903,7 +904,7 @@ class InputArea:
         self.menu: list[tuple[str, str, str]] = []  # (text to insert, label, description)
         self.menu_at = 0
         self.menu_closed = False
-        self.menu_kind = ""  # command | file | shell
+        self.menu_kind = ""  # command | file | skill | shell
         self.menu_span = 0  # characters before the cursor the insert replaces
         self.help = False
         self.help_page = 0
@@ -1114,6 +1115,20 @@ class InputArea:
             inside = [c for c in self.commands if before[1:] and before[1:] in c[1:] and c not in starts]
             return [(c, c, self.commands[c]) for c in starts + inside]
         word = before.split()[-1] if before and not before[-1].isspace() else ""
+        if word.startswith("/") and len(before) > len(word) and not before.startswith("!"):
+            visible = commands.prose(before)
+            if not visible.endswith(word):
+                return []
+            # In the middle of a message only skills complete, and one already named is not offered again.
+            named = {"/" + m[1].lower() for m in commands.INLINE.finditer(visible[: -len(word)])}
+            starts = [c for c in self.skills if c.startswith(word.lower()) and c not in named]
+            inside = [
+                c
+                for c in self.skills
+                if len(word) > 1 and word[1:].lower() in c[1:] and c not in starts and c not in named
+            ]
+            self.menu_span, self.menu_kind = len(word), "skill"
+            return [(c, c, self.commands.get(c, "")) for c in starts + inside]
         if word.startswith("@") and self.files is not None:
             # a folder goes in without the space after it, and the menu stays open on what is inside it
             self.menu_span, self.menu_kind = len(word), "file"
@@ -1159,18 +1174,19 @@ class InputArea:
 
     def _accept_menu(self) -> str:
         insert = self.menu[self.menu_at][0]
+        kind = getattr(self, "menu_kind", "")
         before = self.buffer.document.text_before_cursor
         span = getattr(self, "menu_span", 0)
         raw = before[-span:] if span else ""
         token = raw if span else before if insert.startswith("/") else before.split()[-1]
-        if (
-            getattr(self, "menu_kind", "") == "shell"
-            and raw[:1] in ("'", '"')
-            and self.buffer.document.text_after_cursor.startswith(raw[0])
-        ):
+        if kind == "shell" and raw[:1] in ("'", '"') and self.buffer.document.text_after_cursor.startswith(raw[0]):
             self.buffer.delete(1)  # the closing quote of the word being replaced
         self.buffer.delete_before_cursor(len(token))
         self.buffer.insert_text(insert)
+        if kind == "skill":
+            after = self.buffer.document.text_after_cursor[:1]
+            if not after or after.isalnum() or after == "_":
+                self.buffer.insert_text(" ")
         self.menu_closed = not insert.endswith("/")
         return insert
 
@@ -1251,7 +1267,8 @@ class InputArea:
         @kb.add("enter", filter=menu & typing)
         def _(event: Any) -> None:
             insert = self.menu[self.menu_at][0]
-            if getattr(self, "menu_kind", "") == "command":
+            kind = getattr(self, "menu_kind", "")
+            if kind == "command":
                 if insert in self.needs_arg:
                     self._accept_menu()
                     self.buffer.insert_text(" ")
