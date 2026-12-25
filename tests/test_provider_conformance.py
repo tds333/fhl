@@ -261,8 +261,15 @@ def test_chat_preserves_the_selected_effort(effort, host, model):
 
 def test_chat_request_extra_remains_an_explicit_override():
     agent = _dummy_agent("qwen3.8-max", "https://dashscope.aliyuncs.com/compatible-mode/v1", effort="high")
-    agent.cfg["request_extra"] = {"reasoning_effort": "low"}
-    assert providers.Chat().body(agent)["reasoning_effort"] == "low"
+    agent.cfg["request_extra"] = {"reasoning_effort": "low", "prompt_cache_key": "explicit"}
+    body = providers.Chat().body(agent)
+    assert body["reasoning_effort"] == "low" and body["prompt_cache_key"] == "explicit"
+
+
+def test_chat_prompt_cache_key_can_be_turned_off():
+    agent = _dummy_agent("qwen3.8-max", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+    agent.cfg["prompt_cache_key"] = False
+    assert "prompt_cache_key" not in providers.Chat().body(agent)
 
 
 @pytest.mark.parametrize("effort", ["none", "off", "low", "high", "max"])

@@ -1167,6 +1167,8 @@ class Chat:
             "tools": self.tools(agent.tools),
             "stream": stream,
         }
+        if cfg.get("prompt_cache_key", True) and (session_id := (getattr(agent, "meta", None) or {}).get("session_id")):
+            body["prompt_cache_key"] = session_id
         if stream and not getattr(agent, "_no_stream_options", False):
             body["stream_options"] = {"include_usage": True}
         if cfg.get("max_output_tokens"):

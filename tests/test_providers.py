@@ -490,6 +490,21 @@ def test_chat_loop_streams_tool_calls_and_keeps_reasoning_out_of_requests(tmp_pa
     assert m["status"] == "done" and m["cached_tokens"] == 1600 and m["reasoning_tokens"] == 10
 
 
+def test_chat_requests_share_the_session_as_prompt_cache_key(tmp_path):
+    srv = FakeChat(
+        [
+            {"content": "Checking.", "tool_calls": [("bash", {"command": "true"})]},
+            {"content": "done"},
+        ]
+    )
+    try:
+        h = chat_session(tmp_path, srv.url)
+        assert load_runtime(h).Agent(h).run() == 0
+    finally:
+        srv.close()
+    assert [r["prompt_cache_key"] for r in srv.requests] == [meta(h)["session_id"]] * 2
+
+
 def test_chat_service_that_ignores_stream_still_works(tmp_path):
     srv = FakeChat([("json", {"content": "json ok"})])
     try:
