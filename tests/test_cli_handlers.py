@@ -647,6 +647,37 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert cli.main(["-p", "hello"]) == 6
 
 
+def test_doctor_verbose_shows_where_instructions_and_skills_come_from(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    user_file = Path.home() / ".agents" / "AGENTS.md"
+    user_file.parent.mkdir(parents=True)
+    user_file.write_text("person rules\n", encoding="utf-8")
+    project_file = tmp_path / "AGENTS.md"
+    project_file.write_text("project rules\n", encoding="utf-8")
+    skill = Path.home() / ".agents" / "skills" / "release"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: release\ndescription: ship it\n---\n", encoding="utf-8")
+
+    assert cli.main(["doctor", "-v"]) in (0, 1)
+    out = capsys.readouterr().out
+    assert f"user      {user_file}" in out and "not asked yet" in out
+    assert f"left out  {project_file}" in out
+    assert f"    skills    {Path.home() / '.agents' / 'skills'}\n              release/SKILL.md" in out
+
+    session.set_trust(tmp_path, True)
+    assert cli.main(["doctor", "-v"]) in (0, 1)
+    out = capsys.readouterr().out
+    assert "trusted" in out and f"project   {project_file}" in out and "left out" not in out
+
+    session.set_trust(tmp_path, False)
+    assert cli.main(["doctor", "-v"]) in (0, 1)
+    out = capsys.readouterr().out
+    assert "not trusted" in out and f"left out  {project_file}" in out
+
+    assert cli.main(["doctor"]) in (0, 1)
+    assert "instructions and skills for" not in capsys.readouterr().out
+
+
 def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.fhl_config, "new_config", lambda *a, **k: {})

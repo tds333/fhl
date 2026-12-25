@@ -22,7 +22,7 @@ fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio
 fhl sessions         # list (--all), `sessions export <id> [-o page.html]`, `sessions rm <id>`
 fhl trace            # what each model call of a session was sent and got back
 fhl stats            # token use over the last 7 days, next to Codex and Claude Code from their local logs
-fhl doctor           # offline environment and security self-check (no API calls)
+fhl doctor           # offline environment and security self-check (no API calls; -v shows the files it uses)
 fhl gc               # reclaim disk space under the data home (--days 30, --dry-run)
 fhl update           # upgrade with whichever tool installed fhl
 ```

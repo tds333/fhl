@@ -1153,6 +1153,30 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     parts = ", ".join(f"{k} {_fmt_bytes(v)}" for k, v in sizes.items() if v)
     detail = f"{_fmt_bytes(total)} ({parts})" if parts else "0 B (empty)"
     row(None if total > 1_000_000_000 else True, "disk", detail + (" — run `fhl gc`" if total > 1e9 else ""))
+    # 6. -v: where this folder's instructions and skills come from
+    if getattr(args, "verbose", False):
+        from fhl import session
+
+        cwd = Path.cwd()
+        level = session.trust(cwd)
+        trusted = level is True
+        state = {True: "trusted", False: "not trusted", None: "not asked yet"}[level]
+        print(f"  instructions and skills for {cwd}:")
+        print(f"    trust     {state}" + ("" if trusted else " (project instructions and skills are left out)"))
+        own = session.user_file()
+        print(f"    user      {own if own else 'none'}")
+        label = "project" if trusted else "left out"
+        for f in session.project_files(cwd) or ["none"]:
+            print(f"    {label:<9} {f}")
+        by_dir: dict[Path, list[str]] = {}
+        for s in session.skills(cwd, project=trusted):
+            skill = Path(s["path"])
+            by_dir.setdefault(skill.parent.parent.resolve(), []).append(f"{skill.parent.name}/{skill.name}")
+        active = session.skill_dirs(cwd, project=trusted)
+        for d in session.skill_dirs(cwd, project=True):
+            print(f"    {'skills':<9} {d}" + ("" if d in active else " (left out)"))
+            for rel in by_dir.get(d.resolve(), []):
+                print(f"    {'':<9} {rel}")
     return 0 if ok else 1
 
 
@@ -1469,9 +1493,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=float, default=7, help="period in days (default 7)")
     p.add_argument("--by-model", action="store_true", help="one row per tool and model")
     p.set_defaults(func=cmd_stats)
-    sub.add_parser("doctor", help="offline environment and security self-check (no API calls)").set_defaults(
-        func=cmd_doctor
-    )
+    p = sub.add_parser("doctor", help="offline environment and security self-check (no API calls)")
+    p.add_argument("-v", "--verbose", action="store_true", help="also show where instructions and skills come from")
+    p.set_defaults(func=cmd_doctor)
     p = sub.add_parser("gc", help="reclaim disk space under the data home (old trash, orphan traces, snapshots)")
     p.add_argument(
         "--days", type=float, default=30, help="clean trash and outputs older than this many days (default 30)"
