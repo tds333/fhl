@@ -228,3 +228,113 @@ def test_run_shell_and_stop_shell_edges(tmp_path, monkeypatch):
     monkeypatch.setattr(inputs.os, "killpg", kill_fails)
     inputs.stop_shell(StopProc())
     assert len(signals) == 2
+
+
+def test_image_file_unescaping_falls_through_for_missing_paths(tmp_path):
+    assert inputs._image_file("no\\such\\file", tmp_path, shell_escaped=False) is None
+    assert inputs._image_file("no-such\\", tmp_path, shell_escaped=True) is None
+    assert inputs._image_file("no\\such", tmp_path, shell_escaped=True) is None
+
+
+def test_clipboard_falls_back_from_wayland_to_xclip_and_handles_missing_targets(tmp_path, monkeypatch):
+    monkeypatch.setattr(inputs.sys, "platform", "linux")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setattr(inputs.shutil, "which", lambda name: "/bin/" + name)
+
+    def wayland_text_then_xclip(cmd, **kwargs):
+        if cmd[0] == "wl-paste":
+            if "--list-types" in cmd:
+                return SimpleNamespace(stdout="text/plain\n")
+            return SimpleNamespace(stdout=b"")
+        if cmd[0] == "xclip":
+            if "TARGETS" in cmd:
+                return SimpleNamespace(stdout="image/png\n")
+            return SimpleNamespace(stdout=b"xclip-bytes")
+        raise AssertionError(cmd)
+
+    monkeypatch.setattr(inputs.subprocess, "run", wayland_text_then_xclip)
+    assert inputs.clipboard_image() == b"xclip-bytes"
+
+    def xclip_no_image(cmd, **kwargs):
+        return SimpleNamespace(stdout="text/plain\n")
+
+    monkeypatch.setattr(inputs.subprocess, "run", xclip_no_image)
+    assert inputs.clipboard_image() is None
+
+
+def test_shell_commands_cache_empty_path_entries_and_scandir_errors(tmp_path, monkeypatch):
+    import os
+
+    first = tmp_path / "one"
+    first.mkdir()
+    second = tmp_path / "two"
+    second.mkdir()
+    monkeypatch.setenv("PATH", f"{first}::{second}")
+    real_scandir = os.scandir
+
+    class BadEntry:
+        name = "bad"
+
+        def is_file(self):
+            raise OSError("gone")
+
+    class GoodEntry:
+        name = "fhl-test-good"
+        path = str(second / "fhl-test-good")
+
+        def is_file(self):
+            return True
+
+    from contextlib import nullcontext
+
+    def fake_scandir(path):
+        if str(path) == str(first):
+            raise OSError("unreadable")
+        return nullcontext(iter([BadEntry(), GoodEntry()]))
+
+    monkeypatch.setattr(inputs.os, "scandir", fake_scandir)
+    monkeypatch.setattr(inputs.os, "access", lambda path, mode: path.endswith("fhl-test-good"))
+    monkeypatch.setattr(inputs, "time", SimpleNamespace(time=lambda: 100.0))
+    commands = inputs.shell_commands()
+    assert "fhl-test-good" in commands
+    assert inputs.shell_commands() is commands
+
+    monkeypatch.setattr(inputs.os, "scandir", real_scandir)
+
+
+def test_more_shell_context_and_completion_edges(tmp_path, monkeypatch):
+    assert inputs.shell_context('!cat "my \\"file"') == ("cat", 'my "file', 11)
+    assert inputs.shell_context("!cat 'closed'") == ("cat", "closed", 8)
+    assert inputs.shell_context('!cat "opened"') == ("cat", "opened", 8)
+    assert inputs.shell_context("!\\x") == ("", "x", 2)
+    parsed = inputs.shell_context("!;word")
+    assert parsed == ("", "word", 4)
+    assert inputs.shell_context("!verb; ec") == ("", "ec", 2)
+
+    assert inputs.shell_escape_path("~") == "~"
+    assert inputs.shell_paths("~", tmp_path) == [("~/", "~/", True)]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(inputs.os, "scandir", lambda path: (_ for _ in ()).throw(OSError("no")))
+        assert inputs.shell_paths("any", tmp_path) == []
+
+    class BadDir:
+        name = "badentry"
+        path = str(tmp_path / "badentry")
+
+        def is_dir(self, follow_symlinks=True):
+            raise OSError("gone")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(inputs.os, "scandir", lambda path: iter([BadDir()]))
+        assert inputs.shell_paths("bad", tmp_path) == []
+
+    (tmp_path / "plain.txt").write_text("x")
+    assert inputs.shell_paths("plain", tmp_path, executable_only=True) == []
+    assert inputs.shell_envs("no-dollar") == []
+    assert inputs.shell_envs("$1") == []
+    assert inputs.shell_envs("${bad-name") == []
+
+
+def test_shell_context_quote_mid_word():
+    assert inputs.shell_context("!cat ab'cd") == ("cat", "abcd", 5)

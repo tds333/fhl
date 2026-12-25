@@ -1,5 +1,10 @@
 import pytest
 
+from fhl import session as _session
+
+# The autouse fixture below replaces session.auto_titles; tests of it use the real function.
+real_auto_titles = _session.auto_titles
+
 
 def pytest_sessionstart(session):
     # A shell without job control starts a background job (`pytest &`) with SIGINT ignored, and every process the

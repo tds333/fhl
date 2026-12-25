@@ -200,3 +200,22 @@ def test_read_caches_by_service_and_install_clears_the_cache(monkeypatch):
     assert limits.install("demo") == {"ok": True} and calls[-1] == "install"
     again = limits.read("demo")
     assert again is not None and again["checked"] == 1061.0 and calls.count(1) == 4
+
+
+def test_find_codex_without_node_checks_the_known_places(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(limits.shutil, "which", lambda name: None)
+    assert limits.find_codex() is None
+
+
+def test_rpc_ignores_json_lines_that_are_not_a_matching_reply(monkeypatch):
+    proc = FakeProc(
+        [
+            json.dumps({"id": 0, "result": {}}),
+            json.dumps(["list"]),
+            json.dumps({"id": 5}),
+            json.dumps({"id": 1, "result": 1}),
+        ]
+    )
+    monkeypatch.setattr(limits.subprocess, "Popen", lambda *a, **kw: proc)
+    assert limits._rpc(["/bin/codex"], [("first", None)], 3) == [{"id": 1, "result": 1}]

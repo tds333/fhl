@@ -7,9 +7,10 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fakes import send_json
@@ -462,3 +463,207 @@ def test_tunnel_honours_connection_close(api, monkeypatch):
         assert proxy.connections == 2 and len(proxy.connects) == 2
     finally:
         proxy.close()
+
+
+def test_connpool_quiet_close_and_usable_failures(monkeypatch):
+    from fhl.runtime import connpool
+
+    closed = []
+
+    class BadClose:
+        def close(self):
+            closed.append(1)
+            raise OSError("close failed")
+
+    connpool._close_quietly(BadClose())
+    assert closed == [1]
+    assert connpool._usable(SimpleNamespace(sock=None)) is False
+
+    monkeypatch.setattr(connpool.select, "select", lambda *a: (_ for _ in ()).throw(OSError("bad fd")))
+    assert connpool._usable(SimpleNamespace(sock=object())) is False
+
+    key = ("test-expired",)
+    stale = SimpleNamespace(close=lambda: None)
+    connpool._idle[key] = [(connpool.time.monotonic(), stale)]
+    monkeypatch.setattr(connpool, "_usable", lambda conn: False)
+    assert connpool._take(key) is None
+    assert key not in connpool._idle
+
+
+def test_connpool_drain_handles_missing_sockets_timeouts_and_restore_failures(monkeypatch):
+    from fhl.runtime import connpool
+
+    response = SimpleNamespace(
+        isclosed=lambda: False,
+        will_close=False,
+        _conn=SimpleNamespace(sock=None),
+    )
+    connpool.drain(response)
+
+    class BadTimeout:
+        def gettimeout(self):
+            raise OSError("bad")
+
+    response._conn.sock = BadTimeout()
+    connpool.drain(response)
+
+    class Sock:
+        def __init__(self, fail_restore=False):
+            self.fail_restore = fail_restore
+            self.calls = 0
+
+        def gettimeout(self):
+            return 5
+
+        def settimeout(self, value):
+            self.calls += 1
+            if self.fail_restore and self.calls > 1:
+                raise OSError("gone")
+
+    response._conn.sock = Sock()
+    response.read1 = lambda n: b""
+    connpool.drain(response)
+
+    sock = Sock(fail_restore=True)
+    response._conn.sock = sock
+    response.read1 = lambda n: b"data"
+    connpool.drain(response)
+
+    now = iter([0.0, 10.0])
+    monkeypatch.setattr(connpool.time, "monotonic", lambda: next(now))
+    response._conn.sock = Sock()
+    response.read1 = lambda n: b"data"
+    connpool.drain(response)
+
+
+def test_connpool_open_rejects_a_request_without_a_host():
+    from fhl.runtime import connpool
+
+    handler = connpool.HTTPHandler()
+    req = urllib.request.Request("http://example.test/")
+    cast(Any, req).host = None
+    req.timeout = 5
+    with pytest.raises(urllib.error.URLError, match="no host"):
+        handler._open(req, connpool._PooledHTTPConnection)
+
+
+def test_connpool_open_closes_connection_on_setup_and_request_failures(monkeypatch):
+    from fhl.runtime import connpool
+
+    closed = []
+    req = urllib.request.Request("http://example.test/path")
+    req.timeout = 5
+
+    class RaisingConnection:
+        def __init__(self, host, **kwargs):
+            raise OSError("cannot connect")
+
+    handler = connpool.HTTPHandler()
+    with pytest.raises(urllib.error.URLError, match="cannot connect"):
+        handler._open(req, RaisingConnection)
+
+    class InterruptConnection:
+        def __init__(self, host, **kwargs):
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        handler._open(req, InterruptConnection)
+
+    class FailingSetup:
+        def __init__(self, host, **kwargs):
+            self.sock = None
+
+        def set_debuglevel(self, level):
+            raise OSError("bad setup")
+
+        def close(self):
+            closed.append(1)
+
+    with pytest.raises(urllib.error.URLError, match="bad setup"):
+        handler._open(req, FailingSetup)
+    assert closed == [1]
+
+    class Conn:
+        sock = None
+
+        def __init__(self, host, **kwargs):
+            self._pool_key = None
+
+        def set_debuglevel(self, level):
+            pass
+
+        def request(self, *a, **k):
+            raise KeyboardInterrupt
+
+        def close(self):
+            closed.append(1)
+
+    with pytest.raises(KeyboardInterrupt):
+        handler._open(req, Conn)
+    assert closed == [1, 1]
+
+    reused: Any = Conn.__new__(Conn)
+    reused.sock = None
+    reused.timeout = None
+    reused._track = None
+    reused._check_cancel = None
+    reused._pool_key = None
+    monkeypatch.setattr(connpool, "_take", lambda key: reused)
+    with pytest.raises(KeyboardInterrupt):
+        handler._open(req, Conn)
+
+
+def test_https_handler_keys_by_the_provided_context(monkeypatch):
+    from fhl.runtime import connpool
+
+    context = object()
+    handler = connpool.HTTPSHandler(context=context)
+    seen = {}
+
+    def fake_open(req, conn_class, context=None, tls_id=None):
+        seen["tls_id"] = tls_id
+        seen["context"] = context
+        return "ok"
+
+    monkeypatch.setattr(handler, "_open", fake_open)
+    req = urllib.request.Request("https://example.test/")
+    assert handler.https_open(req) == "ok"
+    assert seen["tls_id"] is context and seen["context"] is context
+
+
+def test_connpool_open_closes_connection_when_setup_is_interrupted():
+    from fhl.runtime import connpool
+
+    closed = []
+    req = urllib.request.Request("http://example.test/path")
+    req.timeout = 5
+
+    class InterruptedSetup:
+        def __init__(self, host, **kwargs):
+            self.sock = None
+
+        def set_debuglevel(self, level):
+            raise KeyboardInterrupt
+
+        def close(self):
+            closed.append(1)
+
+    with pytest.raises(KeyboardInterrupt):
+        connpool.HTTPHandler()._open(req, InterruptedSetup)
+    assert closed == [1]
+
+
+def test_put_discards_unusable_connections_and_clears_the_origin(monkeypatch):
+    from fhl.runtime import connpool
+
+    key = ("test-put-origin",)
+    closed = []
+
+    class Conn:
+        def close(self):
+            closed.append(self)
+
+    conn = Conn()
+    monkeypatch.setattr(connpool, "_usable", lambda candidate: False)
+    connpool._put(key, conn)
+    assert key not in connpool._idle and closed == [conn]

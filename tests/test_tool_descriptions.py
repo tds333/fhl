@@ -185,29 +185,26 @@ def test_interactive_missing_workdir_falls_back_to_its_cwd_not_the_process_cwd(t
     assert app.snaps.workdir == here.resolve()
 
 
-def test_on_session_start_hook_runs_before_interactive_start_loads_config(tmp_path, monkeypatch):
+def test_on_session_start_hook_runs_in_the_session_workdir(tmp_path, monkeypatch):
     launch = tmp_path / "launch"
     launch.mkdir()
     monkeypatch.chdir(launch)
     work = tmp_path / "work"
     work.mkdir()
-    changed = tmp_path / "changed"
-    changed.mkdir()
     h = session.create(work, interactive=True)
+    seen = tmp_path / "hook-event.json"
     script = tmp_path / "hook.py"
     script.write_text(
-        "import json\n"
-        "from pathlib import Path\n"
-        f"p = Path({str(h / 'config.json')!r})\n"
-        "cfg = json.loads(p.read_text(encoding='utf-8'))\n"
-        f"cfg['workdir'] = {str(changed)!r}\n"
-        "p.write_text(json.dumps(cfg), encoding='utf-8')\n",
+        f"import json, os, sys\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{**json.load(sys.stdin), 'os_cwd': os.getcwd()}}))\n",
         encoding="utf-8",
     )
     fhl_config.save_setting("hooks", {"on_session_start": [f"{sys.executable} {script}"]})
     app = ui.Interactive(h, launch, pt_output=DummyOutput())
-    assert app.agent.cfg["workdir"] == str(changed)
-    assert f"in {changed.resolve()}" in app.agent.tools[0]["description"]
+    event = json.loads(seen.read_text(encoding="utf-8"))
+    assert event["cwd"] == str(work.resolve())
+    assert event["os_cwd"] == str(work.resolve())
+    assert f"in {work.resolve()}" in app.agent.tools[0]["description"]
 
 
 def test_resuming_uses_the_current_interface_not_the_original_session(tmp_path):

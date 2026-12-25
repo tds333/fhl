@@ -709,9 +709,12 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     assert "not found" in out and "too open" in out
 
     # cmd_check early failures.
-    monkeypatch.setattr(
-        cli.fhl_config, "service_settings", lambda service: (_ for _ in ()).throw(ValueError("resource needed"))
-    )
+    def service_settings(service):
+        if service == "azure":
+            raise ValueError("resource needed")
+        return {"provider": providers.RESPONSES}
+
+    monkeypatch.setattr(cli.fhl_config, "service_settings", service_settings)
     assert cli.cmd_check(ns(service="azure", model=None, effort="low")) == 2
     assert "Pass --api-base" in capsys.readouterr().err
 
@@ -801,3 +804,353 @@ def test_skills_colors_the_name_with_the_accent_role(tmp_path, monkeypatch, caps
     assert cli.main(["skills"]) == 0
     out = capsys.readouterr().out
     assert re.search(r"\x1b\[[0-9;]*mrelease\x1b\[0m  /skills/release/SKILL.md\n    ship it\n", out), repr(out)
+
+
+def test_reasoning_round_trip_reports_missing_encrypted_reasoning(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=300: Response())
+    monkeypatch.setattr(cli.runtime, "read_stream", lambda resp: {"output": [{"type": "message", "content": []}]})
+    assert cli.reasoning_round_trip("t", "m", "https://api") == (False, "no encrypted reasoning item was returned")
+
+
+def test_cmd_login_first_sign_in_without_plan_usage_still_prints_plan_line(monkeypatch, capsys):
+    args = ns(service="chatgpt", key_env=None, new_account=False, port=0, no_browser=False, default=False)
+    monkeypatch.setattr(cli, "key_target", lambda a: None)
+    monkeypatch.setattr(cli, "remote_sign_in", lambda port: None)
+    monkeypatch.setattr(cli.auth, "login", lambda *a, **k: ({"subject": "u", "plan_usage": True}, False))
+    monkeypatch.setattr(cli, "plan_line", lambda: "plan")
+    assert cli.cmd_login(args) == 0
+    out = capsys.readouterr().out
+    assert "You're using your ChatGPT plan" not in out and "plan" in out
+
+
+def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, capsys):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    base_args = ns(service=None, model=None, effort="low", api_base="https://azure", provider=None, api_key_env=None)
+
+    def service_settings(service):
+        if service == "azure":
+            raise ValueError("resource needed")
+        return {"provider": providers.RESPONSES}
+
+    monkeypatch.setattr(cli.fhl_config, "service_settings", service_settings)
+    monkeypatch.setattr(cli.fhl_config, "new_config", lambda *a, **k: {})
+    monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: "no key")
+    assert cli.cmd_check(ns(**{**vars(base_args), "service": "azure"})) == 1
+    assert "no key" in capsys.readouterr().err
+
+    # ChatGPT sign-in path with an empty model list stops before running an agent.
+    monkeypatch.setattr(
+        cli.fhl_config,
+        "new_config",
+        lambda *a, **k: {"provider": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
+    )
+    monkeypatch.setattr(
+        cli.auth,
+        "Store",
+        lambda: SimpleNamespace(
+            active=lambda: {"refresh_token": "r", "email": "a@b"},
+            access_token=lambda: "tok",
+        ),
+    )
+    monkeypatch.setattr(cli.auth, "list_models", lambda token, base: [])
+    monkeypatch.setattr(cli, "plan_line", lambda: "plan")
+    assert cli.cmd_check(ns(**{**vars(base_args), "service": None, "api_base": None})) == 1
+    out = capsys.readouterr().out
+    assert "0 models available" in out
+
+    # ChatGPT sign-in path that runs a complete check through a fake agent.
+    monkeypatch.setattr(cli.auth, "list_models", lambda token, base: [{"slug": "gpt-x"}])
+    monkeypatch.setattr(cli, "reasoning_round_trip", lambda token, model, base: (True, "round trip"))
+
+    class FakeAgent:
+        def __init__(self, sdir):
+            self.sdir = sdir
+            self.log_to_stderr = True
+            self.stream_listener = None
+
+        def run(self):
+            (self.sdir / ".state").mkdir(exist_ok=True)
+            (self.sdir / ".state" / "meta.json").write_text(
+                json.dumps(
+                    {
+                        "status": "done",
+                        "model_calls": 2,
+                        "input_tokens": 10,
+                        "cached_tokens": 0,
+                        "output_tokens": 5,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (self.sdir / "transcript.json").write_text(
+                json.dumps(
+                    {
+                        "items": [
+                            {"role": "developer", "content": []},
+                            {"type": "function_call_output", "output": "fhl-check ok"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            assert self.stream_listener is not None
+            self.stream_listener("response.completed", {})
+            self.stream_listener("response.output_item.done", {})
+            return 0
+
+    monkeypatch.setattr(cli.runtime, "Agent", FakeAgent)
+    assert (
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 0
+    )
+    out = capsys.readouterr().out
+    assert "All checks passed." in out and "encrypted reasoning round trip" in out
+    assert "1 completed responses, 2 events" in out
+
+    # Non-sign-in provider whose model list answers without usable slugs.
+    monkeypatch.setattr(
+        cli.fhl_config,
+        "new_config",
+        lambda *a, **k: {"provider": providers.CHAT, "api_base": "https://x", "api_key_env": "KEY"},
+    )
+    monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: None)
+    monkeypatch.setattr(cli.providers, "request_key", lambda env: "key")
+    monkeypatch.setattr(cli.fhl_config, "refresh_models", lambda *a, **k: [{"display_name": "No slug"}])
+    assert (
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+    )
+    captured = capsys.readouterr()
+    assert "0 models listed (sample: none)" in captured.out
+    assert "Pass --model MODEL" in captured.err
+
+
+def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys):
+    from fhl import ui as ui_module
+
+    monkeypatch.setattr(session, "for_cwd", lambda cwd, **k: [])
+    created = tmp_path / "created"
+    created.mkdir()
+    monkeypatch.setattr(session, "create", lambda *a, **k: created)
+    monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: "missing key")
+
+    class Agent:
+        def __init__(self, d):
+            self.cfg = {}
+
+        def load_config(self):
+            pass
+
+    monkeypatch.setattr(cli.runtime, "Agent", Agent)
+    assert cli.run_print("hello", tmp_path, {}, cont=True) == 2
+    assert "No earlier session" in capsys.readouterr().err
+
+    resumed_dir = tmp_path / "resumed"
+    resumed_dir.mkdir()
+    monkeypatch.setattr(session, "find", lambda prefix: resumed_dir)
+    seen = []
+
+    def headless(d, **kwargs):
+        seen.append(kwargs)
+        return 0, "summary"
+
+    monkeypatch.setattr(ui_module, "run_headless", headless)
+    assert cli.run_print("hello", tmp_path, {"provider": "x", "model": "m"}, resume="r") == 0
+    err = capsys.readouterr().err
+    assert "--provider" in err and "Ignored for a resumed session" in err
+    assert seen[0]["overrides"] == {"model": "m"}
+
+
+def test_parse_mcp_non_add_action_and_returns_full_parse():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command")
+    mp = sub.add_parser("mcp")
+    msub = mp.add_subparsers(dest="action")
+    tools = msub.add_parser("tools")
+    tools.add_argument("server")
+    tools.add_argument("rest", nargs="*")
+    add = msub.add_parser("add")
+    add.add_argument("server")
+    add.add_argument("argv", nargs="*")
+    parsed = cli.parse(parser, ["mcp", "tools", "one", "--", "extra"])
+    assert parsed.action == "tools" and parsed.server == "one"
+
+
+def test_run_interactive_resumed_model_override_without_bound_provider(tmp_path, monkeypatch, capsys):
+    from fhl import ui
+
+    class App:
+        def __init__(self, d, cwd, first=None, overrides=None):
+            self.agent = SimpleNamespace(cfg={})
+
+        def run(self):
+            return 4
+
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(cli, "pick_session", lambda *a: tmp_path)
+    monkeypatch.setattr(ui, "Interactive", App)
+    result = cli.run_interactive(tmp_path, ns(resume="abc", cont=False, fork=False, first=None), {"model": "m"})
+    assert result == 4
+    out = capsys.readouterr()
+    assert "Ignored for a resumed session" not in out.err
+
+
+def test_cmd_sessions_rm_with_confirmation_deletes(tmp_path, monkeypatch, capsys):
+    d = session.create(tmp_path, interactive=True)
+    monkeypatch.setattr(session, "find", lambda prefix: d)
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    assert cli.cmd_sessions(ns(action="rm", id=d.name, output=None, html=False, yes=False)) == 0
+    assert "Deleted" in capsys.readouterr().out and not d.exists()
+
+
+def test_cmd_mcp_reports_a_server_without_tools(tmp_path, monkeypatch, capsys):
+    from fhl import mcp
+
+    monkeypatch.setattr(cli.fhl_config, "read_settings", lambda: {"mcp_servers": {"one": {"command": "x"}}})
+    monkeypatch.setattr(mcp, "servers", lambda settings: {"one": {"command": "x"}})
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def tools(self):
+            return []
+
+    monkeypatch.setattr(mcp, "open_client", lambda *a, **k: Client())
+    assert cli.cmd_mcp(ns(action="tools", server="one", tool=None, json=False, timeout=1)) == 0
+    assert "offers no tools" in capsys.readouterr().out
+
+
+def test_dir_bytes_stat_error_returns_zero(monkeypatch):
+    target = Path("/fake/file")
+    monkeypatch.setattr(Path, "exists", lambda self: True)
+    monkeypatch.setattr(Path, "is_file", lambda self: True)
+    monkeypatch.setattr(Path, "stat", lambda self: (_ for _ in ()).throw(OSError("gone")))
+    assert cli._dir_bytes(target) == 0
+
+
+def test_cmd_gc_cleanup_errors_output_mtime_and_stale_snapshot_repos(tmp_path, monkeypatch, capsys):
+
+    home = tmp_path / "data"
+    (home / "trash").mkdir(parents=True)
+    old_trash = home / "trash" / "old-item"
+    old_trash.mkdir()
+    (old_trash / "f").write_text("x", encoding="utf-8")
+    old_time = time.time() - 100 * 86400
+    os.utime(old_trash, (old_time, old_time))
+
+    broken_link = home / "trash" / "broken-link"
+    broken_link.symlink_to(tmp_path / "missing-target")
+
+    current = home / "trash" / "current"
+    current.mkdir()
+
+    sessions_dir = home / "sessions"
+    sessions_dir.mkdir()
+    (sessions_dir / "no-output").mkdir()
+    bad_stat = sessions_dir / "bad-stat"
+    (bad_stat / "log" / "outputs").mkdir(parents=True)
+    (bad_stat / "log" / "outputs" / "out.txt").write_text("big", encoding="utf-8")
+    old_empty = sessions_dir / "old-empty"
+    (old_empty / "log" / "outputs").mkdir(parents=True)
+    os.utime(old_empty, (old_time, old_time))
+
+    snaps = home / "snapshots"
+    snap = snaps / "repo"
+    snap.mkdir(parents=True)
+    (snap / "HEAD").write_text("ref", encoding="utf-8")
+    (snap / "workdir").write_text(str(tmp_path), encoding="utf-8")
+    bare = snaps / "bare"
+    bare.mkdir()
+
+    monkeypatch.setattr(cli.auth, "data_home", lambda: home)
+    monkeypatch.setattr(session, "sessions_dir", lambda: sessions_dir)
+    real_remove = cli.safepath.remove
+
+    def remove(root, path):
+        if path.name == "old-item":
+            raise OSError("denied")
+        return real_remove(root, path)
+
+    monkeypatch.setattr(cli.safepath, "remove", remove)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "git" if name == "git" else None)
+    runs = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: runs.append(a[0]))
+
+    real_stat = Path.stat
+
+    def stat(self):
+        if self == bad_stat:
+            raise OSError("gone")
+        return real_stat(self)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert cli.cmd_gc(ns(dry_run=False, days=0)) == 0
+    out = capsys.readouterr().out
+    assert "could not remove trash/old-item" in out
+    assert runs == [["git", f"--git-dir={snap}", "gc", "--auto", "--quiet"]]
+    assert snap.is_dir() and bare.is_dir()
+
+
+def test_cmd_stats_non_empty_output_has_no_empty_note(monkeypatch, capsys):
+    from fhl import stats
+
+    monkeypatch.setattr(stats, "collect", lambda days: {"fhl|m": stats.Totals()})
+    monkeypatch.setattr(stats, "report", lambda by, model: ["line"])
+    assert cli.cmd_stats(ns(days=7, by_model=False)) == 0
+    out = capsys.readouterr().out
+    assert "line" in out and "Nothing recorded" not in out
+
+
+def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch, capsys):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cli.fhl_config,
+        "new_config",
+        lambda *a, **k: {"provider": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
+    )
+    monkeypatch.setattr(
+        cli.auth,
+        "Store",
+        lambda: SimpleNamespace(active=lambda: {"refresh_token": "r", "email": "a@b"}, access_token=lambda: "tok"),
+    )
+    monkeypatch.setattr(cli.auth, "list_models", lambda token, base: [{"slug": "gpt-x"}])
+    monkeypatch.setattr(cli, "plan_line", lambda: "plan")
+    monkeypatch.setattr(cli, "reasoning_round_trip", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+
+    class FakeAgent:
+        def __init__(self, sdir):
+            self.sdir = sdir
+
+        def run(self):
+            (self.sdir / ".state").mkdir(exist_ok=True)
+            (self.sdir / ".state" / "meta.json").write_text(
+                json.dumps(
+                    {"status": "done", "model_calls": 2, "input_tokens": 1, "cached_tokens": 0, "output_tokens": 1}
+                ),
+                encoding="utf-8",
+            )
+            (self.sdir / "transcript.json").write_text(
+                json.dumps({"items": [{"role": "developer", "content": []}]}), encoding="utf-8"
+            )
+            return 0
+
+    monkeypatch.setattr(cli.runtime, "Agent", FakeAgent)
+    assert (
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+    )
+    assert "failed: boom" in capsys.readouterr().out

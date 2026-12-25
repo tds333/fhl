@@ -228,3 +228,18 @@ def test_the_activity_light_stays_put_when_the_word_changes():
     before = meter.shimmer(20, meter.SWEEP - 1e-3, P, True)
     after = meter.shimmer(20, 1e-3, P, True)
     assert before == after  # the band wraps without a flash
+
+
+def test_line_without_a_note_and_narrow_stage_edges():
+    s = meter.Slam(0.78, 0.16, note="", start=0.0)
+    cells = s.line(P)
+    assert cells and " · " not in "".join(c.ch for c in cells)
+
+    narrow = meter.stage(
+        meter.Slam(0.78, 0.16, "note", start=0.0),
+        8,
+        P,
+        (0, 4),
+        now=(meter.TRAVEL + meter.WAIT + meter.HIT + 4) / meter.FPS,
+    )
+    assert narrow and all(len(row) == 8 for row in narrow)

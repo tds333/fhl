@@ -74,3 +74,11 @@ def test_bundled_fallbacks_and_lookup(monkeypatch):
     assert modelmetadata.lookup("m", api_base="https://host")["context_window"] == 10
     assert modelmetadata.lookup("m", api_base="https://missing")["context_window"] == 20
     assert modelmetadata.lookup("missing") == {}
+
+
+def test_unique_entry_drops_fields_the_services_disagree_on():
+    services = {
+        "one": {"m": {"context_window": 100, "reasoning": True}},
+        "two": {"m": {"context_window": 200}},
+    }
+    assert modelmetadata._unique_entry(services, ["m"]) == {"reasoning": True}

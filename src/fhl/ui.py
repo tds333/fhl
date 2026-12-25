@@ -2939,7 +2939,8 @@ class Interactive:
             except SnapshotError as exc:
                 self.say(f"The files could not be restored: {exc}", "err")
                 return
-        if "conversation" in what and cut is not None:
+        restoring_conversation = "conversation" in what and cut is not None
+        if restoring_conversation:
             self.agent.items = self.agent.items[:cut]
             self.agent.save_transcript()
             self.agent.journal("rewind", users=pick)
@@ -2954,7 +2955,7 @@ class Interactive:
                 )
             self.prefill = text
             self.redraw_conversation()
-        elif "code" in what:
+        if "code" in what and not restoring_conversation:
             self.agent.notes.append(
                 f"[harness] the user put the files back as they were before their message "
                 f"“{firsts[pick][:80]}”: {listing}."

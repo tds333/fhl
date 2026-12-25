@@ -99,6 +99,17 @@ def ignores_case(folder: Path) -> bool:
     return False
 
 
+def _git_env() -> dict[str, str]:
+    """The environment git runs with: no inherited GIT_* variables. The copy can race another thread
+    changing os.environ (a test fixture, the UI); retry instead of failing the background snapshot."""
+    for _ in range(50):
+        try:
+            return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        except KeyError, RuntimeError:
+            continue
+    raise RuntimeError("os.environ kept changing while it was copied for git")
+
+
 class Snapshots:
     def __init__(self, session_dir: Path, workdir: Path) -> None:
         own = session_dir / "snapshots.git"  # a session from before the shared store keeps its own
@@ -157,7 +168,7 @@ class Snapshots:
                     self._flocked = False
 
     def _git(self, *args: str, check: bool = True) -> str:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = _git_env()
         # The repository sits on the data home's file system. Where the work tree's ignores case and that one does
         # not (a Windows drive in WSL), git must compare names as the work tree does: otherwise a case-only rename
         # looks like a new file beside the old one, and undo deletes the only copy. Given on every call, so
@@ -224,7 +235,7 @@ class Snapshots:
 
     def _borrow_objects(self) -> None:
         """In a git repository: read the project's objects instead of storing a copy (never written to)."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = _git_env()
         try:
             out = subprocess.run(
                 [*GIT, "rev-parse", "--git-common-dir"],
@@ -244,7 +255,7 @@ class Snapshots:
             (self.git_dir / "objects" / "info" / "alternates").write_text(str(objects) + "\n", encoding="utf-8")
 
     def _has_commit(self, path: str) -> bool:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = _git_env()
         try:
             return (
                 subprocess.run(
@@ -440,7 +451,7 @@ class Snapshots:
         return found
 
     def _blob(self, oid: str) -> bytes:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = _git_env()
         out = subprocess.run(
             [*GIT, f"--git-dir={self.git_dir}", "cat-file", "blob", oid],
             check=False,

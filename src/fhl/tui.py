@@ -148,7 +148,7 @@ class Host(Protocol):
     def on_paste(self, data: str) -> str: ...
     def paste_image(self) -> str | None: ...
     def expand_last(self) -> None: ...
-    def take_back(self) -> str | None: ...
+    def take_back(self) -> str | None: ...  # pragma: no cover
 
 
 def fit(text: str, width: int) -> str:
@@ -1649,7 +1649,7 @@ class InputArea:
             out += line + [("", "\n")]
         if paged:
             out.append(("class:dim", f" {self.help_page + 1}/{pages} · ↑↓ more · esc close"))
-        elif out:
+        if not paged and out:
             out.pop()
         return out
 

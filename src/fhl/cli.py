@@ -1088,7 +1088,7 @@ def _fmt_bytes(n: int) -> str:
         if n < 1024 or unit == "GB":
             return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
         n /= 1024  # ty: ignore[invalid-assignment]
-    return f"{n} B"
+    return f"{n} B"  # pragma: no cover
 
 
 def _proxy_display(value: str) -> str:

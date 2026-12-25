@@ -513,3 +513,89 @@ def test_ws_send_recv_close_and_mask():
 
     assert wsclient._mask(b"", b"1234") == b""
     assert wsclient._mask(b"abcde", b"1234") != b"abcde"
+
+
+def test_ws_receive_handles_a_64_bit_frame_length():
+    payload = json.dumps({"ok": True}).encode()
+    ws: Any = object.__new__(wsclient.WebSocket)
+    ws.sock = FakeSock([b"\x81\x7f" + struct.pack("!Q", len(payload)) + payload])
+    ws._buf = b""
+    ws.closed = False
+    ws._send_lock = threading.Lock()
+    assert ws.recv_json() == {"ok": True}
+
+
+def test_store_host_id_replaces_invalid_file_and_locks_without_fcntl(tmp_path, monkeypatch):
+    store = auth.Store(tmp_path)
+    (tmp_path / "host_id").write_text("not-a-urn\n", encoding="utf-8")
+    host = store.host_id()
+    assert host.startswith("urn:uuid:") and store.host_id() == host
+    monkeypatch.setattr(auth, "fcntl", None)
+    with store._locked():
+        pass
+
+
+def test_callback_bind_failure_on_port_zero_raises(monkeypatch):
+    def failing_server(*args, **kwargs):
+        raise OSError("address in use")
+
+    monkeypatch.setattr(auth, "ThreadingHTTPServer", failing_server)
+    with pytest.raises(OSError, match="address in use"):
+        auth._Callback("state", 0)
+
+
+def test_login_uses_the_default_browser_when_none_is_given(monkeypatch):
+    import webbrowser
+
+    class Done:
+        def wait(self, timeout):
+            return True
+
+    class Callback:
+        def __init__(self, state, port):
+            self.state = state
+            self.port = port
+            self.result = {"code": "c", "client_id": "issued"}
+            self.done = Done()
+
+        @property
+        def redirect_uri(self):
+            return "http://127.0.0.1:12345/auth/callback"
+
+        def close(self):
+            pass
+
+    opened = []
+    monkeypatch.setattr(auth, "_Callback", Callback)
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.setattr(
+        auth,
+        "post_form",
+        lambda *a, **k: {"access_token": "a", "refresh_token": "r", "expires_in": 60, "id_token": "id"},
+    )
+    monkeypatch.setattr(
+        auth,
+        "check_id_token",
+        lambda *a: {"sub": "u", "aud": "issued", "iss": auth.auth_base(), "exp": time.time() + 300, "nonce": "x"},
+    )
+    acct, first = auth.login(cast(Any, MemStore()), port=0, open_browser=None, notify=lambda text: None)
+    assert first and acct["client_id"] == "issued" and opened
+
+
+def test_logout_retries_after_a_server_error(monkeypatch):
+    acct = {"client_id": "c", "refresh_token": "r"}
+    store = MemStore({"active": "u", "accounts": {"u": dict(acct)}})
+    monkeypatch.setattr(auth, "get_json", lambda url, timeout=60: {"revocation_endpoint": "https://revoke"})
+    attempts = []
+
+    def post_form(*a, **k):
+        attempts.append(1)
+        if len(attempts) < 2:
+            raise urllib.error.HTTPError("x", 503, "bad", cast(Any, {}), None)
+        return {}
+
+    monkeypatch.setattr(auth, "post_form", post_form)
+    sleeps = []
+    monkeypatch.setattr(auth.time, "sleep", sleeps.append)
+    assert auth.logout(cast(Any, store)) is True
+    assert len(attempts) == 2 and sleeps == [1.0]

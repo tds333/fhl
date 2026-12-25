@@ -147,3 +147,25 @@ def test_removing_a_session_without_confirmation_keeps_it(tmp_path, monkeypatch,
     assert cli.main(["sessions", "rm", d.name]) == 1
     assert "nothing was deleted" in capsys.readouterr().err
     assert d.is_dir()
+
+
+def test_reader_tolerates_truncated_lines_loads_blobs_notes_and_failed_outputs(tmp_path):
+    trace = tmp_path / "trace"
+    trace.mkdir()
+    blob = "a" * 64
+    (trace / "blobs.jsonl").write_text('not a blob line\n{"h":"' + blob + '","v":1}\n', encoding="utf-8")
+    t = calltrace.Trace(trace)
+    assert blob in t.seen
+    lines = [
+        json.dumps({"kind": "request", "n": 1, "keep": 0, "add": [blob], "frame": blob, "key": "input", "sha": "x"}),
+        "{cut off",
+        json.dumps({"kind": "response", "n": 1, "ok": False, "error": "bad"}),
+        json.dumps({"kind": "response", "n": 2, "ok": True, "output": "not-a-list"}),
+        json.dumps({"kind": "response", "n": 3, "ok": True, "output": [blob]}),
+        json.dumps({"kind": "note", "text": "hello"}),
+    ]
+    (trace / "requests.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    r = calltrace.Reader(trace)
+    assert r.output(1) is None and r.output(2) is None
+    assert r.output(3) == [1]
+    assert r.notes == [{"kind": "note", "text": "hello"}]

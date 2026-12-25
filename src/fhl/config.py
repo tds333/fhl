@@ -12,7 +12,7 @@ from typing import Any
 
 try:
     import fcntl
-except ImportError:
+except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
 from fhl import modelmetadata

@@ -341,7 +341,7 @@ class _HandlerMixin:
             response.url = req.get_full_url()
             response.msg = response.reason
             return response
-        raise AssertionError("unreachable")
+        raise AssertionError("unreachable")  # pragma: no cover
 
 
 class HTTPHandler(_HandlerMixin, urllib.request.HTTPHandler):

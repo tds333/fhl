@@ -227,3 +227,114 @@ def test_undo_restore_require_end_and_clear_dir(tmp_path):
     (target / "f.txt").write_text("x")
     snap._clear_dir("folder")
     assert not target.exists()
+
+
+def test_checkpoint_async_runs_under_the_given_lock(tmp_path):
+    from fhl import session as session_module
+
+    session_dir = session_module.sessions_dir() / "sl"
+    (session_dir / ".state").mkdir(parents=True)
+    snap = snapshots.Snapshots(session_dir, tmp_path)
+    seen = []
+    snap.checkpoint = lambda label: seen.append(label) or "commit"
+    done = snap.checkpoint_async("label", lambda commit: seen.append(commit), lock=__import__("threading").Lock())
+    assert done.wait(5)
+    assert seen == ["label", "commit"]
+
+
+def test_plan_ignores_a_non_overlapping_other_session(tmp_path):
+    snap = make_snap(tmp_path)
+    root = snap.index.parent.parent
+    snap.index = root / "mine" / "snapshots.json"
+    snap.index.parent.mkdir(parents=True)
+    snap.workdir = root / "work"
+    snap.workdir.mkdir(exist_ok=True)
+    future = root / "future"
+    future.mkdir()
+    (future / "snapshots.json").write_text(
+        json.dumps([{"owner": "future", "commit": "other", "time": 40, "end_time": 50}]), encoding="utf-8"
+    )
+    (future / "config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
+    snap._commit = lambda *a: "now"
+    snap._git = lambda *a: ""
+    entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
+    assert snap.plan(entries) == ("now", [])
+
+
+def test_check_restore_checks_directories_and_multiple_changes(tmp_path):
+    snap = make_snap(tmp_path)
+    folder = snap.workdir / "folder"
+    folder.mkdir()
+    (folder / "inside.txt").write_text("x", encoding="utf-8")
+    (snap.workdir / "other.txt").write_text("y", encoding="utf-8")
+    snap._check_restore([("M", "folder"), ("M", "folder/inside.txt"), ("M", "other.txt")])
+
+
+def test_git_error_status_and_invalid_other_session_files(tmp_path, monkeypatch):
+    snap = make_snap(tmp_path)
+    monkeypatch.setattr(
+        snapshots.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stderr=b"fatal", stdout=b"")
+    )
+    with pytest.raises(snapshots.SnapshotError, match="fatal"):
+        snap._git("status")
+
+    root = snap.index.parent.parent
+    snap.index = root / "mine" / "snapshots.json"
+    snap.index.parent.mkdir(parents=True)
+    snap.workdir = root / "work"
+    snap.workdir.mkdir(exist_ok=True)
+    bad_config = root / "bad-config"
+    bad_config.mkdir()
+    (bad_config / "snapshots.json").write_text("[]", encoding="utf-8")
+    (bad_config / "config.json").write_text("not json", encoding="utf-8")
+    snap._commit = lambda *a: "now"
+    snap._git = lambda *a: ""
+    entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
+    assert snap.plan(entries) == ("now", [])
+
+
+def test_check_restore_directory_walk_and_cached_parent(tmp_path):
+    snap = make_snap(tmp_path)
+    folder = snap.workdir / "folder"
+    nested = folder / "inside"
+    nested.mkdir(parents=True)
+    (nested / "file.txt").write_text("x", encoding="utf-8")
+    snap._check_restore([("M", "folder/inside/file.txt"), ("M", "folder")])
+
+
+def test_check_restore_walks_parents_to_the_root_when_the_path_is_outside_the_workdir(tmp_path, monkeypatch):
+    # check_within normally guarantees the path is under the workdir; bypassing it covers the loop's walk to root.
+    snap = make_snap(tmp_path)
+    monkeypatch.setattr(snapshots.safepath, "check_within", lambda root, target: target)
+    snap._check_restore([("M", str(tmp_path / "outside"))])
+
+
+def test_git_env_retries_when_the_environment_changes_mid_copy(monkeypatch):
+    class RacingEnv:
+        calls = 0
+
+        def items(self):
+            self.calls += 1
+            if self.calls == 1:
+
+                def broken():
+                    yield ("GIT_DIR", "/tmp/other")
+                    raise KeyError("PYTEST_CURRENT_TEST")
+
+                return broken()
+            return {"PATH": "/bin", "GIT_DIR": "/tmp/other"}.items()
+
+    env = RacingEnv()
+    monkeypatch.setattr(snapshots, "os", SimpleNamespace(environ=env))
+    assert snapshots._git_env() == {"PATH": "/bin"}
+    assert env.calls == 2
+
+
+def test_git_env_gives_up_when_the_environment_never_settles(monkeypatch):
+    class RacingEnv:
+        def items(self):
+            raise RuntimeError("changed during iteration")
+
+    monkeypatch.setattr(snapshots, "os", SimpleNamespace(environ=RacingEnv()))
+    with pytest.raises(RuntimeError, match="kept changing"):
+        snapshots._git_env()

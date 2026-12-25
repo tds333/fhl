@@ -341,3 +341,16 @@ def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monk
     assert len(srv.requests) == (2 if stripped else 1)
     assert meta(h)["status"] == "error"
     assert any(b["type"] == "image" for b in blocks(transcript(h))) == (has_image and not stripped)
+
+
+def test_imagefiles_rejects_a_symlinked_store_and_keeps_non_block_content(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    target = tmp_path / "target"
+    target.mkdir()
+    (home / "image-blobs").symlink_to(target, target_is_directory=True)
+    with pytest.raises(ValueError, match="invalid image storage directory"):
+        imagefiles._store(home, PNG)
+
+    original = [{"role": "user", "content": ["plain text", 3]}]
+    assert imagefiles._replace(original, "openai-responses", lambda url: None) == original

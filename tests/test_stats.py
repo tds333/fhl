@@ -230,3 +230,26 @@ def test_collect_sums_all_sources_and_report_groups_or_splits_by_model(monkeypat
     assert len(grouped) == 2 and " + unpriced" in grouped[1]
     empty = stats.report({"fhl|x": stats.Totals()}, by_model=True)
     assert " - " in empty[1] and "$0.00" in empty[1]
+
+
+def test_codex_skips_files_without_usage_and_claude_skips_old_files(tmp_path):
+    codex_root = tmp_path / "codex"
+    codex_root.mkdir()
+    (codex_root / "rollout-empty.jsonl").write_text(
+        json.dumps({"type": "turn_context", "payload": {"model": "m"}}) + "\n", encoding="utf-8"
+    )
+    by: dict[str, stats.Totals] = {}
+    stats.codex(0, by, root=codex_root)
+    assert by == {}
+
+    claude_root = tmp_path / "claude"
+    project = claude_root / "project"
+    project.mkdir(parents=True)
+    log = project / "old.jsonl"
+    log.write_text(
+        json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 1}}}) + "\n", encoding="utf-8"
+    )
+    stamp = time.time() - 100
+    os.utime(log, (stamp, stamp))
+    stats.claude_code(time.time() - 10, by, root=claude_root)
+    assert by == {}

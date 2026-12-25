@@ -573,3 +573,199 @@ def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(config.modelmetadata, "service_key", lambda api, fallback="": "svc")
     assert config.sync_catalog("https://catalog") >= 1
+
+
+def test_ask_background_returns_none_when_reading_fails(monkeypatch):
+    monkeypatch.setattr(style.sys, "stdin", SimpleNamespace(isatty=lambda: True, fileno=lambda: 0))
+    monkeypatch.setattr(
+        style.sys,
+        "stdout",
+        SimpleNamespace(isatty=lambda: True, write=lambda text: None, flush=lambda: None),
+    )
+    monkeypatch.setattr(termios, "tcgetattr", lambda fd: ["old"])
+    monkeypatch.setattr(termios, "tcsetattr", lambda *args: None)
+    monkeypatch.setattr(tty, "setcbreak", lambda fd: None)
+    monkeypatch.setattr(select, "select", lambda *a: ([0], [], []))
+    monkeypatch.setattr(style.os, "read", lambda fd, n: (_ for _ in ()).throw(OSError("gone")))
+    assert style.ask_background(1) is None
+
+
+def test_config_model_changes_with_explicit_window_and_invalid_services(monkeypatch):
+    monkeypatch.setattr(config, "context_window", lambda model, api_base=None: 1000)
+    monkeypatch.setattr(config, "model_efforts", lambda cfg, model: [])
+    changed = config.model_changes(
+        {"model_options": {"m": {"context_window": 2000}}, "model_defaults": {}},
+        "m",
+    )
+    assert changed["context_window"] == 2000
+
+    layers = config._service_layers({"services": {"bad": 3, "good": {"models": {"m": {"context_window": 10}}}}})
+    assert layers[0] == {"good": {"m": {"context_window": 10}}}
+
+    monkeypatch.setattr(config, "context_window", lambda *a, **k: None)
+    assert config.model_metadata("zzz-unknown", cache={"schema": config.CACHE_SCHEMA}) == {}
+
+
+def test_config_settings_lock_without_fcntl(monkeypatch):
+    monkeypatch.setattr(config, "fcntl", None)
+    with config._settings_lock():
+        pass
+
+
+def test_export_journal_timeline_and_store_image_edges(tmp_path, monkeypatch):
+    d = tmp_path / "session"
+    (d / "log").mkdir(parents=True)
+    (d / "log" / "journal.jsonl").write_text('{"kind": "user", "text": "hi"}\nnot json\n', encoding="utf-8")
+    assert list(export.journal(d)) == [{"kind": "user", "text": "hi"}]
+
+    raw = '{"command": "line\nbreak"}'
+    assert export._args(raw) == {"_truncated": raw}
+
+    (d / "transcript.json").write_text(
+        json.dumps(
+            {
+                "items": [
+                    {"role": "assistant", "content": [{"text": "short"}]},
+                    {"arguments": "123"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert export._known_calls(d) == {}
+
+    events = [
+        {"kind": "reasoning", "text": "thinking", "ts": 1},
+        {"kind": "model_call", "model": "m", "input_tokens": 1},
+        {"kind": "tool_result", "tool": "bash"},
+        {"kind": "tool_call", "tool": "bash", "args": "{}"},
+        {"kind": "tool_result", "tool": "bash"},
+        {"kind": "unknown"},
+    ]
+    timeline = list(export._timeline(d, events))
+    assert any(e["kind"] == "reasoning" for e in timeline)
+    assert any(e["kind"] == "step" for e in timeline)
+    assert any(e["kind"] == "bash" and e["result"] is not None for e in timeline)
+
+    folder = tmp_path / "store" / "images"
+    folder.mkdir(parents=True)
+    real_open = Path.open
+    raced = []
+
+    def racing_open(self, mode="r", *args, **kwargs):
+        if mode == "xb" and not raced:
+            raced.append(self)
+            self.write_bytes(b"other writer")
+            raise FileExistsError
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", racing_open)
+    stored = export.store_image(tmp_path / "store", PNG)
+    assert stored.name == "0002.png" and raced[0].name == "0001.png"
+
+
+def test_session_export_markdown_handles_missing_journals_bad_lines_and_bash_results(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    assert "# " in session.export_markdown(d)
+    (d / "log").mkdir()
+    journal = d / "log" / "journal.jsonl"
+    out = tmp_path / "cmd.out"
+    out.write_text("$ echo hi\nhi\n", encoding="utf-8")
+    journal.write_text(
+        "not json\n"
+        + json.dumps({"kind": "tool_call", "tool": "bash", "args": json.dumps({"command": "echo hi"})})
+        + "\n"
+        + json.dumps({"kind": "tool_result", "tool": "bash", "output": str(out), "exit_code": 0, "duration_s": 0.1})
+        + "\n"
+        + json.dumps(
+            {
+                "kind": "tool_result",
+                "tool": "bash",
+                "output": str(tmp_path / "missing"),
+                "exit_code": 1,
+                "duration_s": 0.2,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    markdown = session.export_markdown(d)
+    assert "````console" in markdown and "hi" in markdown and "[exit 1, 0.2s]" in markdown
+
+
+def test_session_clip_title_cuts_long_words_and_keeps_word_boundaries():
+    assert session.clip_title("word " * 30).endswith("…")
+    assert session.clip_title("x" * 100) == "x" * 79 + "…"
+
+
+def test_session_first_user_text_skips_earlier_non_user_items(tmp_path):
+    saved = session.create(tmp_path, interactive=True)
+    (saved / "transcript.json").write_text(
+        json.dumps(
+            {
+                "items": [
+                    {"role": "assistant", "content": [{"type": "output_text", "text": "hello"}]},
+                    {"role": "user", "content": [{"type": "input_text", "text": "real"}]},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert session.first_user_text(saved) == "real"
+
+
+def test_session_auto_titles_reads_the_setting():
+    import conftest
+
+    config.save_setting("session_titles", "off")
+    assert conftest.real_auto_titles() is False
+    config.save_setting("session_titles", "auto")
+    assert conftest.real_auto_titles() is True
+
+
+def test_session_auto_title_returns_none_when_the_model_returns_nothing(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    untitled = session.create(work, interactive=True)
+    (untitled / "log").mkdir()
+    (untitled / "log" / "journal.jsonl").write_text(
+        json.dumps({"kind": "user", "text": "hello"}) + "\n", encoding="utf-8"
+    )
+    import fhl.runtime.agent as agent_module
+
+    class EmptyAgent:
+        def __init__(self, h):
+            self.log_to_stderr = True
+            self.provider = SimpleNamespace(
+                user=lambda parts: {"type": "message", "content": parts},
+                digest=lambda output, flag: ([], 0, ""),
+            )
+
+        def start(self):
+            pass
+
+        def call_model(self):
+            return None
+
+    monkeypatch.setattr(agent_module, "Agent", EmptyAgent)
+    assert session.auto_title(untitled) is None
+
+
+def test_session_front_matter_without_closing_delimiter_and_project_dirs_fallback(tmp_path, monkeypatch):
+    assert session.front_matter("---\nname: demo\n") == {"name": "demo"}
+
+    cwd = tmp_path / "outside" / "nested"
+    cwd.mkdir(parents=True)
+    monkeypatch.setattr(session, "git_root", lambda path: Path("/not-an-ancestor"))
+    dirs = session.project_dirs(cwd)
+    assert dirs[0] == Path("/") and dirs[-1] == cwd
+
+
+def test_session_own_command_without_fhl_on_path_or_frozen(monkeypatch):
+    import shlex
+    import shutil
+    import sys
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert session.own_command() == f"{shlex.quote(sys.executable)} -m fhl"

@@ -1,5 +1,6 @@
 """Removing fhl-managed paths without following links or escaping the trusted root."""
 
+import os
 import stat
 from types import SimpleNamespace
 from typing import Any, cast
@@ -107,3 +108,27 @@ def test_remove_handles_missing_files_links_and_directories(tmp_path):
     (folder / "deep" / "inner").write_text("x", encoding="utf-8")
     safepath.remove(root, folder)
     assert not folder.exists()
+
+
+def test_check_within_rejects_unplain_relative_parts(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    root.mkdir()
+    fake_os = SimpleNamespace(
+        path=SimpleNamespace(abspath=lambda p: str(root) if safepath.Path(p) == root else str(root / "a" / ".." / "b"))
+    )
+    monkeypatch.setattr(safepath, "os", fake_os)
+    with pytest.raises(safepath.OutsideRoot, match="not a plain path"):
+        safepath.check_within(root, root / "b")
+
+
+def test_make_parents_rejects_a_file_created_after_the_check(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    root.mkdir()
+
+    def racing_mkdir(path):
+        safepath.Path(path).write_text("x", encoding="utf-8")
+        raise FileExistsError
+
+    monkeypatch.setattr(safepath, "os", SimpleNamespace(path=os.path, mkdir=racing_mkdir, lstat=os.lstat))
+    with pytest.raises(safepath.OutsideRoot, match="not a directory"):
+        safepath.make_parents(root, root / "new" / "file")

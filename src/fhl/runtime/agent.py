@@ -49,7 +49,7 @@ from typing import Any
 
 try:
     import fcntl
-except ImportError:
+except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
 from . import auth as _auth
@@ -68,7 +68,7 @@ image_mime = _providers.image_mime
 
 try:
     VERSION = version("fhl")
-except PackageNotFoundError:
+except PackageNotFoundError:  # pragma: no cover
     VERSION = ""
 H = Path(os.environ.get("FHL_SESSION", "/fhl"))
 RUNTIME_DIR = Path(__file__).resolve().parent
@@ -1426,7 +1426,7 @@ class Agent:
                     max_retries=min(limit, 2) if local else limit,
                 ):
                     raise self._gave_up(exc) from None
-        raise AssertionError("request retry loop exhausted")
+        raise AssertionError("request retry loop exhausted")  # pragma: no cover
 
     def _gave_up(self, last: Exception | None, local: bool = False) -> ModelError:
         waited = f"after retrying for {self._retry_waited:.0f}s"
@@ -1857,11 +1857,9 @@ class Agent:
         while gate is not None and not gate.wait(0.2):  # no command before the snapshot it could be undone to
             self._check_cancel()
         cmd = str(args.get("command") or "")
-        raw_timeout = (
-            args.get("timeout_s") if args.get("timeout_s") is not None else (self.cfg.get("bash_timeout_s") or 120)
-        )
+        raw_timeout = args.get("timeout_s")
         if raw_timeout is None:
-            raw_timeout = 120
+            raw_timeout = self.cfg.get("bash_timeout_s") or 120
         try:
             timeout = int(float(raw_timeout))
         except TypeError, ValueError:

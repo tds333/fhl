@@ -498,3 +498,9 @@ def test_mcp_sanitizes_mime_extension_and_persistent_daemon_keeps_state(tmp_path
         if sock.exists():
             with contextlib.suppress(Exception):
                 mcp._sock_call(sock, {"op": "stop"}, timeout=2.0)
+
+
+def test_shell_environment_policy_none_and_invalid_set_entries():
+    base = {"PATH": "/usr/bin", "HOME": "/tmp/u"}
+    filtered = shellenv.filter_env(base, {"inherit": "none", "set": {"A": 1, "B": None, 3: "x"}})
+    assert filtered == {"A": "1"}

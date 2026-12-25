@@ -656,3 +656,34 @@ def test_zero_budget_prevents_even_the_first_summary(tmp_path):
         assert not server.requests
     finally:
         server.close()
+
+
+def test_text_and_serialize_handle_non_list_content_and_plain_messages():
+    class Provider:
+        name = "openai-responses"
+
+    assert c.text(None) == ""
+    assert c.text(42) == ""
+    assert c.text({"text": "x"}) == ""
+    items = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hello"}]},
+        {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "hi"}]},
+        {"type": "function_call", "name": "bash", "arguments": ""},
+        {"type": "function_call_output", "output": "tool says hi"},
+    ]
+    out = c.serialize(items, Provider())
+    assert "[User]: hello" in out and "[Assistant]: hi" in out
+    assert "[Assistant tool call]: bash({})" in out
+    assert "[Tool result]: tool says hi" in out
+
+
+def test_serialize_skips_messages_without_text():
+    class Provider:
+        name = "openai-responses"
+
+    items = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": ""}]},
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "kept"}]},
+    ]
+    out = c.serialize(items, Provider())
+    assert "[User]: kept" in out and out.count("[User]:") == 1

@@ -11,7 +11,7 @@ from typing import cast
 
 _PENDING = {errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY, errno.EINTR}
 if hasattr(errno, "WSAEWOULDBLOCK"):
-    _PENDING.add(errno.WSAEWOULDBLOCK)
+    _PENDING.add(errno.WSAEWOULDBLOCK)  # pragma: no cover
 
 
 def _interleave(addresses: list[tuple]) -> deque[tuple]:

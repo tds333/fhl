@@ -164,3 +164,35 @@ def test_resize_retries_until_under_limit_and_rejects_bad_outputs(monkeypatch, t
     monkeypatch.setattr(attachments, "_run_tool", never_small)
     with pytest.raises(ValueError, match="too large after resizing"):
         attachments._resize(png(10, 10), "image/png", 1000)
+
+
+def test_image_size_rejects_truncated_jpeg_segments():
+    assert attachments._image_size(b"\xff\xd8\xff", "image/jpeg") is None
+    assert attachments._image_size(b"\xff\xd8\xff\xe0\x00", "image/jpeg") is None
+    assert attachments._image_size(b"\xff\xd8\xff\xc0\x00\x05\x00\x00\x00\x00", "image/jpeg") is None
+
+
+def test_resize_rejects_an_output_with_the_wrong_format(monkeypatch):
+    data = png(10, 10)
+
+    def write_wrong(kind, path, source, target, width, height, jpeg):
+        target.write_bytes(png(5, 5))
+
+    monkeypatch.setattr(attachments, "_image_size", lambda d, m: (10, 10))
+    monkeypatch.setattr(attachments, "_tool", lambda: ("imagemagick", "/bin/magick"))
+    monkeypatch.setattr(attachments, "_run_tool", write_wrong)
+    monkeypatch.setattr(attachments, "image_mime", lambda data: "image/jpeg")
+    with pytest.raises(ValueError, match="could not read"):
+        attachments._resize(data, "image/png", 1000)
+
+
+def test_resize_gives_up_after_the_eighth_attempt(monkeypatch):
+    monkeypatch.setattr(attachments, "_image_size", lambda d, m: (6000, 6000))
+    monkeypatch.setattr(attachments, "_tool", lambda: ("imagemagick", "/bin/magick"))
+
+    def never_small(kind, path, source, target, width, height, jpeg):
+        target.write_bytes(b"x" * 5000)
+
+    monkeypatch.setattr(attachments, "_run_tool", never_small)
+    with pytest.raises(ValueError, match="too large after resizing"):
+        attachments._resize(png(10, 10), "image/png", 1000)

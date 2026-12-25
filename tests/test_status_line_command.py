@@ -265,3 +265,17 @@ def test_interactive_status_line_runs_on_start_and_post_turn_without_model_visib
     # Model never sees status-line output
     sent_json = json.dumps(srv.requests)
     assert "tok=" not in sent_json and "second line never shown" not in sent_json
+
+
+def test_status_worker_continues_when_a_trigger_arrives_as_the_command_disappears(monkeypatch):
+    calls = []
+
+    def status_line():
+        calls.append(1)
+        if len(calls) == 1:
+            worker._pending = True
+
+    worker = hooks.StatusLineCommand(dict)
+    monkeypatch.setattr(hooks, "status_line_command", status_line)
+    worker._run()
+    assert len(calls) == 2 and worker._thread is None

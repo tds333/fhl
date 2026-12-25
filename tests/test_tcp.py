@@ -137,3 +137,56 @@ def test_writable_socket_can_report_a_refusal(network):
     first.close.assert_called_once()
     winner.settimeout.assert_called_once_with(3)
     winner.close.assert_not_called()
+
+
+def test_interleave_of_no_addresses_is_empty():
+    from collections import deque
+
+    assert tcp._interleave([]) == deque()
+
+
+def test_connect_tcp_falls_back_to_the_standard_socket_for_zero_timeout_or_source_address(monkeypatch):
+    calls = []
+    sentinel = object()
+
+    def create_connection(address, timeout, source_address):
+        calls.append((address, timeout, source_address))
+        return sentinel
+
+    monkeypatch.setattr(tcp.socket, "create_connection", create_connection)
+    assert tcp.connect_tcp(("host", 80), 0, ("127.0.0.1", 0)) is sentinel
+    assert tcp.connect_tcp(("host", 80), 5, ("127.0.0.1", 0)) is sentinel
+    assert tcp.connect_tcp(("host", 80), -1) is sentinel
+    assert len(calls) == 3
+
+
+def test_connect_tcp_skips_a_socket_that_cannot_be_created(monkeypatch):
+    good = Mock()
+    good.connect_ex.return_value = 0
+    created = []
+
+    def make_socket(family, kind, proto):
+        if not created:
+            created.append(1)
+            raise OSError("unsupported family")
+        return good
+
+    fake = SimpleNamespace(
+        socket=Mock(side_effect=make_socket),
+        SOCK_STREAM=socket.SOCK_STREAM,
+        getaddrinfo=lambda *a, **k: [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", 1)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 1)),
+        ],
+        timeout=socket.timeout,
+    )
+    monkeypatch.setattr(tcp, "socket", fake)
+    monkeypatch.setattr(tcp, "time", SimpleNamespace(monotonic=lambda: 0.0))
+    selector = Mock()
+    selector.__enter__ = lambda s: s
+    selector.__exit__ = lambda s, *a: None
+    factory = MagicMock()
+    factory.return_value = selector
+    monkeypatch.setattr(tcp, "selectors", SimpleNamespace(DefaultSelector=factory, EVENT_WRITE=2))
+    assert tcp.connect_tcp(("localhost", 80), 5) is good
+    good.settimeout.assert_called_once_with(5)

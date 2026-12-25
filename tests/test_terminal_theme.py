@@ -466,3 +466,21 @@ def test_other_keyboard_mouse_and_cursor_input_is_unchanged(data):
             current.feed(data[split:])
             current.flush()
         assert [(k.key, k.data) for k in keys] == [(k.key, k.data) for k in expected]
+
+
+def test_capability_replies_remember_the_first_mode_and_ignore_later_ones():
+    class Capture(DummyOutput):
+        def __init__(self):
+            self.writes = []
+
+        def write_raw(self, data):
+            self.writes.append(data)
+
+    original = Vt100Parser(lambda key: None)
+    inp, output = SimpleNamespace(vt100_parser=original), Capture()
+    monitor = TerminalTheme(inp, output, lambda theme: None)
+    monitor.set_auto(True)
+    inp.vt100_parser.feed("\x1b[?2031;1$y")
+    first = list(output.writes)
+    inp.vt100_parser.feed("\x1b[?2031;2$y")
+    assert output.writes == first and monitor.mode == "1"

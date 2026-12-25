@@ -251,3 +251,135 @@ def test_mcp_socket_calls_result_text_and_open_client(tmp_path, monkeypatch):
     with pytest.raises(mcp.McpError, match="did not start"):
         client._ensure()
     assert calls and not sock.exists()
+
+
+def test_stdio_close_without_stdin_still_waits():
+    stdio: Any = object.__new__(mcp.Stdio)
+    waited = []
+    stdio.proc = SimpleNamespace(stdin=None, wait=lambda timeout: waited.append(timeout))
+    stdio.close()
+    assert waited == [3]
+
+
+def test_http_take_ignores_invalid_json():
+    http = mcp.Http({"url": "https://example.com"})
+    http._take("not json")
+    http._take('"scalar"')
+    assert list(http.inbox) == []
+
+
+def test_serve_daemon_without_unix_sockets_returns_one(monkeypatch):
+    monkeypatch.setattr(mcp, "socket", SimpleNamespace())
+    assert mcp.serve_daemon("p", {}) == 1
+
+
+def test_serve_daemon_serves_operations_and_cleans_up(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    sock_path = tmp_path / "daemon.sock"
+    monkeypatch.setattr(mcp, "_socket_path", lambda name, spec: sock_path)
+    state = {"alive": True, "raise_call": False, "die_on_call": False}
+
+    class FakeClient:
+        def __init__(self, name, spec):
+            self.timeout = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def tools(self):
+            return [{"name": "t"}]
+
+        def call(self, name, args):
+            if state["raise_call"]:
+                raise RuntimeError("boom")
+            if state["die_on_call"]:
+                state["alive"] = False
+            return {"content": [{"type": "text", "text": "ok"}]}
+
+    monkeypatch.setattr(mcp, "Client", FakeClient)
+    monkeypatch.setattr(mcp, "_client_alive", lambda client: state["alive"])
+
+    # Make the server socket's second close raise so the cleanup path is exercised too.
+    import socket as socket_module
+
+    original_socket = socket_module.socket
+
+    class SocketProxy:
+        def __init__(self, *args, **kwargs):
+            self._real = original_socket(*args, **kwargs)
+            self._closes = 0
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+        def __enter__(self):
+            return self._real.__enter__()
+
+        def __exit__(self, *a):
+            return self._real.__exit__(*a)
+
+        def close(self):
+            self._closes += 1
+            if self._closes > 1:
+                raise OSError("already closed")
+            self._real.close()
+
+    monkeypatch.setattr(mcp.socket, "socket", SocketProxy)
+    result = []
+    daemon = threading.Thread(target=lambda: result.append(mcp.serve_daemon("p", {}, 60.0)), daemon=True)
+    daemon.start()
+    deadline = time.time() + 5.0
+    while time.time() < deadline and not sock_path.exists():
+        time.sleep(0.01)
+    assert sock_path.exists()
+    assert mcp._sock_call(sock_path, {"op": "tools"}, 2.0) == {"tools": [{"name": "t"}]}
+    assert mcp._sock_call(sock_path, {"op": "call", "tool": "t", "arguments": {}}, 2.0)["result"]["content"]
+    state["raise_call"] = True
+    with pytest.raises(mcp.McpError, match="boom"):
+        mcp._sock_call(sock_path, {"op": "call", "tool": "t", "arguments": {}}, 2.0)
+    state["raise_call"] = False
+    with pytest.raises(mcp.McpError, match="unknown op"):
+        mcp._sock_call(sock_path, {"op": "nonsense"}, 2.0)
+
+    # A client that drops the connection before sending anything hits the empty read and send error paths. The
+    # ping is handled after it (connections are accepted in order) and confirms the daemon is back in accept().
+    raw = original_socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+    raw.connect(str(sock_path))
+    raw.close()
+    assert mcp._sock_call(sock_path, {"op": "ping"}, 2.0) == {"ok": True}
+
+    state["alive"] = False
+    reply = mcp._sock_call(sock_path, {"op": "stop"}, 2.0)
+    assert reply == {"ok": True}
+    daemon.join(5.0)
+    assert result == [0]
+    assert not sock_path.exists()
+
+    # A call that kills the child releases the socket before replying and stops the daemon.
+    state["alive"] = True
+    state["die_on_call"] = True
+    second = threading.Thread(target=lambda: result.append(mcp.serve_daemon("p", {}, 60.0)), daemon=True)
+    second.start()
+    deadline = time.time() + 5.0
+    while time.time() < deadline and not sock_path.exists():
+        time.sleep(0.01)
+    reply = mcp._sock_call(sock_path, {"op": "call", "tool": "t", "arguments": {}}, 2.0)
+    assert reply["result"]["content"]
+    second.join(5.0)
+    assert result == [0, 0] and not sock_path.exists()
+
+
+def test_persistent_client_retries_while_the_daemon_answers_badly(tmp_path, monkeypatch):
+    sock = tmp_path / "p.sock"
+    monkeypatch.setattr(mcp, "_socket_path", lambda name, spec: sock)
+    monkeypatch.setattr(mcp.subprocess, "Popen", lambda *a, **k: sock.write_text("x", encoding="utf-8"))
+    monkeypatch.setattr(mcp, "_sock_call", lambda *a, **k: (_ for _ in ()).throw(mcp.McpError("not ready")))
+    client = mcp.PersistentClient("p", {}, timeout=0.15)
+    with pytest.raises(mcp.McpError, match="did not start in time"):
+        client._ensure()
+    assert sock.exists()
