@@ -1749,19 +1749,22 @@ def select(
     output: Any = None,
     log: ScreenLog | None = None,
     typed: tuple[str, str] | None = None,
+    known: list[str] | None = None,
     actions: dict[str, str] | None = None,
     keys: str = "",
 ) -> Any:
     """An arrow-key list: ↑/↓ move, Enter picks, Esc cancels, typing filters. Returns the picked row's index.
     *typed* ("Use “{}”", detail): what was typed is offered as a row of its own when no label is exactly it, and
-    returned as a str when picked. *actions* {key: name}: a key that ends the question with (name, index of the
-    row it was on, or None); *keys* says them in the hint."""
+    returned as a str when picked. *known*: values already selectable, checked instead of the labels when given.
+    *actions* {key: name}: a key that ends the question with (name, index of the row it was on, or None);
+    *keys* says them in the hint."""
     state: dict[str, Any] = {"at": max(0, min(initial, len(rows) - 1)), "filter": ""}
     extra = len(rows)  # the index of the typed row
 
     def offered() -> bool:
         q = state["filter"].strip()
-        return bool(typed and q and q not in [label for label, _ in rows])
+        names = known if known is not None else [label for label, _ in rows]
+        return bool(typed and q and q not in names)
 
     def every() -> list[tuple[str, str]]:
         return rows + [(typed[0].format(state["filter"].strip()), typed[1])] if typed and offered() else rows

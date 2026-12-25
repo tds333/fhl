@@ -2860,13 +2860,22 @@ class Interactive:
                 models = self.models()
                 current = str(self.agent.cfg["model"])
                 if models:
-                    rows = [(m, "current" if m == current else "") for m in models]
+                    cache = fhl_config.models_cache()
+                    api_base = model_api_base(self.agent.cfg)
+                    rows = [(model_label(m, self.agent.cfg, cache), "current" if m == current else "") for m in models]
+                    # IDs and display names both select a listed row, so neither is "a name the service did not list".
+                    known_names = list(models)
+                    for m in models:
+                        name = fhl_config.model_name(m, api_base=api_base, cache=cache)
+                        if name != m:
+                            known_names.append(name)
                     pick = self.select(
                         "Model",
                         rows,
                         initial=models.index(current) if current in models else 0,
                         subtitle="Used for this session and new ones · type a name the list does not have to use it",
                         typed=("Use “{}”", "a name the service did not list"),
+                        known=known_names,
                     )
                     # a typed name was asked for as it is: not asked about again
                     arg = pick if isinstance(pick, str) else models[pick] if pick is not None else ""
@@ -2881,7 +2890,8 @@ class Interactive:
                 known = self.models()
                 if known and arg not in known:
                     close = difflib.get_close_matches(arg, known, n=3, cutoff=0.4)
-                    rows = [(m, "") for m in close] + [
+                    cache = fhl_config.models_cache()
+                    rows = [(model_label(m, self.agent.cfg, cache), "") for m in close] + [
                         (f"Use {arg} anyway", "the service did not list it"),
                         ("Keep " + str(self.agent.cfg["model"]), ""),
                     ]
@@ -3728,6 +3738,18 @@ def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
         str(cfg.get("api_key_env") or ""),
         str(cfg.get("auth") or "auto"),
     )
+
+
+def model_api_base(cfg: dict[str, Any]) -> Any:
+    """The service that published the model list a picker shows: the gateway's list, not the current route."""
+    gw = cfg.get("gateway")
+    return gw.get("api_base") if isinstance(gw, dict) and gw.get("api_base") else cfg.get("api_base")
+
+
+def model_label(model: str, cfg: dict[str, Any], cache: dict[str, Any] | None = None) -> str:
+    """A model in the pickers: its ID, and its cached display name beside it when they differ."""
+    name = fhl_config.model_name(model, api_base=model_api_base(cfg), cache=cache)
+    return model if name == model else f"{model} ({name})"
 
 
 def list_models(cfg: dict[str, Any]) -> list[str]:

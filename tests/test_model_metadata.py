@@ -165,6 +165,26 @@ def test_unversioned_cache_is_ignored(monkeypatch):
     assert fhl_config.context_window("catalog-coder") == 96000
 
 
+def test_model_name_comes_from_the_service_list_then_catalog_then_its_id():
+    fhl_config._atomic_write_json(
+        auth.cache_home() / "models.json",
+        {
+            "schema": fhl_config.CACHE_SCHEMA,
+            "services": {"listed.example": {"models": {"hy4-flash": {"display_name": "Hy4.1 flash"}}}},
+            "catalog": {
+                "services": {
+                    "catalog.example": {"hy4-flash": {"display_name": "Catalog Hy4"}},
+                    "other.example": {"hy4-flash": {"display_name": "Other Hy4"}},
+                }
+            },
+        },
+    )
+    assert fhl_config.model_name("hy4-flash", api_base="https://listed.example/v1") == "Hy4.1 flash"
+    assert fhl_config.model_name("hy4-flash", api_base="https://catalog.example/v1") == "Catalog Hy4"
+    assert fhl_config.model_name("hy4-flash", api_base="https://unknown.example/v1") == "hy4-flash"
+    assert fhl_config.model_name("deepseek-v4.1-flash", api_base="https://listed.example/v1") == "deepseek-v4.1-flash"
+
+
 def test_sync_uses_same_capabilities_and_keeps_price_support(monkeypatch):
     monkeypatch.setattr(
         auth,

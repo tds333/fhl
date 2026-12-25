@@ -862,6 +862,18 @@ def context_window(model: str, *, api_base: Any = None, cache: dict[str, Any] | 
     return None
 
 
+def model_name(model: str, *, api_base: Any = None, cache: dict[str, Any] | None = None) -> str:
+    """The model's display name from the cached model lists or catalog, else its ID."""
+    root = _cache_root(cache)
+    names = _lookup_names(model)
+    for table in _service_layers(root):
+        entry = modelmetadata.service_lookup(table, api_base, names)
+        name = entry.get("display_name") if isinstance(entry, dict) else None
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    return model
+
+
 def model_metadata(model: str, *, api_base: Any = None, cache: dict[str, Any] | None = None) -> dict[str, Any]:
     root = _cache_root(cache)
     names = _lookup_names(model)

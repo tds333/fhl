@@ -27,6 +27,7 @@ from rich.text import Text
 from fhl import config as fhl_config
 from fhl import inputs, session, style, tui, ui
 from fhl.runtime import agent as runtime
+from fhl.runtime import auth
 
 DARK = style.PALETTES["dark"]
 
@@ -738,6 +739,171 @@ def test_the_model_picker_takes_a_name_it_does_not_list(tmp_path):
         asked(drv, "Model")
         drv.send("\x1b")
         back(drv)
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_the_model_picker_shows_cached_display_names_and_picks_the_id(tmp_path, monkeypatch):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "schema": fhl_config.CACHE_SCHEMA,
+                "services": {"127.0.0.1": {"models": {"hy4-flash": {"display_name": "Hy4.1 flash"}}}},
+            },
+        )
+        drv.app.models = lambda: ["deepseek-v4.1-flash", "hy4-flash"]
+        rows = {}
+
+        def pick(title, options, **more):
+            rows[title] = options
+            return 1
+
+        monkeypatch.setattr(tui, "select", pick)
+        drv.send("/model\r")
+        wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
+        assert rows["Model"] == [("deepseek-v4.1-flash", ""), ("hy4-flash (Hy4.1 flash)", "")]
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_typing_a_display_name_in_the_model_picker_selects_its_id(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "schema": fhl_config.CACHE_SCHEMA,
+                "services": {"127.0.0.1": {"models": {"hy4-flash": {"display_name": "Hy4.1 flash"}}}},
+            },
+        )
+        drv.app.models = lambda: ["deepseek-v4.1-flash", "hy4-flash"]
+        drv.send("/model\r")
+        asked(drv, "Model")
+        wait_question("the model picker")
+        drv.send("Hy4.1\r")
+        wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model id")
+        back(drv)
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_model_label_uses_the_gateway_base_for_a_different_claude_base(tmp_path):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "schema": fhl_config.CACHE_SCHEMA,
+                "services": {"gw.example": {"models": {"claude-opus-5-5": {"display_name": "Claude Opus 5.5"}}}},
+            },
+        )
+        cfg = {
+            "gateway": {"api_base": "http://gw.example/v1", "anthropic_api_base": "http://claude.gw.example"},
+            "api_base": "http://claude.gw.example",
+        }
+        assert ui.model_label("claude-opus-5-5", cfg) == "claude-opus-5-5 (Claude Opus 5.5)"
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_the_model_picker_reads_the_model_cache_once_for_the_whole_list(tmp_path, monkeypatch):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {"schema": fhl_config.CACHE_SCHEMA, "services": {}},
+        )
+        real = fhl_config.models_cache
+        reads = []
+
+        def counting():
+            reads.append(1)
+            return real()
+
+        monkeypatch.setattr(fhl_config, "models_cache", counting)
+        drv.app.models = lambda: [f"model-{i}" for i in range(20)]
+        rows = {}
+        reads_at_select = []
+
+        def pick(title, options, **more):
+            rows[title] = options
+            reads_at_select.append(len(reads))
+            return 0
+
+        monkeypatch.setattr(tui, "select", pick)
+        drv.send("/model\r")
+        wait_until(lambda: "Model" in rows, what="the picker")
+        assert reads_at_select == [1]
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_the_model_picker_accepts_a_listed_id_without_offering_it_as_unlisted(tmp_path, monkeypatch):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "schema": fhl_config.CACHE_SCHEMA,
+                "services": {"127.0.0.1": {"models": {"hy4-flash": {"display_name": "Hy4.1 flash"}}}},
+            },
+        )
+        drv.app.models = lambda: ["deepseek-v4.1-flash", "hy4-flash"]
+        renders = []
+        real_body = tui.picker_body
+
+        def capture(title, rows, shown, at, width, **more):
+            renders.append((list(rows), more.get("hint", "")))
+            return real_body(title, rows, shown, at, width, **more)
+
+        monkeypatch.setattr(tui, "picker_body", capture)
+        drv.send("/model\r")
+        asked(drv, "Model")
+        wait_question("the model picker")
+        drv.send("hy4-flash")
+        wait_until(lambda: renders and "filter: hy4-flash" in renders[-1][1], what="the typed filter")
+        assert not any("did not list" in detail for _, detail in renders[-1][0])
+        drv.send("\r")
+        wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
+        drv.quit()
+    finally:
+        srv.close()
+
+
+def test_the_model_picker_accepts_a_display_name_without_offering_it_as_unlisted(tmp_path, monkeypatch):
+    srv, drv = started(tmp_path, [])
+    try:
+        fhl_config._atomic_write_json(
+            auth.cache_home() / "models.json",
+            {
+                "schema": fhl_config.CACHE_SCHEMA,
+                "services": {"127.0.0.1": {"models": {"hy4-flash": {"display_name": "Hy4.1 flash"}}}},
+            },
+        )
+        drv.app.models = lambda: ["deepseek-v4.1-flash", "hy4-flash"]
+        renders = []
+        real_body = tui.picker_body
+
+        def capture(title, rows, shown, at, width, **more):
+            renders.append((list(rows), more.get("hint", "")))
+            return real_body(title, rows, shown, at, width, **more)
+
+        monkeypatch.setattr(tui, "picker_body", capture)
+        drv.send("/model\r")
+        asked(drv, "Model")
+        wait_question("the model picker")
+        drv.send("Hy4.1 flash")
+        wait_until(lambda: renders and "filter: Hy4.1 flash" in renders[-1][1], what="the typed filter")
+        assert not any("did not list" in detail for _, detail in renders[-1][0])
+        drv.send("\r")
+        wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
         drv.quit()
     finally:
         srv.close()
