@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import queue
+import socket
 import struct
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +46,7 @@ class FakeResponsesWS:
         self.creates: list[dict] = []  # every response.create body
         self.steers: list[dict] = []
         self.http: list[dict] = []  # bodies POSTed over HTTP (the fallback)
+        self.handshakes = 0  # successful WebSocket upgrades
         self.holding = threading.Event()  # a held response is waiting for a steer
         srv = self
 
@@ -96,6 +98,7 @@ class FakeResponsesWS:
                 self.send_header("Sec-WebSocket-Accept", accept.decode())
                 self.end_headers()
                 self.wfile.flush()
+                srv.handshakes += 1
                 inbox: queue.Queue = queue.Queue()
 
                 def reader():
@@ -140,8 +143,16 @@ class FakeResponsesWS:
                     events = list(stream_events(resp))
                     for ev in events[:-1]:
                         send(ev)
+                    if spec.get("cut"):
+                        self.close_connection = True
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        return
                     if not spec.get("hold"):
                         send(events[-1])
+                        if spec.get("close_after"):
+                            self.close_connection = True
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                            return
                         continue
                     srv.holding.set()
                     try:

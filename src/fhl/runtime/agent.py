@@ -857,6 +857,7 @@ class Agent:
         self.tools_gate: Any = None  # an Event set once the files' snapshot is taken (see ui)
         self.steerable = False  # set by an interface someone types into (see Responses)
         self._ws_off = False  # the service refused WebSocket mode: HTTP for the session
+        self._ws_conn: Any = None  # (url, headers, ws, last_used) of the Responses WebSocket kept between calls
         self._inbox: list[tuple[str, list[dict[str, Any]]]] = []  # keep each message paired with its images
         self._inbox_lock = threading.Lock()
         self.trace = _trace.Trace(_trace.trace_dir(self.h))  # what each call sent and got back; out of the model's view
@@ -1336,6 +1337,7 @@ class Agent:
         return True
 
     def fallback_http(self, detail: str) -> None:
+        _providers._ws_drop(self)
         self._ws_off = True
         message = "Falling back from WebSockets to HTTPS transport."
         self.log(f"{message} {detail}")

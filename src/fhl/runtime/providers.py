@@ -376,6 +376,8 @@ class Responses:
                 agent._check_cancel()
                 # Corporate proxies or firewalls often block WebSocket upgrades or direct TCP; fall back to HTTP SSE.
                 agent.fallback_http(f"WebSocket connection failed ({exc}).")
+        else:
+            _ws_drop(agent)
         agent._last_transport = "http"
         agent._response_started = False
         out = _post(agent, url, headers, body, lambda resp: read_stream(resp, agent._on_stream))
@@ -406,120 +408,202 @@ class Responses:
         one that has the message. The responses of such a chain come back as one: their output items in order, with
         each steered message as a user message where it went in (`_steered` lists them, so the agent takes them out
         of its inbox), and the last one's status and usage (the earlier ones are counted here). A response that ends
-        in a tool call is not continued by the service: what was steered at it stays in the inbox for the next call."""
+        in a tool call is not continued by the service: what was steered at it stays in the inbox for the next call.
+
+        The connection is kept between calls (`agent._ws_conn`). A connection that died while idle is reopened once
+        when the request or its first read fails; a failure after the reply started is left to the stream retry."""
         ws_mod = _wsclient()
         with _SocketTracker(agent) as tracker:
             agent._last_transport = "websocket"
-            ws = ws_mod.WebSocket(
-                "ws" + url[len("http") :] if url.startswith("http") else url,
-                headers,
-                timeout=response_timeout(agent),
-                on_socket=tracker.track,
-                check_cancel=getattr(agent, "_check_cancel", None),
-            )
             agent._response_started = True
             request = {k: v for k, v in body.items() if k not in ("stream", "background")}
             request["type"] = "response.create"
-            lock = threading.Lock()
-            state: dict[str, Any] = {"current": None, "pending": [], "accepted": [], "early": [], "open": True}
-
-            def send_steer(text: str) -> bool:  # with the lock held
+            attempt = 0
+            while True:
+                ws, reused = _ws_acquire(agent, url, headers, tracker)
                 try:
-                    ws.send_json({"type": "response.steer", "previous_response_id": state["current"], "input": text})
-                except Exception:  # noqa: BLE001  -- not steered: it waits in the inbox for the next call
-                    return False
-                state["pending"].append(text)
-                return True
-
-            def steer(text: str) -> bool:
-                with lock:
-                    if not state["open"]:
-                        return False
-                    if state["current"] is None:  # before the response has an id: sent as soon as it has one
-                        state["early"].append(text)
-                        return True
-                    return send_steer(text)
-
-            output: list[dict[str, Any]] = []
-            consumed: list[str] = []
-            items: list[tuple[int, dict[str, Any]]] = []
-            last: dict[str, Any] | None = None
-            streaming = True  # a response of the chain is under way
-            agent._resp = ws
-            watch = _StallWatch(tracker, stall_timeout(agent))  # recv_json answers pings without returning
-            try:
-                agent._steer = steer  # before the request: a message typed at once is not lost
-                ws.send_json(request)
-                watch.start()
-                while True:
-                    try:
-                        d = ws.recv_json()
-                    except (ws_mod.Closed, OSError) as exc:
-                        if watch.fired:  # like a silent socket: a retry here, not the fallback to HTTP
-                            raise StreamInterrupted(f"the WebSocket stalled: {watch.error()}") from None
-                        raise StreamInterrupted(f"the WebSocket closed before the response finished ({exc})") from None
-                    watch.data()
-                    if not isinstance(d, dict):
+                    result = self._ws_exchange(agent, ws, ws_mod, request, tracker)
+                except _WSBroken as broken:
+                    _ws_drop(agent)
+                    if (
+                        reused
+                        and attempt == 0
+                        and not broken.received
+                        and broken.stalled is None
+                        and not isinstance(broken.cause, TimeoutError)
+                    ):
+                        agent._check_cancel()
+                        attempt = 1
                         continue
-                    kind = str(d.get("type") or "")
-                    ended = False
-                    if kind == "response.steer.accepted":
+                    if broken.stalled is not None:  # like a silent socket: a retry here, not the fallback to HTTP
+                        raise StreamInterrupted(f"the WebSocket stalled: {broken.stalled}") from None
+                    raise StreamInterrupted(
+                        f"the WebSocket closed before the response finished ({broken.cause})"
+                    ) from None
+                except BaseException:
+                    _ws_drop(agent)
+                    raise
+                _ws_release(agent, ws)
+                return result
+
+    def _ws_exchange(
+        self, agent: Any, ws: Any, ws_mod: Any, request: dict[str, Any], tracker: _SocketTracker
+    ) -> dict[str, Any]:
+        """One response chain over *ws*; a transport break raises _WSBroken after the socket's per-call state is cleared."""
+        lock = threading.Lock()
+        state: dict[str, Any] = {"current": None, "pending": [], "accepted": [], "early": [], "open": True}
+
+        def send_steer(text: str) -> bool:  # with the lock held
+            try:
+                ws.send_json({"type": "response.steer", "previous_response_id": state["current"], "input": text})
+            except Exception:  # noqa: BLE001  -- not steered: it waits in the inbox for the next call
+                return False
+            state["pending"].append(text)
+            return True
+
+        def steer(text: str) -> bool:
+            with lock:
+                if not state["open"]:
+                    return False
+                if state["current"] is None:  # before the response has an id: sent as soon as it has one
+                    state["early"].append(text)
+                    return True
+                return send_steer(text)
+
+        output: list[dict[str, Any]] = []
+        consumed: list[str] = []
+        items: list[tuple[int, dict[str, Any]]] = []
+        last: dict[str, Any] | None = None
+        streaming = True  # a response of the chain is under way
+        received = False
+        watch = _StallWatch(tracker, stall_timeout(agent))  # recv_json answers pings without returning
+        agent._resp = ws
+        try:
+            ws.sock.settimeout(response_timeout(agent))
+            agent._steer = steer  # before the request: a message typed at once is not lost
+            ws.send_json(request)
+            watch.start()
+            while True:
+                d = ws.recv_json()
+                watch.data()
+                received = True
+                if not isinstance(d, dict):
+                    continue
+                kind = str(d.get("type") or "")
+                ended = False
+                if kind == "response.steer.accepted":
+                    with lock:
+                        if state["pending"]:
+                            state["accepted"].append(state["pending"].pop(0))
+                elif kind == "response.steer.failed":
+                    with lock:
+                        if state["pending"]:
+                            state["pending"].pop(0)
+                else:
+                    if kind == "response.created":
                         with lock:
-                            if state["pending"]:
-                                state["accepted"].append(state["pending"].pop(0))
-                    elif kind == "response.steer.failed":
-                        with lock:
-                            if state["pending"]:
-                                state["pending"].pop(0)
-                    else:
-                        if kind == "response.created":
-                            with lock:
-                                if state["current"] is not None:  # a continuation: it carries what was steered in
-                                    output.extend(
-                                        self.user([{"type": "input_text", "text": t}]) for t in state["accepted"]
-                                    )
-                                    consumed.extend(state["accepted"])
-                                    state["accepted"] = []
-                                state["current"] = (d.get("response") or {}).get("id")
-                                early, state["early"] = state["early"], []
-                                for text in early:
-                                    send_steer(text)
-                            items, streaming = [], True
-                        agent._on_stream(kind, d)
-                        if kind == "response.output_item.done" and isinstance(d.get("item"), dict):
-                            items.append((int(d.get("output_index", len(items))), d["item"]))
-                        elif kind in ("response.completed", "response.incomplete"):
-                            final = dict(d.get("response") or {})
-                            if items:
-                                final["output"] = [it for _, it in sorted(items, key=lambda p: p[0])]
-                            output.extend(final.get("output") or [])
-                            if last is not None:
-                                agent.account(last)  # an earlier response of the chain
-                            last, streaming = final, False
-                            ended = True
-                        elif kind == "response.failed":
-                            err = (d.get("response") or {}).get("error") or {}
-                            raise StreamFailure(err.get("code"), json.dumps({"error": err}))
-                        elif kind == "error":
-                            raise StreamFailure(d.get("code") or (d.get("error") or {}).get("code"), json.dumps(d))
-                    if not streaming and (ended or kind.startswith("response.steer.")):
-                        with lock:
-                            calls = any(it.get("type") == "function_call" for it in (last or {}).get("output") or [])
-                            if calls or not (state["pending"] or state["accepted"]):
-                                state["current"], state["open"] = None, False  # what is left waits in the inbox
-                                break
-                            # else a steer is still to be answered, or its continuation is still to come
-            finally:
-                watch.stop()
-                with lock:
-                    state["open"] = False
-                agent._steer = None
-                agent._resp = None
-                ws.close()
+                            if state["current"] is not None:  # a continuation: it carries what was steered in
+                                output.extend(self.user([{"type": "input_text", "text": t}]) for t in state["accepted"])
+                                consumed.extend(state["accepted"])
+                                state["accepted"] = []
+                            state["current"] = (d.get("response") or {}).get("id")
+                            early, state["early"] = state["early"], []
+                            for text in early:
+                                send_steer(text)
+                        items, streaming = [], True
+                    agent._on_stream(kind, d)
+                    if kind == "response.output_item.done" and isinstance(d.get("item"), dict):
+                        items.append((int(d.get("output_index", len(items))), d["item"]))
+                    elif kind in ("response.completed", "response.incomplete"):
+                        final = dict(d.get("response") or {})
+                        if items:
+                            final["output"] = [it for _, it in sorted(items, key=lambda p: p[0])]
+                        output.extend(final.get("output") or [])
+                        if last is not None:
+                            agent.account(last)  # an earlier response of the chain
+                        last, streaming = final, False
+                        ended = True
+                    elif kind == "response.failed":
+                        err = (d.get("response") or {}).get("error") or {}
+                        raise StreamFailure(err.get("code"), json.dumps({"error": err}))
+                    elif kind == "error":
+                        raise StreamFailure(d.get("code") or (d.get("error") or {}).get("code"), json.dumps(d))
+                if not streaming and (ended or kind.startswith("response.steer.")):
+                    with lock:
+                        calls = any(it.get("type") == "function_call" for it in (last or {}).get("output") or [])
+                        if calls or not (state["pending"] or state["accepted"]):
+                            state["current"], state["open"] = None, False  # what is left waits in the inbox
+                            break
+                        # else a steer is still to be answered, or its continuation is still to come
+        except (ws_mod.Closed, OSError) as exc:
+            raise _WSBroken(exc, received, watch.error() if watch.fired else None) from None
+        finally:
+            watch.stop()
+            with lock:
+                state["open"] = False
+            agent._steer = None
+            agent._resp = None
         result = dict(last or {})
         result["output"] = output
         result["_steered"] = consumed
         return result
+
+
+WS_IDLE_TTL_S = 300.0  # an idle Responses WebSocket is not reused after this long
+
+
+class _WSBroken(Exception):
+    """A WebSocket read/write failed; carries what the call had received and the stall error when the watch fired."""
+
+    def __init__(self, cause: BaseException, received: bool, stalled: BaseException | None) -> None:
+        self.cause, self.received, self.stalled = cause, received, stalled
+
+
+def _ws_drop(agent: Any) -> None:
+    """Close and forget the Responses WebSocket kept between calls, if any."""
+    link = getattr(agent, "_ws_conn", None)
+    if link is None:
+        return
+    agent._ws_conn = None
+    try:
+        link[2].close()
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
+def _ws_acquire(agent: Any, url: str, headers: dict[str, str], tracker: _SocketTracker) -> tuple[Any, bool]:
+    """The cached WebSocket for *(url, headers)* when still usable, else a newly opened one; (ws, reused)."""
+    link = getattr(agent, "_ws_conn", None)
+    if link is not None:
+        cached_url, cached_headers, ws, last_used = link
+        if (
+            cached_url == url
+            and cached_headers == headers
+            and not ws.closed
+            and ws.sock.fileno() >= 0
+            and time.monotonic() - last_used <= WS_IDLE_TTL_S
+        ):
+            tracker.track(ws.sock)
+            return ws, True
+        _ws_drop(agent)
+    ws = _wsclient().WebSocket(
+        "ws" + url[len("http") :] if url.startswith("http") else url,
+        headers,
+        timeout=response_timeout(agent),
+        on_socket=tracker.track,
+        check_cancel=getattr(agent, "_check_cancel", None),
+    )
+    agent._ws_conn = (url, dict(headers), ws, time.monotonic())
+    return ws, False
+
+
+def _ws_release(agent: Any, ws: Any) -> None:
+    """Keep a completed call's WebSocket for the next call; close it if it was already replaced or dropped."""
+    link = getattr(agent, "_ws_conn", None)
+    if link is not None and link[2] is ws:
+        agent._ws_conn = (link[0], link[1], ws, time.monotonic())
+    else:
+        ws.close()
 
 
 def _wsclient() -> Any:
