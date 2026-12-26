@@ -110,7 +110,7 @@ sharing.
 | `/provider` | arrow-key picker of saved connections; switches this conversation and new sessions to its provider, address and model (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
-| `/init`, `/review`, `/review_legacy`, `/subagent` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, review the uncommitted changes directly (legacy), or delegate work to a headless fhl process |
+| `/init`, `/review`, `/subagent` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, or delegate work to a headless fhl process |
 | `/context` | open the model's editable transcript in `$EDITOR` |
 | `/skills` | the skills this folder's sessions are told about |
 | `/diff` | what the files changed since your last message (`/diff all`: the whole session; `/diff PATH` for one) |
@@ -178,7 +178,7 @@ To switch skills off for every session, list their names in `~/.config/fhl/confi
 {"disabled_skills": ["release", "deploy"]}
 ```
 
-Four skills ship with fhl and are only reached by name: `init`, `review`, `review_legacy` and `subagent`
+Three skills ship with fhl and are only reached by name: `init`, `review` and `subagent`
 (`disable-model-invocation` in their `SKILL.md` keeps them out of the model's skills list until a `/name` command
 asks the model to read one). The `review` skill ships its code-reviewer brief template next to its `SKILL.md`, so
 the model can dispatch a fresh headless reviewer with `fhl -p`.
@@ -223,7 +223,7 @@ not start (no credentials, no task) and 130 when interrupted.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
   instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
 - A task or message that is a slash command of the kind that is a message (a skill by name; `/init`, `/review`,
-  `/review_legacy` and `/subagent` are bundled skills)
+  `/review` and `/subagent` are bundled skills)
   is sent as the text it stands for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are
   interactive only.
 

@@ -4,7 +4,7 @@ description: Review uncommitted changes or a git range with a fresh headless fhl
 disable-model-invocation: true
 ---
 
-# Requesting Code Review
+# Code Review
 
 Dispatch a code reviewer as a fresh headless fhl process so the review happens in its own context and only the
 findings come back. fhl has no subagent tool: the reviewer is a `fhl -p` run started from bash.

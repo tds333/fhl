@@ -12,10 +12,10 @@ from fhl import cli, commands, session
 def test_available_lists_bundled_skills_and_hides_taken_names(tmp_path):
     session.sync_bundled_skills()
     items = commands.available(tmp_path, taken={"/review"})
-    assert [i["name"] for i in items] == ["init", "review_legacy", "subagent"]
+    assert [i["name"] for i in items] == ["init", "subagent"]
     assert items[0]["kind"] == "skill" and items[0]["path"].endswith("/skills/init/SKILL.md")
     assert items[0]["description"] == "write an AGENTS.md for this repository"
-    assert [i["name"] for i in commands.available(tmp_path)] == ["init", "review", "review_legacy", "subagent"]
+    assert [i["name"] for i in commands.available(tmp_path)] == ["init", "review", "subagent"]
     assert commands.available() == []
 
 
