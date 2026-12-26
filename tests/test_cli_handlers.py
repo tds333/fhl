@@ -791,6 +791,32 @@ review  /skills/review/SKILL.md
     )
 
 
+def test_skills_sync_copies_bundled_skills_and_exits(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["skills", "--sync"]) == 0
+    out = capsys.readouterr().out
+    assert out == f"Synced bundled skills into {auth.data_home() / 'skills'}.\n"
+    assert (auth.data_home() / "skills" / "fhl-config" / "SKILL.md").exists()
+    assert (
+        (auth.data_home() / "skills" / "fhl-config" / "config.md")
+        .read_text(encoding="utf-8")
+        .startswith("# Configuration")
+    )
+
+
+def test_skills_sync_reports_copy_failures(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    def fail(*args, **kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(session, "_write_atomic", fail)
+    assert cli.main(["skills", "--sync"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Could not sync bundled skills into" in captured.err
+
+
 def test_skills_colors_the_name_with_the_accent_role(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FORCE_COLOR", "1")

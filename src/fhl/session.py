@@ -633,10 +633,11 @@ def _write_atomic(target: Path, data: bytes) -> None:
             pass
 
 
-def sync_bundled_skills() -> None:
+def sync_bundled_skills() -> list[str]:
     """Copy the bundled skills into $FHL_DATA_HOME/skills, rewriting files whose content changed and removing files
     an earlier fhl copied that are no longer bundled. Files fhl did not copy are left alone; the person's own skills
-    belong in `~/.agents/skills`. Failures writing there leave what already exists in use."""
+    belong in `~/.agents/skills`. Failures writing there leave what already exists in use; returns the relative paths
+    that could not be written or removed."""
     root = auth.data_home() / "skills"
     wanted = bundled.directory("skills")
     manifest = root / BUNDLED_SKILLS_MANIFEST
@@ -648,6 +649,7 @@ def sync_bundled_skills() -> None:
     except OSError, ValueError:
         pass
     copied: set[str] = set()
+    failed: list[str] = []
     for rel, data in wanted.items():
         target = root / rel
         try:
@@ -659,14 +661,17 @@ def sync_bundled_skills() -> None:
         try:
             _write_atomic(target, data)
         except OSError:
+            failed.append(rel)
             continue
         copied.add(rel)
     for rel in previous - set(wanted):
         target = root / rel
         try:
             target.unlink()
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            failed.append(rel)
         parent = target.parent
         while parent != root and parent.is_relative_to(root):
             try:
@@ -680,7 +685,8 @@ def sync_bundled_skills() -> None:
             if not manifest.exists() or manifest.read_text(encoding="utf-8") != payload:
                 _write_atomic(manifest, payload.encode("utf-8"))
         except OSError:
-            pass
+            failed.append(BUNDLED_SKILLS_MANIFEST)
+    return failed
 
 
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:

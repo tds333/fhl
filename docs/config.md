@@ -14,7 +14,7 @@ data under `~/.local/share/fhl/` (or `$XDG_DATA_HOME/fhl`, `$FHL_DATA_HOME`) and
 | `~/.local/share/fhl/sessions/` | one directory per session |
 | `~/.local/share/fhl/workspaces/` | persistent working directories for No project sessions; kept when conversations are deleted |
 | `~/.local/share/fhl/history` | what you typed, for the up arrow |
-| `~/.local/share/fhl/skills/` | bundled skills copied here when a session starts (kept up to date; your own skills go in `~/.agents/skills/`) |
+| `~/.local/share/fhl/skills/` | bundled skills copied here when a session starts or `fhl skills --sync` runs (kept up to date; your own skills go in `~/.agents/skills/`) |
 
 ## `config.json`
 
@@ -298,8 +298,9 @@ under `_doc` in `DEFAULT_CONFIG`
 `disabled_skills` are read by the session wrapper rather than the runtime and are not in that list.) Edit it between
 runs to change one session only.
 
-`disabled_skills` is copied here from `config.json` when the session is created: edit it in a session's file to hide or
-re-enable skills for that session only (an empty list re-enables every skill).
+`disabled_skills` is copied here from `config.json` when the session is created: edit it in a session's file
+between runs to hide or re-enable skills for that session only (an empty list re-enables every skill). A running
+session keeps the settings it loaded at startup; resume it to apply the edit.
 
 `max_turns` limits agent loop iterations per run or user message, not across the whole session. Headless sessions
 (default `1000`) get a fresh budget on each resume; interactive sessions default to `null` (no cap). Session turn

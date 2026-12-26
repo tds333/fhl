@@ -930,11 +930,22 @@ def cmd_trace(args: argparse.Namespace) -> int:
 
 
 def cmd_skills(args: argparse.Namespace) -> int:
-    """The skills a session started here would be told about, and where they are looked for."""
+    """The skills a session started here would be told about, and where they are looked for; `--sync` copies the
+    bundled skills into the shared directory."""
+    from fhl import session
+
+    if getattr(args, "sync", False):
+        target = auth.data_home() / "skills"
+        failed = session.sync_bundled_skills()
+        if failed:
+            print(f"Could not sync bundled skills into {target}: {', '.join(failed)}", file=sys.stderr)
+            return 1
+        print(f"Synced bundled skills into {target}.")
+        return 0
     from rich.console import Console
     from rich.text import Text
 
-    from fhl import session, style
+    from fhl import style
 
     cwd = Path.cwd()
     trusted = session.trust(cwd) is True
@@ -1460,7 +1471,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verify", action="store_true", help="rebuild every request and check it against its hash")
     p.add_argument("-o", "--output", help="--request: write to this file instead of stdout")
     p.set_defaults(func=cmd_trace)
-    sub.add_parser("skills", help="list the skills a session here is told about").set_defaults(func=cmd_skills)
+    p = sub.add_parser("skills", help="list the skills a session here is told about, or sync the bundled ones")
+    p.add_argument("--sync", action="store_true", help="copy the bundled skills into $FHL_DATA_HOME/skills and exit")
+    p.set_defaults(func=cmd_skills)
     p = sub.add_parser("mcp", help="MCP servers: list, add, remove; `tools` and `call` reach one from a command")
     p.set_defaults(func=cmd_mcp)
     m = p.add_subparsers(dest="action")

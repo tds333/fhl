@@ -8,6 +8,9 @@
   commands; each new session copies the list into its `session_config.json`, where editing it changes that session
   only.
 - `/subagent` is a bundled skill that delegates work to a fresh headless `fhl -p` process.
+- `/fhl-config` is a bundled skill that helps with settings in `~/.config/fhl/config.json` and points to the
+  `docs/config.md` reference.
+- `fhl skills --sync` copies the bundled skills into `$FHL_DATA_HOME/skills/` and exits.
 
 ### Changed
 

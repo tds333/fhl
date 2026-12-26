@@ -17,7 +17,7 @@ fhl check            # a few small live requests that confirm the sign-in works 
 fhl --provider anthropic        # Claude through the Anthropic API (ANTHROPIC_API_KEY)
 fhl --provider openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
 fhl models           # the models you can use (--provider for another provider's, --sync to refresh catalog)
-fhl skills           # the skills a session here is told about
+fhl skills           # the skills a session here is told about (`--sync` copies the bundled ones)
 fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio), remove (see below)
 fhl sessions         # list (--all), `sessions export <id> [-o page.html]`, `sessions rm <id>`
 fhl trace            # what each model call of a session was sent and got back
@@ -110,7 +110,7 @@ sharing.
 | `/provider` | arrow-key picker of saved connections; switches this conversation and new sessions to its provider, address and model (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
-| `/init`, `/review`, `/subagent` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, or delegate work to a headless fhl process |
+| `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |
 | `/context` | open the model's editable transcript in `$EDITOR` |
 | `/skills` | the skills this folder's sessions are told about |
 | `/diff` | what the files changed since your last message (`/diff all`: the whole session; `/diff PATH` for one) |
@@ -165,7 +165,8 @@ fhl looks in the bundled skills it copies to `$FHL_DATA_HOME/skills/` when a ses
 instructions from; a later directory replaces an earlier one of the same name. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. A skill is also a slash command: `/release v1.2` (or a `/release` mentioned in a message) tells the model to
-read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about. Without
+read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about;
+`fhl skills --sync` copies the bundled skills into `$FHL_DATA_HOME/skills/` and exits without listing them. Without
 skills the first message is what it was.
 
 Two frontmatter keys change who may use a skill: `disable-model-invocation: true` leaves it out of the model's
@@ -178,15 +179,17 @@ To switch skills off for every session, list their names in `~/.config/fhl/confi
 {"disabled_skills": ["release", "deploy"]}
 ```
 
-Three skills ship with fhl and are only reached by name: `init`, `review` and `subagent`
-(`disable-model-invocation` in their `SKILL.md` keeps them out of the model's skills list until a `/name` command
-asks the model to read one). The `review` skill ships its code-reviewer brief template next to its `SKILL.md`, so
+Three skills ship with fhl and are only reached by name: `init`, `review` and `subagent` (`disable-model-invocation`
+in their `SKILL.md` keeps them out of the model's skills list until a `/name` command asks the model to read one). A
+fourth bundled skill, `fhl-config`, helps with settings in `~/.config/fhl/config.json`; the model also sees it when
+a task matches its description. The `review` skill ships its code-reviewer brief template next to its `SKILL.md`, so
 the model can dispatch a fresh headless reviewer with `fhl -p`.
 
 A disabled skill is left out of the model's skills list and is not a `/name` command, as if the directory were not
 there; project skills can be disabled this way in a folder you trust. The setting is for yourself and is never
 read from a repository. Each new session copies the list into its `session_config.json`, where editing
-`disabled_skills` changes that session only: remove a name (or set it to `[]`) to use that skill in that session again.
+`disabled_skills` between runs changes that session only: remove a name (or set it to `[]`) to use that skill in that
+session again. A running session keeps the settings it loaded at startup; resume it to apply the edit.
 
 ## MCP servers
 
@@ -223,7 +226,7 @@ not start (no credentials, no task) and 130 when interrupted.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
   instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
 - A task or message that is a slash command of the kind that is a message (a skill by name; `/init`, `/review`,
-  `/review` and `/subagent` are bundled skills)
+  `/subagent` and `/fhl-config` are bundled skills)
   is sent as the text it stands for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are
   interactive only.
 

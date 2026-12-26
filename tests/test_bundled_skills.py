@@ -27,7 +27,7 @@ def test_create_copies_bundled_skills_to_the_shared_dir(tmp_path, monkeypatch):
     block = session.context_block(tmp_path)
     assert "demo: bundled demo" in block
     assert "init: write an AGENTS.md" not in block
-    assert "review: " not in block and "subagent: " not in block
+    assert "review: " not in block and "subagent: " not in block and "fhl-config: " not in block
 
 
 def test_create_updates_changed_bundled_files_and_leaves_unchanged_ones_alone(tmp_path, monkeypatch):
