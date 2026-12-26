@@ -2214,9 +2214,7 @@ class Interactive:
         m = self.agent.meta
         used = [f"{kfmt(m['input_tokens'])} in · {kfmt(m['output_tokens'])} out"] if m.get("input_tokens") else []
         cost = cost_text(self.agent, long=False)
-        return " · ".join(
-            ["Session saved", *used, *([cost] if cost else []), f"fhl -c resumes it here (or --resume {self.dir.name})"]
-        )
+        return " · ".join(["Session saved", *used, *([cost] if cost else []), f"fhl --resume {self.dir.name}"])
 
     def follow_output(self) -> None:
         """With ctrl+o open, the running command's whole output grows in the log as it comes."""
