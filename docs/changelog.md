@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `disabled_skills` in `~/.config/fhl/config.json` hides skills by name from the model's context and the `/`
+  commands; each new session copies the list into its `session_config.json`, where editing it changes that session
+  only.
+- `/subagent` is a bundled skill that delegates work to a fresh headless `fhl -p` process.
+
+### Changed
+
+- `/init` and `/review` are bundled skills copied to `$FHL_DATA_HOME/skills/` when a session starts and kept up to
+  date; your own skill of the same name in `~/.agents/skills/` overrides the bundled one. `/review` now dispatches
+  a fresh headless fhl reviewer with a bundled code-reviewer brief instead of reviewing the changes inline.
+
 ## 0.6.0 - 2026-12-25
 
 ### Added
