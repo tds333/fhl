@@ -51,16 +51,15 @@ source = "uv-dynamic-versioning"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fhl"]
-# Ship the bundled "model-metadata.json" package data.
+# Ship bundled package data (model metadata, built-in skills).
 include = [
-    "src/fhl/data/model-metadata.json",
+    "src/fhl/data",
 ]
 
-[tool.pytest.ini_options]
+[tool.pytest]
 pythonpath = ["src", "tests"]
 testpaths = ["tests"]
-addopts = "-n auto"
-markers = ["browser: requires a real Chrome/Chromium process"]
+addopts = ["-n", "auto"]
 
 [tool.coverage.run]
 parallel = true
@@ -77,4 +76,3 @@ exclude_lines = ["no cov", "if __name__ == .__main__.:", "if TYPE_CHECKING:"]
 
 [tool.ruff]
 line-length = 120
-

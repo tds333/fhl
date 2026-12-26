@@ -101,7 +101,7 @@ def test_bundle_is_shipped_as_package_data_and_contains_only_valid_metadata():
     assert services and all(
         all(entry == modelmetadata.clean(entry) for entry in service.values()) for service in services.values()
     )
-    assert '"model-metadata.json"' in (root / "pyproject.toml").read_text()
+    assert '"src/fhl/data"' in (root / "pyproject.toml").read_text()
     assert "model-metadata.json" in (root / "THIRD_PARTY_NOTICES.md").read_text()
     assert modelmetadata.lookup("not-a-real-model-123") == {}
     assert all(len(line) <= 120 for line in (root / "src/fhl/data/model-metadata.json").read_text().splitlines())

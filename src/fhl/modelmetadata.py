@@ -3,7 +3,7 @@
 import json
 import urllib.parse
 from functools import lru_cache
-from pathlib import Path
+from importlib import resources
 from typing import Any
 
 LIMITS = ("context_window", "max_output_tokens")
@@ -241,43 +241,37 @@ def efforts(tables: list[dict[str, dict[str, str]]], api_base: Any, model: str) 
     return None
 
 
-@lru_cache(maxsize=1)
-def bundled_efforts() -> dict[str, dict[str, str]]:
+def _bundled_data() -> dict[str, Any]:
     try:
-        path = Path(__file__).parent / "data" / "model-metadata.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return clean_efforts(data.get("efforts") if isinstance(data, dict) else None)
+        raw = resources.files("fhl.data").joinpath("model-metadata.json").read_text(encoding="utf-8")
+        data = json.loads(raw)
     except OSError, ValueError:
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+@lru_cache(maxsize=1)
+def bundled_efforts() -> dict[str, dict[str, str]]:
+    return clean_efforts(_bundled_data().get("efforts"))
 
 
 @lru_cache(maxsize=1)
 def bundled() -> dict[str, dict[str, Any]]:
     # No refresh here: installing, building and using fhl must not depend on the catalog service being up.
-    try:
-        path = Path(__file__).parent / "data" / "model-metadata.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        models = data.get("models") if isinstance(data, dict) else None
-        return {name: clean(info) for name, info in models.items()} if isinstance(models, dict) else {}
-    except OSError, ValueError:
-        return {}
+    models = _bundled_data().get("models")
+    return {name: clean(info) for name, info in models.items()} if isinstance(models, dict) else {}
 
 
 @lru_cache(maxsize=1)
 def bundled_services() -> dict[str, dict[str, dict[str, Any]]]:
-    try:
-        path = Path(__file__).parent / "data" / "model-metadata.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        services = data.get("services") if isinstance(data, dict) else None
-        if not isinstance(services, dict):
-            return {}
-        return {
-            service: {name: clean(info) for name, info in models.items() if isinstance(name, str)}
-            for service, models in services.items()
-            if isinstance(service, str) and isinstance(models, dict)
-        }
-    except OSError, ValueError:
+    services = _bundled_data().get("services")
+    if not isinstance(services, dict):
         return {}
+    return {
+        service: {name: clean(info) for name, info in models.items() if isinstance(name, str)}
+        for service, models in services.items()
+        if isinstance(service, str) and isinstance(models, dict)
+    }
 
 
 def _unique_entry(services: dict[str, Any], names: list[str]) -> dict[str, Any]:
