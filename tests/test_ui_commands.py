@@ -46,7 +46,6 @@ def make_interactive(tmp_path, monkeypatch):
         server="",
         expanded=False,
     )
-    obj.status_cmd = SimpleNamespace(trigger=lambda: calls.append(("status-trigger",)))
     obj.theme_setting = "auto"
     obj.terminal_theme = None
     obj.model_cache = {}

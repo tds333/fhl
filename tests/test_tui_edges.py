@@ -324,7 +324,6 @@ def test_play_slam_clear_give_back_suggest_submit_and_width(monkeypatch):
     area.help = False
     area.host = host()
     area._width = lambda: 80
-    area._status_line = lambda: None
     area.app = SimpleNamespace(
         output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=80, rows=30)),
         invalidate=lambda: None,

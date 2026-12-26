@@ -797,7 +797,6 @@ def make_send_obj(tmp_path, submit, *, disabled=None, cfg=None, meta=None, items
     obj.messages = list
     obj.save_messages = lambda records: chats.append(("messages", records))
     obj.notify = lambda elapsed, status: None
-    obj.status_cmd = SimpleNamespace(trigger=lambda: None)
     return obj, chats, calls
 
 

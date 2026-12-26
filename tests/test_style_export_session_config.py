@@ -9,11 +9,10 @@ import tty
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
 
 import pytest
 
-from fhl import commands, config, export, hooks, meter, session, style
+from fhl import commands, config, export, meter, session, style
 from fhl.runtime import auth, providers
 
 PNG = (
@@ -102,60 +101,6 @@ def test_commands_expand_empty_and_prose_code(tmp_path, monkeypatch):
 
 
 # ---- hooks ---------------------------------------------------------------------------------------------------------- #
-
-
-def test_hooks_status_command_spec_and_status_worker(monkeypatch):
-    assert hooks._command_spec("  echo hi ") == {
-        "command": "echo hi",
-        "timeout_s": hooks.DEFAULT_FOOTER_TIMEOUT_S,
-        "refresh_s": None,
-    }
-    assert hooks._command_spec(None) is None
-    assert hooks._command_spec({"command": " "}) is None
-    spec = hooks._command_spec({"command": "x", "timeout_s": 0, "refresh_s": "bad"})
-    assert spec is not None
-    assert spec["timeout_s"] == 0.1 and spec["refresh_s"] is None
-    spec = hooks._command_spec({"command": "x", "refresh_s": 0.2})
-    assert spec is not None
-    assert spec["refresh_s"] == 1.0
-
-    updated = []
-    status = hooks.StatusLineCommand(lambda: {"x": 1}, on_update=lambda: updated.append(True))
-    monkeypatch.setattr(hooks, "status_line_command", lambda: None)
-    status.trigger()
-    assert status.line() is None
-
-    spec = {"command": "x", "timeout_s": 1.0, "refresh_s": None}
-    monkeypatch.setattr(hooks, "status_line_command", lambda: spec)
-    status._closed = True
-    status.trigger()
-    assert status._thread is None
-
-    status._closed = False
-    status._thread = cast(Any, SimpleNamespace(is_alive=lambda: True))
-    status.trigger()
-    assert status._pending
-
-    closed = hooks.StatusLineCommand(dict)
-    closed._closed = True
-    closed._run()
-    assert closed._thread is None
-
-    monkeypatch.setattr(hooks, "status_line_command", lambda: None)
-    none_status = hooks.StatusLineCommand(dict)
-    none_status._run()
-    assert none_status._thread is None
-
-    monkeypatch.setattr(hooks, "status_line_command", lambda: spec)
-    monkeypatch.setattr(hooks, "run_status_line_command", lambda spec, payload, cwd=None: "line")
-
-    def broken_payload():
-        raise RuntimeError("bad")
-
-    broken = hooks.StatusLineCommand(broken_payload, on_update=lambda: updated.append(True))
-    monkeypatch.setattr(broken, "_wait_next", lambda spec: False)
-    broken._run()
-    assert broken.line() == "line" and updated
 
 
 # ---- meter ---------------------------------------------------------------------------------------------------------- #

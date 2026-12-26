@@ -13,12 +13,7 @@ from rich.text import Text
 from fhl import tui
 
 
-def test_clip_fragments_hold_screen_and_columns_helpers():
-    assert tui._clip_fragments([("", "abc")], 0) == []
-    clipped = tui._clip_fragments([("a", "x\x1by"), ("b", "中")], 2)
-    assert "".join(t for _, t in clipped) == "xy"
-    assert "".join(t for _, t in tui._clip_fragments([("", "ab中")], 2)) == "ab"
-
+def test_hold_screen_and_columns_helpers():
     calls = []
 
     class Output:

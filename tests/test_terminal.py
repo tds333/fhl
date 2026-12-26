@@ -538,21 +538,19 @@ def test_the_footer_gives_up_the_least_important_first_as_the_terminal_narrows()
     assert "enter queues a message" in busy and "F1 for help" not in busy
 
 
-def test_the_footer_and_status_row_stay_visible_while_the_help_is_open():
+def test_the_footer_stays_visible_while_the_help_is_open():
     from prompt_toolkit.layout import ConditionalContainer
 
     area = input_area(100, ("gpt-6.1-sol · high", 0.42, "≈$1.23"))
-    area.host.status_line_text = lambda: "branch main"
     children = area._layout().children
-    footer, status, gap = children[-1], children[-2], children[-3]
-    assert all(isinstance(c, ConditionalContainer) for c in (footer, status, gap))
-    assert footer.filter() and status.filter() and not gap.filter()
+    footer, gap = children[-1], children[-2]
+    assert all(isinstance(c, ConditionalContainer) for c in (footer, gap))
+    assert footer.filter() and not gap.filter()
     area.help = True
     assert footer.filter()  # the model, effort, context and cost stay on screen
-    assert status.filter()  # the status-line row stays too
-    assert gap.filter()  # with a blank line above the status row
+    assert gap.filter()  # with a blank line above the footer
     area.menu = [("a", "b", "c")]
-    assert not footer.filter() and not status.filter() and not gap.filter()  # the menu still takes their place
+    assert not footer.filter() and not gap.filter()  # the menu still takes their place
 
 
 def test_the_command_menu_and_the_shortcuts_fit_a_narrow_terminal():
