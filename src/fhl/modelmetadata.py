@@ -2,7 +2,7 @@
 
 import json
 import urllib.parse
-from functools import lru_cache
+from functools import cache, lru_cache
 from importlib import resources
 from typing import Any
 
@@ -241,6 +241,7 @@ def efforts(tables: list[dict[str, dict[str, str]]], api_base: Any, model: str) 
     return None
 
 
+@cache
 def _bundled_data() -> dict[str, Any]:
     try:
         raw = resources.files("fhl.data").joinpath("model-metadata.json").read_text(encoding="utf-8")

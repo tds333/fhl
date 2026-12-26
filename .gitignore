@@ -11,6 +11,7 @@ htmlcov/
 /build/
 dist/
 .DS_Store
+/tmp
 
 # secrets and local tool state
 .env

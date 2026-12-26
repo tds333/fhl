@@ -58,14 +58,17 @@ def test_unique_entry_and_service_lookup(monkeypatch):
 
 def test_bundled_fallbacks_and_lookup(monkeypatch):
     monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (_ for _ in ()).throw(OSError("missing")))
+    modelmetadata._bundled_data.cache_clear()
     modelmetadata.bundled_efforts.cache_clear()
     modelmetadata.bundled_services.cache_clear()
     assert modelmetadata.bundled_efforts() == {}
     assert modelmetadata.bundled_services() == {}
 
     monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: json.dumps({"services": []}))
+    modelmetadata._bundled_data.cache_clear()
     modelmetadata.bundled_services.cache_clear()
     assert modelmetadata.bundled_services() == {}
+    modelmetadata._bundled_data.cache_clear()
     modelmetadata.bundled_services.cache_clear()
     modelmetadata.bundled_efforts.cache_clear()
 

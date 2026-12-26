@@ -107,6 +107,47 @@ def test_bundle_is_shipped_as_package_data_and_contains_only_valid_metadata():
     assert all(len(line) <= 120 for line in (root / "src/fhl/data/model-metadata.json").read_text().splitlines())
 
 
+def test_bundled_metadata_is_read_once_for_all_accessors(monkeypatch):
+    entry = {"context_window": 1000, "max_output_tokens": 100, "input_modalities": ["text"]}
+    payload = {
+        "models": {"m": entry},
+        "services": {"svc": {"m": entry}},
+        "efforts": {"svc": {"m": "low high"}},
+    }
+    reads = []
+
+    class Snapshot:
+        def joinpath(self, name):
+            assert name == "model-metadata.json"
+            return self
+
+        def read_text(self, **kwargs):
+            reads.append(kwargs)
+            return json.dumps(payload)
+
+    for clear in (
+        modelmetadata._bundled_data.cache_clear,
+        modelmetadata.bundled.cache_clear,
+        modelmetadata.bundled_services.cache_clear,
+        modelmetadata.bundled_efforts.cache_clear,
+    ):
+        clear()
+    monkeypatch.setattr(modelmetadata.resources, "files", lambda package: Snapshot())
+    try:
+        assert modelmetadata.bundled_services()["svc"]["m"]["context_window"] == 1000
+        assert modelmetadata.bundled()["m"]["context_window"] == 1000
+        assert modelmetadata.bundled_efforts() == {"svc": {"m": "low high"}}
+        assert len(reads) == 1
+    finally:
+        for clear in (
+            modelmetadata._bundled_data.cache_clear,
+            modelmetadata.bundled.cache_clear,
+            modelmetadata.bundled_services.cache_clear,
+            modelmetadata.bundled_efforts.cache_clear,
+        ):
+            clear()
+
+
 def test_cache_and_existing_tables_precede_bundle_and_sessions_respect_overrides(tmp_path, monkeypatch):
     monkeypatch.setattr(
         modelmetadata,
@@ -235,4 +276,8 @@ def test_bundle_lookup_returns_independent_values_and_missing_snapshot_is_option
             raise FileNotFoundError("snapshot unavailable")
 
         patch.setattr(Path, "read_text", missing)
-        assert modelmetadata.bundled.__wrapped__() == {}
+        modelmetadata._bundled_data.cache_clear()
+        try:
+            assert modelmetadata.bundled.__wrapped__() == {}
+        finally:
+            modelmetadata._bundled_data.cache_clear()
