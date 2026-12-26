@@ -6,24 +6,29 @@ from types import SimpleNamespace
 
 import pytest
 
-from fhl import cli, commands
+from fhl import cli, commands, session
 
 
-def test_available_lists_sorted_builtins_and_hides_taken_names():
-    items = commands.available(taken={"/review"})
-    assert [i["name"] for i in items] == ["init"]
-    assert items[0]["kind"] == "builtin" and items[0]["path"] == "" and items[0]["description"]
-    assert [i["name"] for i in commands.available()] == ["init", "review"]
+def test_available_lists_bundled_skills_and_hides_taken_names(tmp_path):
+    session.sync_bundled_skills()
+    items = commands.available(tmp_path, taken={"/review"})
+    assert [i["name"] for i in items] == ["init", "review_legacy", "subagent"]
+    assert items[0]["kind"] == "skill" and items[0]["path"].endswith("/skills/init/SKILL.md")
+    assert items[0]["description"] == "write an AGENTS.md for this repository"
+    assert [i["name"] for i in commands.available(tmp_path)] == ["init", "review", "review_legacy", "subagent"]
+    assert commands.available() == []
 
 
-def test_expand_substitutes_arguments_and_respects_taken_names():
-    text = commands.expand(None, "/INIT fix the tests")
-    assert text is not None and "fix the tests" in text and "$ARGUMENTS" not in text
-    review = commands.expand(None, "/review", project=False)
-    assert review is not None and "Review my uncommitted changes" in review
-    assert commands.expand(None, "plain text") is None
-    assert commands.expand(None, "/unknown") is None
-    assert commands.expand(None, "/init", taken={"/init"}) is None
+def test_expand_sends_a_skill_note_and_respects_taken_names(tmp_path):
+    session.sync_bundled_skills()
+    text = commands.expand(tmp_path, "/INIT fix the tests")
+    assert text is not None and text.startswith("Use the `init` skill: read ")
+    assert text.endswith("fix the tests") and "$ARGUMENTS" not in text
+    review = commands.expand(tmp_path, "/review", project=False)
+    assert review is not None and "Use the `review` skill" in review
+    assert commands.expand(tmp_path, "plain text") is None
+    assert commands.expand(tmp_path, "/unknown") is None
+    assert commands.expand(tmp_path, "/init", taken={"/init"}) is None
 
 
 def test_skills_are_slash_commands_by_name_and_read_first(tmp_path):
@@ -75,12 +80,6 @@ def test_inline_skill_claims_an_existing_path_only_when_the_skill_is_available(t
     expanded = commands.expand(tmp_path, "see /tmp")
     assert expanded is not None and "Use the `tmp` skill" in expanded
     assert "Use the `tmp` skill" in (commands.expand(tmp_path, "/tmp") or "")
-
-
-def test_expand_appends_arguments_when_the_template_has_no_placeholder(monkeypatch):
-    monkeypatch.setitem(commands.BUILTIN, "plain", ("plain message", "Do it"))
-    assert commands.expand(None, "/plain") == "Do it"
-    assert commands.expand(None, "/plain now") == "Do it\n\nnow"
 
 
 def test_module_entry_point_calls_cli_main(monkeypatch):

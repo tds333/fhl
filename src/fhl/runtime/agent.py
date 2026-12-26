@@ -1026,6 +1026,12 @@ class Agent:
             _compaction.validate(data.get("compaction"))
             if "progress_updates" in data and type(data["progress_updates"]) is not bool:
                 raise ValueError("progress_updates must be true or false")
+            if "disabled_skills" in data:
+                disabled = data["disabled_skills"]
+                if disabled is not None and (
+                    not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)
+                ):
+                    raise ValueError("disabled_skills must be a list of skill names (strings)")
         except Exception as exc:  # noqa: BLE001
             self.notes.append(f"[harness] {p.name} is not valid JSON ({exc}); the previous settings stay in effect.")
             return

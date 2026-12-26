@@ -2207,6 +2207,7 @@ class Interactive:
     def run(self) -> int:
         from prompt_toolkit.patch_stdout import patch_stdout
 
+        session.sync_bundled_skills()
         if self.log is not None:
             sys.stdout.write("\x1b[?1049h")  # the alternate screen, left once at the end
             sys.stdout.flush()
@@ -2388,8 +2389,8 @@ class Interactive:
                 return None
         model_text: str | None = None
         if re.fullmatch(r"/[a-z0-9][a-z0-9_-]*", cmd):
-            # a skill by name, or a built-in message command (/init or /review): its text is the message
-            model_text = commands.expand(self.cwd, stripped, project=self.trusted(), taken=COMMANDS)
+            # a skill by name (/init and /review are bundled skills): its note is the message
+            model_text = commands.expand(self.cwd, stripped, project=self.trusted(), taken=COMMANDS, cfg=self.agent.cfg)
         if model_text is None and re.fullmatch(r"/[a-z0-9_-]+", cmd):
             near = difflib.get_close_matches(cmd, list(self.menu_commands()), n=1)
             self.renderer.command(stripped)
@@ -2403,7 +2404,7 @@ class Interactive:
                 self.say("Your message is back in the input: Enter sends it.", "dim")
             return None
         if model_text is None and not stripped.startswith("/"):  # a skill named in the middle of the message
-            model_text = commands.expand(self.cwd, text, project=self.trusted(), taken=COMMANDS)
+            model_text = commands.expand(self.cwd, text, project=self.trusted(), taken=COMMANDS, cfg=self.agent.cfg)
         model_text, images, labels, problems = self.compose(model_text or text)
         with self.queue_lock:
             if self.busy:
@@ -2511,12 +2512,12 @@ class Interactive:
 
     def prompt_commands(self) -> tuple[dict[str, str], list[str]]:
         """The `/` menu and the "/name" skills it offers in the middle of a message."""
-        found = commands.available(self.cwd, project=self.trusted(), taken=COMMANDS)
+        found = commands.available(self.cwd, project=self.trusted(), taken=COMMANDS, cfg=self.agent.cfg)
         mine = {"/" + c["name"]: c["description"] + (" (skill)" if c["kind"] == "skill" else "") for c in found}
         return {**COMMANDS, **mine}, ["/" + c["name"] for c in found if c["kind"] == "skill"]
 
     def menu_commands(self) -> dict[str, str]:
-        """The `/` menu: fhl's internal commands, the skills by name and the built-in message commands."""
+        """The `/` menu: fhl's internal commands and the skills by name."""
         return self.prompt_commands()[0]
 
     def start_turn(self, text: str, images: list[tuple[str, bytes]] | None = None) -> None:
@@ -2669,7 +2670,7 @@ class Interactive:
             export.store_image(self.dir, data)
             parts.append(image_part(data))
         if self.fresh:
-            text = session.context_block(self.cwd, project=self.trusted()) + text
+            text = session.context_block(self.cwd, project=self.trusted(), cfg=self.agent.cfg) + text
             self.fresh = False
         t0 = time.time()
 
@@ -3156,7 +3157,7 @@ class Interactive:
             + (f" · {cost_text(self.agent)}" if cost_text(self.agent) else ""),
         )
         servers = len(mcp.servers(fhl_config.load_settings()))
-        skills = len(session.skills(self.cwd, cfg.get("project_instructions", True) is not False))
+        skills = len(session.skills(self.cwd, cfg.get("project_instructions", True) is not False, cfg=cfg))
         grid.add_row(
             "Extras",
             f"{servers} MCP server{'s' * (servers != 1)} (/mcp) · {skills} skill{'s' * (skills != 1)} (/skills)",
@@ -3369,7 +3370,9 @@ class Interactive:
             else:
                 self.say("Your edits are sent with the next message (an invalid edit is reported and ignored).", "dim")
         elif cmd == "/skills":
-            found = session.skills(self.cwd, self.agent.cfg.get("project_instructions", True) is not False)
+            found = session.skills(
+                self.cwd, self.agent.cfg.get("project_instructions", True) is not False, cfg=self.agent.cfg
+            )
             grid = Table.grid(padding=(0, 2))
             grid.add_column(style="accent", no_wrap=True)
             grid.add_column(style="dim")
@@ -4310,6 +4313,7 @@ def run_headless(
     as its next message (*overrides*: the model and effort for this run) and ends when the model replies."""
     agent = Agent(session_dir)
     agent.log_to_stderr = False
+    session.sync_bundled_skills()
     # Agent.__init__ starts with a null workdir (the process cwd) until start()/run() reads the session config.
     workdir = _session_workdir(session_dir)
     hooks.attach(agent, session_dir, workdir)
@@ -4356,9 +4360,9 @@ def run_headless(
                         {"type": "result", "status": "error", "summary": problem, "session": str(session_dir)}
                     )
                 return 2, ""
-            # a slash command or skill that is a message is sent as the text it stands for, as the terminal sends it
+            # a skill that is a message is sent as the note it stands for, as the terminal sends it
             trusted = agent.cfg.get("project_instructions", True) is not False
-            message = commands.expand(workdir, message, project=trusted, taken=COMMANDS) or message
+            message = commands.expand(workdir, message, project=trusted, taken=COMMANDS, cfg=agent.cfg) or message
             # leaves the session idle, for the next message
             status, summary = agent.submit(message, on_cancel=stopped, interactive=False)
             rc = 1 if status in ("error", "stopped_usage_limit") else 0

@@ -56,6 +56,7 @@ def create(
         # Outside the session: trashing its conversation must not remove files a branch still works on.
         cwd = (auth.data_home() / "workspaces" / sid).resolve()
         cwd.mkdir(parents=True)
+    sync_bundled_skills()
     prompt = bundled.read("prompt.md")
     (d / "prompt.md").write_text(prompt + (INTERACTIVE_NOTE if interactive else ""), encoding="utf-8")
     config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides)
@@ -66,6 +67,8 @@ def create(
     config.setdefault("project_instructions", trust(trusted_in) is True if project else False)
     if not project:
         config.update(workdir=str(cwd), project_instructions=False)
+    # Copied once like the other settings: a session keeps its own list, and editing it there changes that session only.
+    config.setdefault("disabled_skills", list(fhl_config.load_settings().get("disabled_skills") or []))
     sessionconfig.write_path(d).write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
     info = {
         "id": sid,
@@ -613,10 +616,78 @@ def project_dirs(cwd: Path) -> list[Path]:
     return list(reversed(dirs))
 
 
+BUNDLED_SKILLS_MANIFEST = ".bundled.json"
+
+
+def _write_atomic(target: Path, data: bytes) -> None:
+    """Write *data* through a sibling temp file and rename, so a concurrent reader never sees a partial file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def sync_bundled_skills() -> None:
+    """Copy the bundled skills into $FHL_DATA_HOME/skills, rewriting files whose content changed and removing files
+    an earlier fhl copied that are no longer bundled. Files fhl did not copy are left alone; the person's own skills
+    belong in `~/.agents/skills`. Failures writing there leave what already exists in use."""
+    root = auth.data_home() / "skills"
+    wanted = bundled.directory("skills")
+    manifest = root / BUNDLED_SKILLS_MANIFEST
+    previous: set[str] = set()
+    try:
+        raw = json.loads(manifest.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            previous = {str(rel) for rel in raw}
+    except OSError, ValueError:
+        pass
+    copied: set[str] = set()
+    for rel, data in wanted.items():
+        target = root / rel
+        try:
+            if target.read_bytes() == data:
+                copied.add(rel)
+                continue
+        except OSError:
+            pass
+        try:
+            _write_atomic(target, data)
+        except OSError:
+            continue
+        copied.add(rel)
+    for rel in previous - set(wanted):
+        target = root / rel
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        parent = target.parent
+        while parent != root and parent.is_relative_to(root):
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+    if copied or previous:
+        payload = json.dumps(sorted(copied))
+        try:
+            if not manifest.exists() or manifest.read_text(encoding="utf-8") != payload:
+                _write_atomic(manifest, payload.encode("utf-8"))
+        except OSError:
+            pass
+
+
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
-    """Where skills are looked for: the person's own `~/.agents/skills`, then (in a folder they trust) `.agents/skills`
-    in the same directories as project instructions."""
-    dirs = [Path.home() / ".agents" / "skills"]
+    """Where skills are looked for: the bundled skills copied to `$FHL_DATA_HOME/skills`, the person's own
+    `~/.agents/skills`, then (in a folder they trust) `.agents/skills` in the same directories as project
+    instructions. A later directory replaces an earlier one of the same name."""
+    dirs = [auth.data_home() / "skills", Path.home() / ".agents" / "skills"]
     seen = {d.resolve() for d in dirs}
     if project:
         for base in project_dirs(cwd):
@@ -628,14 +699,19 @@ def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
     return dirs
 
 
-def _disabled_skill_names() -> set[str]:
-    """Skill names switched off in config.json's `disabled_skills`; empty when the setting is absent."""
-    return {name.lower() for name in fhl_config.load_settings().get("disabled_skills") or []}
+def disabled_skill_names(cfg: dict[str, Any] | None = None) -> set[str]:
+    """Skill names switched off: the session config's list when it has the key, else config.json's."""
+    if cfg is not None and "disabled_skills" in cfg:
+        raw = cfg["disabled_skills"]
+    else:
+        raw = fhl_config.load_settings().get("disabled_skills")
+    return {str(name).lower() for name in raw or []}
 
 
-def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
+def skills(cwd: Path, project: bool = True, cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Skills as the Agent Skills format has them: a directory with a SKILL.md that opens with a name and a
-    description. One entry per name; a later directory (the project's) replaces an earlier one (the person's)."""
+    description. One entry per name; a later directory (the project's, then the person's) replaces an earlier one
+    (the bundled copy)."""
     found: dict[str, dict[str, Any]] = {}
     for root in skill_dirs(cwd, project):
         for f in sorted(root.glob("*/SKILL.md")) if root.is_dir() else []:
@@ -651,7 +727,7 @@ def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
                 "model_invocation": not _front_matter_bool(meta.get("disable-model-invocation"), default=False),
                 "user_invocable": _front_matter_bool(meta.get("user-invocable"), default=True),
             }
-    disabled = _disabled_skill_names()
+    disabled = disabled_skill_names(cfg)
     return [s for s in found.values() if s["name"].lower() not in disabled]
 
 
@@ -667,7 +743,13 @@ def _front_matter_bool(value: str | None, *, default: bool) -> bool:
     return default
 
 
-def context_block(cwd: Path, max_chars: int = 40000, project: bool = True, mcp_names: list[str] | None = None) -> str:
+def context_block(
+    cwd: Path,
+    max_chars: int = 40000,
+    project: bool = True,
+    mcp_names: list[str] | None = None,
+    cfg: dict[str, Any] | None = None,
+) -> str:
     """Environment and instructions, sent once at the start of a session as part of the first message: the person's
     own AGENTS.md, the project's, where the skills are, and which MCP servers there are. *project* is False in a
     folder the person does not trust, whose AGENTS.md and skills are then left out.
@@ -681,7 +763,7 @@ def context_block(cwd: Path, max_chars: int = 40000, project: bool = True, mcp_n
         if len(text) > max_chars:
             text = text[:max_chars] + f"\n…[truncated; full file: {f}]"
         parts.append(f'<{tag} path="{f}">\n{text.strip()}\n</{tag}>')
-    listed = [s for s in skills(cwd, project) if s["model_invocation"]]
+    listed = [s for s in skills(cwd, project, cfg) if s["model_invocation"]]
     if listed:
         rows = "\n".join(f"- {s['name']}: {s['description']} ({s['path']})" for s in listed)
         parts.append(

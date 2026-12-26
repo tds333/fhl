@@ -77,7 +77,8 @@ def test_ask_background_and_detect(monkeypatch):
 def test_commands_expand_empty_and_prose_code(tmp_path, monkeypatch):
     assert commands.expand(None, "") is None
     assert commands.expand(None, "plain words") is None
-    assert commands.expand(None, "/init") is not None
+    session.sync_bundled_skills()
+    assert commands.expand(tmp_path, "/init") is not None
 
     skill = {
         "name": "demo",
@@ -86,7 +87,7 @@ def test_commands_expand_empty_and_prose_code(tmp_path, monkeypatch):
         "user_invocable": True,
         "model_invocation": True,
     }
-    monkeypatch.setattr(commands.session, "skills", lambda cwd, project: [skill])
+    monkeypatch.setattr(commands.session, "skills", lambda cwd, project, cfg=None: [skill])
     expanded = commands.expand(tmp_path, "/demo do it", taken=["init", "review"])
     assert expanded is not None
     assert "Use the `demo` skill" in expanded and "do it" in expanded

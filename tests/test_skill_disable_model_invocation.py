@@ -19,10 +19,11 @@ def test_disable_model_invocation_keeps_skill_out_of_context(tmp_path):
     )
     _skill(tmp_path / "home" / ".agents" / "skills", "normal-skill", "name: normal-skill\ndescription: for the model")
 
+    session.sync_bundled_skills()
     block = session.context_block(tmp_path)
 
     names = [c["name"] for c in commands.available(tmp_path)]
-    assert names == ["init", "manual-skill", "normal-skill", "review"]  # both stay slash commands
+    assert names == ["init", "manual-skill", "normal-skill", "review", "review_legacy", "subagent"]
     assert "normal-skill" in block
     assert "manual-skill" not in block, "disable-model-invocation: true skill leaked into the model context"
     assert "only run by hand" not in block

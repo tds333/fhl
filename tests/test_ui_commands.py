@@ -214,7 +214,7 @@ def test_ui_command_context_skills_new_rename_export_usage(tmp_path, monkeypatch
     assert any(c[0] == "say" and "Your edits" in c[1] for c in calls)
     obj.log = None
 
-    monkeypatch.setattr(session, "skills", lambda cwd, project=True: [{"name": "s", "description": "d"}])
+    monkeypatch.setattr(session, "skills", lambda cwd, project=True, cfg=None: [{"name": "s", "description": "d"}])
     obj.command("/skills")
     assert any(c[0] == "renderer-info" for c in calls if hasattr(c[0], "__len__"))
 

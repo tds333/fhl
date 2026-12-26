@@ -110,7 +110,7 @@ sharing.
 | `/provider` | arrow-key picker of saved connections; switches this conversation and new sessions to its provider, address and model (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
-| `/init`, `/review` | ask the model to write an AGENTS.md for this repository, or to review the uncommitted changes |
+| `/init`, `/review`, `/review_legacy`, `/subagent` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, review the uncommitted changes directly (legacy), or delegate work to a headless fhl process |
 | `/context` | open the model's editable transcript in `$EDITOR` |
 | `/skills` | the skills this folder's sessions are told about |
 | `/diff` | what the files changed since your last message (`/diff all`: the whole session; `/diff PATH` for one) |
@@ -160,8 +160,9 @@ description: Cut a release: bump the version, tag, build, publish.
 1. ...
 ```
 
-fhl looks in `~/.agents/skills/`, and in a folder you trust also in `.agents/skills/` of the same directories
-it reads project instructions from. The model is told each skill's name,
+fhl looks in the bundled skills it copies to `$FHL_DATA_HOME/skills/` when a session starts, in
+`~/.agents/skills/`, and in a folder you trust also in `.agents/skills/` of the same directories it reads project
+instructions from; a later directory replaces an earlier one of the same name. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. A skill is also a slash command: `/release v1.2` (or a `/release` mentioned in a message) tells the model to
 read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about. Without
@@ -177,9 +178,15 @@ To switch skills off for every session, list their names in `~/.config/fhl/confi
 {"disabled_skills": ["release", "deploy"]}
 ```
 
+Four skills ship with fhl and are only reached by name: `init`, `review`, `review_legacy` and `subagent`
+(`disable-model-invocation` in their `SKILL.md` keeps them out of the model's skills list until a `/name` command
+asks the model to read one). The `review` skill ships its code-reviewer brief template next to its `SKILL.md`, so
+the model can dispatch a fresh headless reviewer with `fhl -p`.
+
 A disabled skill is left out of the model's skills list and is not a `/name` command, as if the directory were not
 there; project skills can be disabled this way in a folder you trust. The setting is for yourself and is never
-read from a repository.
+read from a repository. Each new session copies the list into its `session_config.json`, where editing
+`disabled_skills` changes that session only: remove a name (or set it to `[]`) to use that skill in that session again.
 
 ## MCP servers
 
@@ -215,7 +222,8 @@ not start (no credentials, no task) and 130 when interrupted.
   `--resume ID -p TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this run.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
   instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
-- A task or message that is a slash command of the kind that is a message (a skill by name, `/init` or `/review`)
+- A task or message that is a slash command of the kind that is a message (a skill by name; `/init`, `/review`,
+  `/review_legacy` and `/subagent` are bundled skills)
   is sent as the text it stands for, as in the terminal. fhl's own commands (`/model`, `/undo`, ...) are
   interactive only.
 

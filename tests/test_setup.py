@@ -161,7 +161,8 @@ def test_the_persons_own_instructions_come_before_the_projects(tmp_path, isolate
     assert "always answer in French" in session.context_block(tmp_path, project=False)  # theirs, whatever the folder
 
 
-def test_skills_in_the_fhl_config_home_are_not_read(tmp_path, isolated_home):
+def test_skills_in_the_fhl_config_home_are_not_read(tmp_path, isolated_home, monkeypatch):
+    monkeypatch.setenv("FHL_DATA_HOME", str(tmp_path / "data-home"))
     skill = isolated_home / "skills" / "old-place"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: old-place\ndescription: not read\n---\n")
@@ -235,6 +236,7 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path):
     assert [(s["name"], s["description"]) for s in session.skills(repo)] == [("shared", "root")]
     assert [(s["name"], s["description"]) for s in session.skills(home)] == [("shared", "home")]
     assert session.skill_dirs(sub) == [
+        tmp_path / "fhl-home" / "skills",
         home / ".agents" / "skills",
         home / "code" / ".agents" / "skills",
         repo / ".agents" / "skills",
@@ -250,6 +252,7 @@ def test_project_skills_follow_the_agents_md_directories(tmp_path):
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(f"---\nname: shared\ndescription: {body}\n---\n")
     assert session.skill_dirs(deep) == [
+        tmp_path / "fhl-home" / "skills",
         home / ".agents" / "skills",
         outside / ".agents" / "skills",
         outside / "pkg" / ".agents" / "skills",
@@ -270,11 +273,15 @@ def test_skill_dirs_deduplicates_symlinked_directories(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     (repo / ".agents").mkdir()
     (repo / ".agents" / "skills").symlink_to(shared)
-    assert session.skill_dirs(repo) == [link / ".agents" / "skills", home / "code" / ".agents" / "skills"]
+    assert session.skill_dirs(repo) == [
+        tmp_path / "fhl-home" / "skills",
+        link / ".agents" / "skills",
+        home / "code" / ".agents" / "skills",
+    ]
 
 
 # ---- headless ------------------------------------------------------------------------------------------------------ #
-def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
+def test_print_mode_expands_bundled_message_skills(tmp_path, monkeypatch):
     srv = FakeResponses([[say("one")], [say("two")]])
     try:
         fhl_config.save_setting("provider", "openai-responses")
@@ -285,8 +292,8 @@ def test_print_mode_expands_builtin_message_commands(tmp_path, monkeypatch):
     finally:
         srv.close()
     users = [i["content"][0]["text"] for i in srv.requests[1]["input"] if i.get("role") == "user"]
-    assert "Review my uncommitted changes" in users[0] and not users[0].startswith("/review")
-    assert users[1].startswith("Look through this repository") and "$ARGUMENTS" not in users[1]
+    assert users[0].startswith("<context>") and "Use the `review` skill: read " in users[0]
+    assert "Use the `init` skill: read " in users[1] and "$ARGUMENTS" not in users[1]
 
 
 def test_print_mode_expands_skill_slash_commands(tmp_path, monkeypatch):
@@ -303,6 +310,31 @@ def test_print_mode_expands_skill_slash_commands(tmp_path, monkeypatch):
         srv.close()
     task = srv.requests[0]["input"][0]["content"][0]["text"]
     assert "Use the `deploy` skill" in task and str(skill / "SKILL.md") in task and task.rstrip().endswith("prod")
+
+
+def test_print_mode_uses_a_sessions_disabled_skills_override(tmp_path, monkeypatch):
+    skill = tmp_path / "home" / ".agents" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
+    srv = FakeResponses([[say("one")], [say("two")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        fhl_config.save_setting("disabled_skills", ["deploy"])
+        monkeypatch.chdir(tmp_path)
+        assert cli.main(["-p", "/deploy prod"]) == 0
+        first = srv.requests[0]["input"][0]["content"][0]["text"]
+        assert "Use the `deploy` skill" not in first and first.rstrip().endswith("/deploy prod")
+        d = next(p for p in (tmp_path / "fhl-home" / "sessions").iterdir() if p.is_dir())
+        path = d / "session_config.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["disabled_skills"] = []
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        assert cli.main(["-c", "-p", "/deploy prod"]) == 0
+    finally:
+        srv.close()
+    users = [i["content"][0]["text"] for i in srv.requests[1]["input"] if i.get("role") == "user"]
+    assert "Use the `deploy` skill: read " in users[-1] and users[-1].rstrip().endswith("prod")
 
 
 def test_command_files_are_not_loaded(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 """The terminal's gaps, each closed: live command output, a picker that keeps drawing, whole placeholders, retries
 that say why and how long, a resumed session that reads as it did live, and the commands and keys other coding
-agents have (/fork, vim keys, search, /resume across folders, built-in message commands)."""
+agents have (/fork, vim keys, search, /resume across folders, bundled message skills)."""
 
 import io
 import json
@@ -1220,17 +1220,17 @@ def test_resume_lists_this_folder_then_every_folder_and_renames_and_deletes(tmp_
     assert not theirs.exists() and (session.auth.data_home() / "trash" / theirs.name).is_dir()
 
 
-def test_builtin_message_commands_are_in_the_menu_and_send_their_text(tmp_path):
+def test_bundled_message_skills_are_in_the_menu_and_send_a_note(tmp_path):
     srv, drv = started(tmp_path, [[say("reviewed")], [say("initialized")]])
     try:
         menu = drv.app.menu_commands()
         assert list(menu)[: len(ui.COMMANDS)] == list(ui.COMMANDS)  # fhl's own first
         assert "/review" in menu and "/init" in menu
         drv.turn("/review")
-        assert "Review my uncommitted changes" in json.dumps(srv.requests[0]["input"])
+        assert "Use the `review` skill: read " in json.dumps(srv.requests[0]["input"])
         assert "› /review" in drv.out
         drv.turn("/init")
-        assert "Look through this repository" in json.dumps(srv.requests[1]["input"])
+        assert "Use the `init` skill: read " in json.dumps(srv.requests[1]["input"])
         drv.send("/nosuchthing\r")
         said(drv, "No command /nosuchthing")
         drv.send("\x1b\x1b")

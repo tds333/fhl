@@ -34,3 +34,21 @@ def test_read_raises_file_not_found_in_an_archive_for_a_missing_file(monkeypatch
     monkeypatch.setattr(bundled, "_DATA", _archive())
     with pytest.raises(FileNotFoundError):
         bundled.read("missing.txt")
+
+
+def test_directory_reads_nested_files_from_an_archive(monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("fhl/data/skills/demo/SKILL.md", "---\nname: demo\n---\n")
+        zf.writestr("fhl/data/skills/demo/scripts/run.sh", "#!/bin/sh\n")
+    buf.seek(0)
+    monkeypatch.setattr(bundled, "_DATA", zipfile.Path(zipfile.ZipFile(buf), "fhl/data/"))
+    assert bundled.directory("skills") == {
+        "demo/SKILL.md": b"---\nname: demo\n---\n",
+        "demo/scripts/run.sh": b"#!/bin/sh\n",
+    }
+
+
+def test_directory_is_empty_when_the_bundled_directory_is_missing(monkeypatch):
+    monkeypatch.setattr(bundled, "_DATA", _archive())
+    assert bundled.directory("skills") == {}
