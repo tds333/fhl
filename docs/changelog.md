@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-26
 
 ### Added
 
@@ -11,12 +11,24 @@
 - `/fhl-config` is a bundled skill that helps with settings in `~/.config/fhl/config.json` and points to the
   `docs/config.md` reference.
 - `fhl skills --sync` copies the bundled skills into `$FHL_DATA_HOME/skills/` and exits.
+- Skills complete after `/` in the middle of a message, not only at the start.
 
 ### Changed
 
+- A session's own settings file is now `session_config.json`; older sessions keep loading `config.json`, and
+  writing a setting saves the new name.
 - `/init` and `/review` are bundled skills copied to `$FHL_DATA_HOME/skills/` when a session starts and kept up to
   date; your own skill of the same name in `~/.agents/skills/` overrides the bundled one. `/review` now dispatches
   a fresh headless fhl reviewer with a bundled code-reviewer brief instead of reviewing the changes inline.
+- Model API request bodies above a size threshold are gzip-compressed when the endpoint supports it, with a
+  one-time fallback to plain JSON when it does not.
+- OpenAI-compatible chat requests send the session id as `prompt_cache_key` to improve prompt caching.
+- Bundled model metadata was refreshed.
+
+### Fixed
+
+- Working directory handling is consistent across snapshots, relative paths and tool and image paths, including
+  sessions started from another directory or a worktree.
 
 ## 0.6.0 - 2026-12-25
 
