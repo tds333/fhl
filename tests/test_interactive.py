@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fakes import FakeResponses, call, developer_texts, load_runtime, make_session, read_json, say, transcript
+from fakes import PROMPT, FakeResponses, call, developer_texts, load_runtime, make_session, read_json, say, transcript
 from prompt_toolkit.key_binding import KeyPress
 from prompt_toolkit.keys import Keys
 from repl_driver import Driver, wait_until
@@ -209,9 +209,10 @@ def test_interactive_session_layout_and_user_settings(tmp_path):
     assert not (d / "config.json").exists()
     assert cfg["workdir"] == str(tmp_path) and cfg["model"] == "gpt-6.1-sol" and cfg["reasoning_effort"] == "medium"
     assert cfg["max_turns"] is None and cfg["reasoning_summary"] == "auto"
-    assert (d / "prompt.md").read_text() == session.PROMPT.read_text() + session.INTERACTIVE_NOTE
+    expected = PROMPT.read_text(encoding="utf-8")
+    assert (d / "prompt.md").read_text() == expected + session.INTERACTIVE_NOTE
     headless = session.create(tmp_path, interactive=False)
-    assert (headless / "prompt.md").read_text() == session.PROMPT.read_text()
+    assert (headless / "prompt.md").read_text() == expected
     assert "max_turns" not in json.loads((headless / "session_config.json").read_text())
 
 

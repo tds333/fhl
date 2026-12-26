@@ -22,11 +22,10 @@ try:
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
+from fhl import bundled, safepath
 from fhl import config as fhl_config
-from fhl import safepath
 from fhl.runtime import auth, imagefiles, sessionconfig, shellenv
 
-PROMPT = Path(__file__).resolve().parent / "prompt.md"
 TRASHED_AT = ".trashed-at"
 # Appended to the system prompt in interactive sessions only; headless runs use prompt.md unchanged.
 INTERACTIVE_NOTE = (
@@ -57,7 +56,7 @@ def create(
         # Outside the session: trashing its conversation must not remove files a branch still works on.
         cwd = (auth.data_home() / "workspaces" / sid).resolve()
         cwd.mkdir(parents=True)
-    prompt = PROMPT.read_text(encoding="utf-8")
+    prompt = bundled.read("prompt.md")
     (d / "prompt.md").write_text(prompt + (INTERACTIVE_NOTE if interactive else ""), encoding="utf-8")
     config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides)
     # Decided once, when the session starts: a folder the person has not said they trust keeps its AGENTS.md and

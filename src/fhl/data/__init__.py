@@ -1,1 +1,1 @@
-"""Bundled data files shipped with fhl: model metadata, and built-in skills when they are added."""
+"""Bundled data files shipped with fhl."""

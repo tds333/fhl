@@ -15,7 +15,7 @@ from pathlib import Path
 SERVER_POLL_INTERVAL = 0.02
 
 PKG = Path(__file__).resolve().parents[1] / "src" / "fhl"
-PROMPT = PKG / "prompt.md"
+PROMPT = PKG / "data" / "prompt.md"
 from fhl.runtime import agent as runtime_agent
 
 RETRY_DELAY_S = runtime_agent.RETRY_DELAY_S

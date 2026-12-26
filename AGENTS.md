@@ -25,7 +25,7 @@ parallel suite to GitHub CI rather than running `uv run pytest -q` after every e
 - `packaging/`: PyInstaller entry point and script for the standalone `fhl` binary.
 - `src/fhl/mcp.py`: the MCP client behind `fhl mcp`. Servers are reached from bash; they are never turned
   into tools of the model.
-- `src/fhl/prompt.md`: the system prompt.
+- `src/fhl/data/prompt.md`: the system prompt.
 - `tests/`: offline tests. `fakes.py` and `fake_providers.py` script the model APIs; `repl_driver.py` drives the
   interactive interface in a pseudo-terminal.
 

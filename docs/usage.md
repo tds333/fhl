@@ -145,7 +145,7 @@ The first message of a session carries the environment (cwd, OS, shell, date, gi
 directory when inside it (outside it, up to the repository root, or the current directory when there is no
 repository), and one line per skill. In each directory the first of `AGENTS.md`, a configured
 `instruction_fallbacks` name and `.agents/AGENTS.md` is read. The system prompt is
-[`src/fhl/prompt.md`](https://github.com/tds333/fhl/blob/main/src/fhl/prompt.md): seven lines.
+[`src/fhl/data/prompt.md`](https://github.com/tds333/fhl/blob/main/src/fhl/data/prompt.md): seven lines.
 
 ## Skills
 
