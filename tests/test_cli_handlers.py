@@ -791,6 +791,15 @@ review  /skills/review/SKILL.md
     )
 
 
+def test_skills_with_none_says_where_they_go(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(session, "trust", lambda cwd: True)
+    monkeypatch.setattr(session, "skills", lambda cwd, project=True: [])
+    assert cli.main(["skills"]) == 0
+    out = capsys.readouterr().out
+    assert "No skills." in out and str(auth.data_home() / "skills") in out
+
+
 def test_skills_sync_copies_bundled_skills_and_exits(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["skills", "--sync"]) == 0

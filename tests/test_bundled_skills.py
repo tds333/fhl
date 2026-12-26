@@ -80,3 +80,47 @@ def test_a_failed_sync_does_not_stop_the_session(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "_write_atomic", fail)
     session.create(tmp_path, interactive=True)
     assert session.skills(tmp_path) == []
+
+
+def test_a_manifest_that_is_not_a_list_is_ignored_and_rewritten(tmp_path, monkeypatch):
+    _bundled(monkeypatch, {"demo/SKILL.md": b"---\nname: demo\ndescription: one\n---\n"})
+    root = auth.data_home() / "skills"
+    root.mkdir(parents=True)
+    manifest = root / session.BUNDLED_SKILLS_MANIFEST
+    manifest.write_text("{}", encoding="utf-8")
+    assert session.sync_bundled_skills() == []
+    assert manifest.read_text(encoding="utf-8") == '["demo/SKILL.md"]'
+
+
+def test_sync_ignores_a_stale_manifest_entry_whose_file_is_gone(tmp_path, monkeypatch):
+    root = auth.data_home() / "skills"
+    root.mkdir(parents=True)
+    (root / session.BUNDLED_SKILLS_MANIFEST).write_text('["gone/SKILL.md"]', encoding="utf-8")
+    _bundled(monkeypatch, {"new/SKILL.md": b"---\nname: new\ndescription: one\n---\n"})
+    assert session.sync_bundled_skills() == []
+    assert (root / "new" / "SKILL.md").is_file()
+    assert (root / session.BUNDLED_SKILLS_MANIFEST).read_text(encoding="utf-8") == '["new/SKILL.md"]'
+
+
+def test_sync_reports_a_stale_file_it_cannot_remove(tmp_path, monkeypatch):
+    root = auth.data_home() / "skills"
+    blocked = root / "stale" / "SKILL.md"
+    blocked.mkdir(parents=True)
+    (root / session.BUNDLED_SKILLS_MANIFEST).write_text('["stale/SKILL.md"]', encoding="utf-8")
+    _bundled(monkeypatch, {})
+    assert session.sync_bundled_skills() == ["stale/SKILL.md"]
+
+
+def test_sync_reports_a_manifest_it_cannot_write(tmp_path, monkeypatch):
+    _bundled(monkeypatch, {"demo/SKILL.md": b"---\nname: demo\ndescription: one\n---\n"})
+    write = session._write_atomic
+
+    def fail_manifest(target, data):
+        if target.name == session.BUNDLED_SKILLS_MANIFEST:
+            raise OSError("read-only")
+        write(target, data)
+
+    monkeypatch.setattr(session, "_write_atomic", fail_manifest)
+    result = session.sync_bundled_skills()
+    assert result == [session.BUNDLED_SKILLS_MANIFEST]
+    assert (auth.data_home() / "skills" / "demo" / "SKILL.md").is_file()
