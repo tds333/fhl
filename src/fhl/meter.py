@@ -27,6 +27,7 @@ PULSE = 1.2  # seconds: one breath of the diamond while the edit is under way
 REFRESH = 60  # redraws a second while a slam plays
 STAGE_ROWS = 4  # sparks, the label, the bar, sparks
 WHITE = "#ffffff"
+SPIN = "◜◠◝◞◡◟"  # a pen going round, for something being waited for
 
 
 def blend(a: str, b: str, t: float) -> str:

@@ -14,10 +14,11 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
 
-from fhl import bundled, safepath
-from fhl import config as fhl_config
-from fhl.runtime import agent as runtime
-from fhl.runtime import auth, providers, sessionconfig
+from fhl.runtime import auth, providers
+lazy from fhl import bundled, safepath
+lazy from fhl import config as fhl_config
+lazy from fhl.runtime import agent as runtime
+lazy from fhl.runtime import sessionconfig
 
 DIST = "fhl"  # the distribution name; the command and the package are called fhl
 SOURCE = "git+https://github.com/tds333/fhl"  # what install.sh and the pip fallback in cmd_update use

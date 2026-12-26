@@ -47,18 +47,17 @@ from fhl import (
     connections,
     export,
     hooks,
-    inputs,
     meter,
     session,
     style,
-    tui,
 )
 from fhl import config as fhl_config
 from fhl.runtime import auth, providers, sessionconfig
 from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part, plan_signs
 from fhl.runtime.workdir import resolve_workdir
 from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
-from fhl.terminal_theme import TerminalTheme
+lazy from fhl import inputs, tui
+lazy from fhl.terminal_theme import TerminalTheme
 
 # the commands as /help groups them; the `/` menu lists them in this order
 COMMAND_GROUPS = [
@@ -116,7 +115,7 @@ GATEWAY_DOC = "https://tds333.github.io/fhl/gateway/"
 # the thread: a turn hangs off one vertical line; each step is a branch, the turn's receipt closes it
 DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "
 INDENT = " │    "  # tool output and diffs, under the thread
-FRAMES = tui.SPIN
+FRAMES = meter.SPIN
 FAILED_LINES, FAILED_SHOWN = 8, 3  # of a failed command's output; failed commands per run
 LINES_SHOWN = 500  # of a command's whole output in ctrl+o, before "… +N lines"
 LINE_CHARS = 1 << 16  # of one line of running output kept for the display; the rest is drained unread

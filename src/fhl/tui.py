@@ -95,7 +95,7 @@ OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 for _mod in "235":
     ANSI_SEQUENCES[f"\x1b[13;{_mod}u"] = ANSI_SEQUENCES[f"\x1b[27;{_mod};13~"] = Keys.ControlJ
 BAR_MIN = 8  # cells: a context bar shorter than this is a percentage instead
-SPIN = "◜◠◝◞◡◟"  # a pen going round, for something being waited for
+SPIN = meter.SPIN
 REWIND = "\x00rewind"  # what read() returns for Esc Esc on an empty input
 HISTORY = "\x00history"  # for Ctrl-R: search what was sent (self.left holds the input)
 MODEL = "\x00model"  # Alt-P: open the model picker
