@@ -628,6 +628,11 @@ def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
     return dirs
 
 
+def _disabled_skill_names() -> set[str]:
+    """Skill names switched off in config.json's `disabled_skills`; empty when the setting is absent."""
+    return {name.lower() for name in fhl_config.load_settings().get("disabled_skills") or []}
+
+
 def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
     """Skills as the Agent Skills format has them: a directory with a SKILL.md that opens with a name and a
     description. One entry per name; a later directory (the project's) replaces an earlier one (the person's)."""
@@ -646,7 +651,8 @@ def skills(cwd: Path, project: bool = True) -> list[dict[str, Any]]:
                 "model_invocation": not _front_matter_bool(meta.get("disable-model-invocation"), default=False),
                 "user_invocable": _front_matter_bool(meta.get("user-invocable"), default=True),
             }
-    return list(found.values())
+    disabled = _disabled_skill_names()
+    return [s for s in found.values() if s["name"].lower() not in disabled]
 
 
 def _front_matter_bool(value: str | None, *, default: bool) -> bool:

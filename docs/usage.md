@@ -171,6 +171,16 @@ Two frontmatter keys change who may use a skill: `disable-model-invocation: true
 context while keeping it as a slash command; `user-invocable: false` keeps it away from the `/` menu and the text
 expansion while still offering it to the model. Both accept `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0`.
 
+To switch skills off for every session, list their names in `~/.config/fhl/config.json`:
+
+```json
+{"disabled_skills": ["release", "deploy"]}
+```
+
+A disabled skill is left out of the model's skills list and is not a `/name` command, as if the directory were not
+there; project skills can be disabled this way in a folder you trust. The setting is for yourself and is never
+read from a repository.
+
 ## MCP servers
 
 fhl gives the model one tool, bash, and MCP does not change that: a server is reached with a command.

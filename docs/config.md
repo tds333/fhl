@@ -255,6 +255,7 @@ fhl has no sandbox: commands run with your account's permissions. See the
 | `model_catalog_url` | URL or `null` | `https://models.dev/api.json` | catalog used by `fhl models --sync` for context windows and pricing; `null` disables sync |
 | `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md`, `.agents/AGENTS.md` and project skills are loaded |
 | `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence, and `.agents/AGENTS.md` is read after these) |
+| `disabled_skills` | list of skill names | `[]` | skills left out of the model's context and the `/` commands (case-insensitive; the files stay where they are) |
 
 fhl waits for a hook's own command; processes the hook starts in the background keep running after it exits.
 Redirect such a process's output (`cmd > /dev/null 2>&1 &`, or to a log file): otherwise what it prints is kept in a

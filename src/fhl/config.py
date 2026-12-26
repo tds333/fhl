@@ -377,6 +377,9 @@ def read_settings() -> dict[str, Any]:
         validate(data.get("compaction"))
     except ValueError as exc:
         raise SettingsError(f"{path}: {exc}") from None
+    disabled = data.get("disabled_skills")
+    if disabled is not None and (not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)):
+        raise SettingsError(f'{path}: "disabled_skills" must be a list of skill names (strings).')
     return data
 
 
