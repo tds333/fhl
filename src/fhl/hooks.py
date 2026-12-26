@@ -88,7 +88,7 @@ def _command_spec(raw: Any) -> dict[str, Any] | None:
 def status_line_command() -> dict[str, Any] | None:
     """User status-line command from config.json: the `status_line` object, or `footer_command`.
 
-    `status_line` also has an older boolean meaning (the model-visible status note in a session's own config.json),
+    `status_line` also has an older boolean meaning (the model-visible status note in a session's session_config.json),
     which this ignores: only a string or an object with a `command` names a command."""
     raw = fhl_config.load_settings()
     spec = _command_spec(raw.get("status_line"))

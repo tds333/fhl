@@ -75,20 +75,48 @@ def test_unqueue_inbox_cases():
     assert agent.Agent.unqueue(obj, "a") is True
 
 
+def test_sessionconfig_path_prefers_new_then_legacy(tmp_path):
+    from fhl.runtime import sessionconfig
+
+    assert sessionconfig.path(tmp_path) == tmp_path / "session_config.json"
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert sessionconfig.path(tmp_path) == tmp_path / "config.json"
+    (tmp_path / "session_config.json").write_text("{}", encoding="utf-8")
+    assert sessionconfig.path(tmp_path) == tmp_path / "session_config.json"
+    assert sessionconfig.write_path(tmp_path) == tmp_path / "session_config.json"
+
+
+def test_load_config_writes_session_config_name_when_missing(tmp_path):
+    obj = bare_agent(h=tmp_path, notes=[], state_dir=tmp_path / ".state", transcript_sha="abc")
+    obj.load_config()
+    assert (tmp_path / "session_config.json").is_file()
+    assert not (tmp_path / "config.json").exists()
+
+
+def test_load_config_reads_legacy_name_and_prefers_the_new_one(tmp_path):
+    obj = bare_agent(h=tmp_path, notes=[], state_dir=tmp_path / ".state", transcript_sha="abc")
+    (tmp_path / "config.json").write_text(json.dumps({"model": "legacy"}), encoding="utf-8")
+    obj.load_config()
+    assert obj.cfg["model"] == "legacy"
+    (tmp_path / "session_config.json").write_text(json.dumps({"model": "new"}), encoding="utf-8")
+    obj.load_config()
+    assert obj.cfg["model"] == "new"
+
+
 def test_load_config_and_sync_variants(tmp_path, monkeypatch):
     obj = bare_agent(h=tmp_path, notes=[], state_dir=tmp_path / ".state", transcript_sha="abc")
-    (tmp_path / "config.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "session_config.json").write_text("[]", encoding="utf-8")
     obj.cfg = {"keep": True}
     obj.load_config()
-    assert "config.json must be a JSON object" in obj.notes[-1]
+    assert "session_config.json must be a JSON object" in obj.notes[-1]
 
-    (tmp_path / "config.json").write_text(json.dumps({"progress_updates": "yes"}), encoding="utf-8")
+    (tmp_path / "session_config.json").write_text(json.dumps({"progress_updates": "yes"}), encoding="utf-8")
     obj.load_config()
     assert "progress_updates must be true or false" in obj.notes[-1]
-    (tmp_path / "config.json").write_text(json.dumps({"compaction": {"enabled": "bad"}}), encoding="utf-8")
+    (tmp_path / "session_config.json").write_text(json.dumps({"compaction": {"enabled": "bad"}}), encoding="utf-8")
     obj.load_config()
-    assert "config.json is not valid JSON" in obj.notes[-1]
-    (tmp_path / "config.json").write_text(json.dumps({"model": "m"}), encoding="utf-8")
+    assert "session_config.json is not valid JSON" in obj.notes[-1]
+    (tmp_path / "session_config.json").write_text(json.dumps({"model": "m"}), encoding="utf-8")
     obj.load_config()
     assert obj.cfg["model"] == "m"
 

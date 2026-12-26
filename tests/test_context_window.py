@@ -46,7 +46,7 @@ def test_benchmark_sessions_without_a_window_keep_the_old_status_line(tmp_path):
 
 def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, monkeypatch):
     d = session.create(tmp_path, interactive=True, overrides={"model": "gpt-6-astra"})
-    assert json.loads((d / "config.json").read_text())["context_window"] == 272000
+    assert json.loads((d / "session_config.json").read_text())["context_window"] == 272000
     fake = FakeAuth()
     try:
         fhl_config.refresh_models("t", fake.url + "/v1")  # the fake lists gpt-6.1-sol without a window
@@ -58,7 +58,7 @@ def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, mo
     entry["context_window"] = 123456
     (session.auth.cache_home() / "models.json").write_text(json.dumps(cache))
     d2 = session.create(tmp_path, interactive=True, overrides={"model": "gpt-6.1-sol", "api_base": fake.url + "/v1"})
-    assert json.loads((d2 / "config.json").read_text())["context_window"] == 123456
+    assert json.loads((d2 / "session_config.json").read_text())["context_window"] == 123456
     assert fhl_config.context_window("unknown-model") is None
 
 

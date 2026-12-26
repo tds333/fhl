@@ -17,7 +17,7 @@ from typing import Any
 from fhl import config as fhl_config
 from fhl import safepath
 from fhl.runtime import agent as runtime
-from fhl.runtime import auth, providers
+from fhl.runtime import auth, providers, sessionconfig
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DIST = "fhl"  # the distribution name; the command and the package are called fhl
@@ -564,7 +564,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         (work / "check_token.txt").write_text("ok\n", encoding="utf-8")
         shutil.copyfile(PROMPT, sdir / "prompt.md")
         (sdir / "task.md").write_text(sess.context_block(work, project=False) + CHECK_TASK + "\n", encoding="utf-8")
-        (sdir / "config.json").write_text(json.dumps({**run_cfg, "workdir": str(work)}), encoding="utf-8")
+        sessionconfig.write_path(sdir).write_text(json.dumps({**run_cfg, "workdir": str(work)}), encoding="utf-8")
         agent = runtime.Agent(sdir)
         agent.log_to_stderr = False
         agent.stream_listener = lambda kind, data: events.update([kind])

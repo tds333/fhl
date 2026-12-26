@@ -104,7 +104,7 @@ def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monk
     settings = fhl_config.load_settings()
     assert settings["provider"] == "anthropic" and "model" not in settings
     assert settings["connections"]["current"]["config"]["model"] == "gpt-6-astra"
-    cfg = json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    cfg = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
     assert cfg["provider"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
 
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))  # a second one changes nothing by itself
@@ -356,7 +356,7 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
         first = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         d = session.find(first[0]["id"])
         assert d is not None and meta(d)["turn"] == previous_calls
-        config_path = d / "config.json"
+        config_path = d / "session_config.json"
         config = json.loads(config_path.read_text())
         config["max_turns"] = 2
         config_path.write_text(json.dumps(config))

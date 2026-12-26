@@ -187,7 +187,7 @@ def test_api_key_is_sent_only_from_the_configured_variable(tmp_path, monkeypatch
     finally:
         srv.close()
     assert srv.headers[0].get("Authorization") == "Bearer test-key-123"
-    assert "test-key-123" not in (h / "config.json").read_text()
+    assert "test-key-123" not in (h / "session_config.json").read_text()
     assert "test-key-123" not in (h / "transcript.json").read_text()
 
     srv = FakeResponses([[say("ok")]])
@@ -236,7 +236,7 @@ def test_context_suffix_edit_preserves_prefix_without_reloading_framework(tmp_pa
                 f"t['items'] = t['items'][:{keep}] + [summary]",
                 "p.write_text(json.dumps(t))",
                 "(h / 'prompt.md').write_text('REPLACEMENT PROMPT')",
-                "p = h / 'config.json'",
+                "p = h / 'session_config.json'",
                 "c = json.loads(p.read_text())",
                 "c.update(model='replacement-model', reasoning_effort='low', max_turns=1, api_base='http://127.0.0.1:1')",
                 "p.write_text(json.dumps(c))",
@@ -355,9 +355,9 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
             assert meta(h)["transcript_edit_pending"] is True
             good = json.loads((h / ".state" / "transcript.last_good.json").read_text())["items"]
             assert good == requests[0]["input"]
-            config = json.loads((h / "config.json").read_text())
+            config = json.loads((h / "session_config.json").read_text())
             config["max_turns"] = 4
-            (h / "config.json").write_text(json.dumps(config))
+            (h / "session_config.json").write_text(json.dumps(config))
         assert load_runtime(h).Agent(h).run() == 0
     finally:
         server.shutdown()
@@ -376,9 +376,9 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
 # ---- failure handling ------------------------------------------------------------------------------------------------ #
 def test_unhandled_runtime_error_is_recorded_as_stopped(tmp_path):
     h = make_session(tmp_path, "http://127.0.0.1:1")
-    config = json.loads((h / "config.json").read_text())
+    config = json.loads((h / "session_config.json").read_text())
     config["max_turns"] = {"invalid": "type"}
-    (h / "config.json").write_text(json.dumps(config))
+    (h / "session_config.json").write_text(json.dumps(config))
     assert load_runtime(h).main() == 1
     assert meta(h)["status"] == "error" and meta(h)["crashes"] == 1
     assert "TypeError" in (h / ".state" / "last_error.txt").read_text()
@@ -435,9 +435,9 @@ def test_a_tool_that_raises_answers_the_model_instead_of_crashing(tmp_path):
     try:
         h = make_session(tmp_path, srv.url)
         (tmp_path / "file").write_text("x")
-        cfg = json.loads((h / "config.json").read_text())
+        cfg = json.loads((h / "session_config.json").read_text())
         cfg["workdir"] = str(tmp_path / "file" / "sub")  # not a directory: the tool raises
-        (h / "config.json").write_text(json.dumps(cfg))
+        (h / "session_config.json").write_text(json.dumps(cfg))
         assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()

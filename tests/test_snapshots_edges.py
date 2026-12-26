@@ -146,21 +146,21 @@ def test_plan_detects_overlapping_session_and_ignores_bad_entries(tmp_path):
     different = root / "different"
     different.mkdir()
     (different / "snapshots.json").write_text("[]", encoding="utf-8")
-    (different / "config.json").write_text(json.dumps({"workdir": str(root / "other")}), encoding="utf-8")
+    (different / "session_config.json").write_text(json.dumps({"workdir": str(root / "other")}), encoding="utf-8")
 
     same = root / "same"
     same.mkdir()
     (same / "snapshots.json").write_text(
         json.dumps([{"owner": "wrong", "commit": "c0", "time": 0, "end_time": 100}]), encoding="utf-8"
     )
-    (same / "config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
+    (same / "session_config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
 
     overlap = root / "overlap"
     overlap.mkdir()
     (overlap / "snapshots.json").write_text(
         json.dumps([{"owner": "overlap", "commit": "other", "time": 5, "end_time": 30}]), encoding="utf-8"
     )
-    (overlap / "config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
+    (overlap / "session_config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
 
     entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
     with pytest.raises(snapshots.SnapshotError, match="Another session overlapped"):
@@ -173,7 +173,7 @@ def other_session(root, name, recorded):
     (d / "snapshots.json").write_text(
         json.dumps([{"owner": name, "commit": "other", "time": 5, "end_time": 30}]), encoding="utf-8"
     )
-    (d / "config.json").write_text(json.dumps({"workdir": None}), encoding="utf-8")
+    (d / "session_config.json").write_text(json.dumps({"workdir": None}), encoding="utf-8")
     (d / "session.json").write_text(json.dumps({"cwd": str(recorded)}), encoding="utf-8")
     return d
 
@@ -254,7 +254,7 @@ def test_plan_ignores_a_non_overlapping_other_session(tmp_path):
     (future / "snapshots.json").write_text(
         json.dumps([{"owner": "future", "commit": "other", "time": 40, "end_time": 50}]), encoding="utf-8"
     )
-    (future / "config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
+    (future / "session_config.json").write_text(json.dumps({"workdir": str(snap.workdir)}), encoding="utf-8")
     snap._commit = lambda *a: "now"
     snap._git = lambda *a: ""
     entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]
@@ -286,7 +286,7 @@ def test_git_error_status_and_invalid_other_session_files(tmp_path, monkeypatch)
     bad_config = root / "bad-config"
     bad_config.mkdir()
     (bad_config / "snapshots.json").write_text("[]", encoding="utf-8")
-    (bad_config / "config.json").write_text("not json", encoding="utf-8")
+    (bad_config / "session_config.json").write_text("not json", encoding="utf-8")
     snap._commit = lambda *a: "now"
     snap._git = lambda *a: ""
     entries = [{"commit": "c1", "end": "e1", "time": 10, "end_time": 20}]

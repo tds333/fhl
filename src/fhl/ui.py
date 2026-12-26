@@ -54,7 +54,7 @@ from fhl import (
     tui,
 )
 from fhl import config as fhl_config
-from fhl.runtime import auth, providers
+from fhl.runtime import auth, providers, sessionconfig
 from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part, plan_signs
 from fhl.runtime.workdir import resolve_workdir
 from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
@@ -2765,10 +2765,10 @@ class Interactive:
     # ---- commands --------------------------------------------------------------------------------------------------- #
     def set_session_config(self, key: str, value: Any) -> None:
         self.agent.cfg[key] = value
-        path = self.dir / "config.json"
+        path = sessionconfig.path(self.dir)
         cfg = json.loads(path.read_text(encoding="utf-8"))
         cfg[key] = value
-        fhl_config._atomic_write_json(path, cfg)
+        fhl_config._atomic_write_json(sessionconfig.write_path(self.dir), cfg)
 
     def set_config(self, key: str, value: Any) -> None:
         self.set_session_config(key, value)
@@ -3500,7 +3500,7 @@ class Interactive:
             if key in target:
                 self.agent.cfg[key] = target[key]
         self.agent.cfg["connection_id"] = cid
-        path = self.dir / "config.json"
+        path = sessionconfig.path(self.dir)
         cfg = json.loads(path.read_text(encoding="utf-8"))
         for key in (*fhl_config.CONNECTION_SETTINGS, "model_defaults"):
             cfg.pop(key, None)
@@ -3508,7 +3508,7 @@ class Interactive:
             if key in target:
                 cfg[key] = target[key]
         cfg["connection_id"] = cid
-        fhl_config._atomic_write_json(path, cfg)
+        fhl_config._atomic_write_json(sessionconfig.write_path(self.dir), cfg)
         for key in keys:
             if key in self.overrides:
                 self.overrides[key] = target[key]
@@ -3700,7 +3700,7 @@ class Interactive:
             return False
         before = self.dir
         d = session.create(self.cwd, interactive=True, overrides=self.permissions())
-        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
         usable = fhl_config.credentials_problem(cfg) is None
         discard(before if usable else d)
         if usable:
@@ -3997,7 +3997,7 @@ class Interactive:
             return
 
     def models(self) -> list[str]:
-        """The models to pick from. A saved list is served as it is (config.json edits show at once, before the
+        """The models to pick from. A saved list is served as it is (config edits show at once, before the
         per-process cache); otherwise a gateway's list can take seconds: the screen says it is being fetched (and
         what is typed meanwhile does not end up in the picker's filter); it is fetched once per API."""
         saved = connections.saved_models(self.agent.cfg)
@@ -4290,9 +4290,9 @@ JSON_SCHEMA = 1  # of the events `-p --json` prints; raised when an event change
 
 
 def _session_workdir(session_dir: Path, fallback: Path | None = None) -> Path:
-    """The workdir in config.json before Agent.start() loads it, so hooks can run first with the right directory."""
+    """The workdir in the session config before Agent.start() loads it, so hooks can run first with the right directory."""
     try:
-        saved = json.loads((session_dir / "config.json").read_text(encoding="utf-8"))
+        saved = json.loads(sessionconfig.path(session_dir).read_text(encoding="utf-8"))
     except OSError, ValueError:
         saved = {}
     return resolve_workdir(saved if isinstance(saved, dict) else {}, fallback)
@@ -4310,7 +4310,7 @@ def run_headless(
     as its next message (*overrides*: the model and effort for this run) and ends when the model replies."""
     agent = Agent(session_dir)
     agent.log_to_stderr = False
-    # Agent.__init__ starts with a null workdir (the process cwd) until start()/run() reads config.json.
+    # Agent.__init__ starts with a null workdir (the process cwd) until start()/run() reads the session config.
     workdir = _session_workdir(session_dir)
     hooks.attach(agent, session_dir, workdir)
     renderer: Any = (

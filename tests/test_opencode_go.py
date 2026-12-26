@@ -28,7 +28,7 @@ def login(monkeypatch, *args):
 
 
 def new_config(tmp_path):
-    return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    return json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
 
 
 def test_default_sessions_use_opencode_go_when_its_key_is_available(tmp_path, monkeypatch):

@@ -4,12 +4,13 @@
 A run lives in a session directory, $FHL_SESSION (default /fhl). Only transcript edits are adopted at run
 time:
 
-  prompt.md         system prompt; loaded once at startup
-  config.json       runtime settings; loaded once at startup (each key documented in the file)
-  task.md           the task statement (first user message)
-  transcript.json   the input items sent to the model, rewritten after every turn; an edited file replaces the in-memory
-                    transcript before the next call (reverted, with the error shown, if the API rejects it)
-  log/              journal.jsonl (every call/tool/note), harness.log, outputs/ (full tool outputs), result.md
+  prompt.md            system prompt; loaded once at startup
+  session_config.json  runtime settings; loaded once at startup (each key documented in the file; older sessions:
+                       config.json)
+  task.md              the task statement (first user message)
+  transcript.json      the input items sent to the model, rewritten after every turn; an edited file replaces the in-memory
+                       transcript before the next call (reverted, with the error shown, if the API rejects it)
+  log/                 journal.jsonl (every call/tool/note), harness.log, outputs/ (full tool outputs), result.md
 
 The call trace (every request as sent, every outcome, every context edit: calltrace.py) is kept outside this tree, in
 calltrace.trace_dir(root), where the model does not look for the context it removed.
@@ -58,6 +59,7 @@ from . import compaction as _compaction
 from . import imagefiles as _images
 from . import progress as _progress
 from . import providers as _providers
+from . import sessionconfig as _sessionconfig
 from . import shellenv as _shellenv
 from .workdir import resolve_workdir as _workdir
 
@@ -107,7 +109,7 @@ def _per_million(inp: float, cached: float, write: float, out: float) -> dict[st
 # USD per token, the prices the model sees in its status line; unknown models show no cost rather than a wrong one.
 # Official standard rates (developers.openai.com/api/docs/pricing, read 2026-10-11): input, cached input, cache write,
 # output. A request with more than LONG_CONTEXT_ABOVE input tokens is billed entirely at its "long" rates.
-# Prices change: pricing_per_token in a session's config.json overrides this table.
+# Prices change: pricing_per_token in a session's config overrides this table.
 LONG_CONTEXT_ABOVE = 272_000
 PRICING: dict[str, dict[str, Any]] = {
     "gpt-6.2-astra": {**_per_million(8, 0.40, 10, 40), "long": _per_million(16, 0.80, 20, 60)},
@@ -357,32 +359,7 @@ def tool_specs(
     user: str = "root", *, interactive: bool = True, workdir: str | Path | None = None
 ) -> list[dict[str, Any]]:
     """The one tool, bash. Its description names the account and working directory commands run with."""
-    specs = _tool_specs(user, _workdir({"workdir": workdir}))
-    if not interactive:
-        return specs
-    params = specs[0]["parameters"]
-    params["properties"]["description"] = {
-        "type": "string",
-        "description": (
-            "Required: a clear, concise description of what this command does, in active voice and in the "
-            "person's language. Never use words like 'complex' or 'risk'; just describe what it does. "
-            "Use plain words, not internal reasoning. Do not echo the command's text, flags or file paths: "
-            "the person often reads this description without seeing the command. "
-            "For simple commands (git, npm, standard CLI tools), keep it brief (about 5–10 English words, "
-            "or similarly concise in the person's language): "
-            "ls → 'List files in current directory'; git status → 'Show working tree status'; "
-            "npm install → 'Install package dependencies'. "
-            "For commands harder to parse at a glance (pipes, obscure flags, etc.), add enough context to "
-            "clarify what they do: find . -name '*.tmp' -delete → 'Find and delete temporary files recursively'; "
-            "git reset --hard origin/main → 'Discard all local changes and match remote main'; "
-            "curl -s url | jq '.data[]' → 'Fetch JSON from URL and extract data array elements'."
-        ),
-    }
-    params["required"].append("description")
-    return specs
-
-
-def _tool_specs(user: str, workdir: Path) -> list[dict[str, Any]]:
+    workdir = _workdir({"workdir": workdir})
     shell = _shellenv.command_shell_name()
     if shell == "sh":
         run = (
@@ -391,24 +368,44 @@ def _tool_specs(user: str, workdir: Path) -> list[dict[str, Any]]:
         )
     else:
         run = f"Run a bash command (bash -c) as {user} in {workdir}. "
+    params: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string"},
+            "timeout_s": {"type": "integer", "description": "seconds before the command is killed"},
+        },
+        "required": ["command"],
+        "additionalProperties": False,
+    }
+    if interactive:
+        params["properties"]["description"] = {
+            "type": "string",
+            "description": (
+                "Required: a clear, concise description of what this command does, in active voice and in the "
+                "person's language. Never use words like 'complex' or 'risk'; just describe what it does. "
+                "Use plain words, not internal reasoning. Do not echo the command's text, flags or file paths: "
+                "the person often reads this description without seeing the command. "
+                "For simple commands (git, npm, standard CLI tools), keep it brief (about 5–10 English words, "
+                "or similarly concise in the person's language): "
+                "ls → 'List files in current directory'; git status → 'Show working tree status'; "
+                "npm install → 'Install package dependencies'. "
+                "For commands harder to parse at a glance (pipes, obscure flags, etc.), add enough context to "
+                "clarify what they do: find . -name '*.tmp' -delete → 'Find and delete temporary files recursively'; "
+                "git reset --hard origin/main → 'Discard all local changes and match remote main'; "
+                "curl -s url | jq '.data[]' → 'Fetch JSON from URL and extract data array elements'."
+            ),
+        }
+        params["required"].append("description")
     return [
         {
             "type": "function",
             "name": "bash",
             "description": (
                 run + "Returns combined stdout+stderr and the exit code; the process group is killed after timeout_s "
-                "seconds (default from config.json). For a job that should keep running, start it detached and log "
+                "seconds (default from session_config.json). For a job that should keep running, start it detached and log "
                 "to a file: nohup CMD > LOG 2>&1 &  then read LOG later."
             ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "command": {"type": "string"},
-                    "timeout_s": {"type": "integer", "description": "seconds before the command is killed"},
-                },
-                "required": ["command"],
-                "additionalProperties": False,
-            },
+            "parameters": params,
         },
     ]
 
@@ -1015,22 +1012,22 @@ class Agent:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
     def load_config(self) -> None:
-        p = self.h / "config.json"
+        p = _sessionconfig.path(self.h)
         try:
             raw = p.read_bytes()
         except FileNotFoundError:
-            raw = write_json(p, DEFAULT_CONFIG)
+            raw = write_json(_sessionconfig.write_path(self.h), DEFAULT_CONFIG)
         try:
             data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError(  # noqa: TRY004  (config validation)
-                    "config.json must be a JSON object"
+                    f"{p.name} must be a JSON object"
                 )
             _compaction.validate(data.get("compaction"))
             if "progress_updates" in data and type(data["progress_updates"]) is not bool:
                 raise ValueError("progress_updates must be true or false")
         except Exception as exc:  # noqa: BLE001
-            self.notes.append(f"[harness] config.json is not valid JSON ({exc}); the previous settings stay in effect.")
+            self.notes.append(f"[harness] {p.name} is not valid JSON ({exc}); the previous settings stay in effect.")
             return
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(data)

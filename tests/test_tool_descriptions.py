@@ -112,9 +112,9 @@ def test_missing_workdir_falls_back_to_the_process_cwd(tmp_path, monkeypatch):
     srv = FakeResponses([[call("bash", 1, **args)], [say("Done")]])
     try:
         a = agent(tmp_path, srv)
-        cfg = json.loads((a.h / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((a.h / "session_config.json").read_text(encoding="utf-8"))
         cfg.pop("workdir")
-        (a.h / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        (a.h / "session_config.json").write_text(json.dumps(cfg), encoding="utf-8")
         a.load_config()
         seen = []
         a.observer = lambda kind, data: seen.append((kind, data))
@@ -177,9 +177,9 @@ def test_interactive_missing_workdir_falls_back_to_its_cwd_not_the_process_cwd(t
     here.mkdir()
     monkeypatch.chdir(launch)
     h = session.create(here, interactive=True)
-    cfg = json.loads((h / "config.json").read_text(encoding="utf-8"))
+    cfg = json.loads((h / "session_config.json").read_text(encoding="utf-8"))
     cfg["workdir"] = None
-    (h / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    (h / "session_config.json").write_text(json.dumps(cfg), encoding="utf-8")
     app = ui.Interactive(h, here, pt_output=DummyOutput())
     assert app.renderer.workdir == here.resolve()
     assert app.snaps.workdir == here.resolve()

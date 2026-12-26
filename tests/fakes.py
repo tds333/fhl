@@ -151,7 +151,7 @@ def say(text):
 
 
 def make_session(tmp_path: Path, url: str, **config) -> Path:
-    """A session dir: prompt.md, task.md, config.json."""
+    """A session dir: prompt.md, task.md, session_config.json."""
     h = tmp_path / "session"
     work = tmp_path / "work"
     h.mkdir(parents=True)
@@ -167,7 +167,7 @@ def make_session(tmp_path: Path, url: str, **config) -> Path:
         "pricing_per_token": TEST_PRICING,
     }
     cfg.update(config)
-    (h / "config.json").write_text(json.dumps(cfg))
+    (h / "session_config.json").write_text(json.dumps(cfg))
     return h
 
 

@@ -16,7 +16,7 @@ def make_ui(tmp_path, monkeypatch):
     obj.cwd = tmp_path
     obj.dir = tmp_path / "session"
     obj.dir.mkdir()
-    (obj.dir / "config.json").write_text(json.dumps({}), encoding="utf-8")
+    (obj.dir / "session_config.json").write_text(json.dumps({}), encoding="utf-8")
     obj.overrides = {}
     obj.renderer = SimpleNamespace(server="", info=lambda *a, **k: None)
     obj.c = SimpleNamespace(print=lambda *a, **k: None, width=80)
@@ -44,6 +44,18 @@ def make_ui(tmp_path, monkeypatch):
     obj.snap_lock = __import__("threading").RLock()
     obj.credentials = list
     return obj, calls
+
+
+def test_set_session_config_migrates_a_legacy_session(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    (obj.dir / "session_config.json").unlink()
+    (obj.dir / "config.json").write_text(json.dumps({"model": "old", "keep": 1}), encoding="utf-8")
+
+    ui.Interactive.set_session_config(obj, "model", "new")
+
+    saved = json.loads((obj.dir / "session_config.json").read_text())
+    assert saved == {"model": "new", "keep": 1}
+    assert obj.agent.cfg["model"] == "new"
 
 
 def test_ui_choose_provider_paths(tmp_path, monkeypatch):
@@ -107,7 +119,7 @@ def test_ui_choose_provider_paths(tmp_path, monkeypatch):
     obj.choose_provider("two")
     assert any(c[0] == "switch" for c in calls)
     assert any("No credentials" in c[1] for c in calls if c[0] == "say")
-    saved = json.loads((obj.dir / "config.json").read_text())
+    saved = json.loads((obj.dir / "session_config.json").read_text())
     assert saved["connection_id"] == "two" and saved["provider"] == providers.CHAT
     assert obj.agent.cfg["provider"] == providers.CHAT
 

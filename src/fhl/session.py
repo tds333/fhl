@@ -1,7 +1,8 @@
 """Sessions on disk and the context the first message carries (environment, AGENTS.md).
 
 A session is a runtime directory under $FHL_DATA_HOME/sessions/<id>/ with the runtime's usual layout (prompt.md,
-config.json, transcript.json, log/, .state/) plus session.json (cwd, created, mode).
+session_config.json (older sessions: config.json), transcript.json, log/, .state/) plus session.json (cwd,
+created, mode).
 """
 
 import contextlib
@@ -23,7 +24,7 @@ except ImportError:  # pragma: no cover
 
 from fhl import config as fhl_config
 from fhl import safepath
-from fhl.runtime import auth, imagefiles, shellenv
+from fhl.runtime import auth, imagefiles, sessionconfig, shellenv
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 TRASHED_AT = ".trashed-at"
@@ -66,7 +67,7 @@ def create(
     config.setdefault("project_instructions", trust(trusted_in) is True if project else False)
     if not project:
         config.update(workdir=str(cwd), project_instructions=False)
-    (d / "config.json").write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
+    sessionconfig.write_path(d).write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
     info = {
         "id": sid,
         "cwd": str(cwd),
@@ -194,7 +195,10 @@ def fork(
         interactive=bool(src.get("interactive", True)),
         project=project_path(src) is not None,
     )
-    for name in ("config.json", "prompt.md", "snapshots.json"):
+    src_config = sessionconfig.path(d)
+    if src_config.exists():
+        shutil.copy2(src_config, sessionconfig.write_path(new))
+    for name in ("prompt.md", "snapshots.json"):
         if (d / name).exists():
             shutil.copy2(d / name, new / name)
     for name in ("images", imagefiles.DIRECTORY, "snapshots.git"):
@@ -320,14 +324,14 @@ def auto_title(d: Path) -> str | None:
     said = next((e["text"] for e in entries if e["kind"] == "assistant"), "").strip()
     if not asked:
         return None
-    cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+    cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="fhl-title-") as td:
         h = Path(td) / "title"
         h.mkdir()
         cfg.update(
             {"workdir": td, "reasoning_effort": "low", "max_turns": 1, "status_line": False, "progress_updates": False}
         )
-        (h / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        sessionconfig.write_path(h).write_text(json.dumps(cfg), encoding="utf-8")
         (h / "prompt.md").write_text(TITLE_PROMPT, encoding="utf-8")
         agent = Agent(h)
         agent.log_to_stderr = False
@@ -360,7 +364,7 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     meta = s.get("meta") or {}
     cfg: dict[str, Any] = {}
     try:
-        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
     except FileNotFoundError, ValueError:
         pass
     out = [
@@ -495,7 +499,8 @@ def project_key(cwd: Path) -> str:
 
 
 def trust(cwd: Path) -> bool | None:
-    """True or False once the person has said whether they trust this folder (`projects` in config.json), else None."""
+    """True or False once the person has said whether they trust this folder (`projects` in the user config), else
+    None."""
     projects = fhl_config.load_settings().get("projects")
     level = projects.get(project_key(cwd)) if isinstance(projects, dict) else None
     # a value edited by hand into something else is asked about again, rather than stopping every session

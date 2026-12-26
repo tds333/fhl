@@ -67,10 +67,11 @@ def test_a_new_session_records_whether_its_folder_is_trusted(tmp_path):
     session.set_trust(tmp_path, False)
     untrusted = session.create(tmp_path, interactive=True)
     flags = [
-        json.loads((d / "config.json").read_text())["project_instructions"] for d in (undecided, trusted, untrusted)
+        json.loads((d / "session_config.json").read_text())["project_instructions"]
+        for d in (undecided, trusted, untrusted)
     ]
     assert flags == [False, True, False]
-    cfg = json.loads((untrusted / "config.json").read_text())
+    cfg = json.loads((untrusted / "session_config.json").read_text())
     assert not {"sandbox", "sandbox_network", "approval"} & set(cfg)
 
 

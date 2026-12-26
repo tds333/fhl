@@ -1060,7 +1060,7 @@ def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sen
         drv = Driver(d, tmp_path)
         drv.send("/new\r")
         said(drv, "New session ")
-        cfg = json.loads((drv.app.dir / "config.json").read_text())
+        cfg = json.loads((drv.app.dir / "session_config.json").read_text())
         assert drv.app.dir != d and cfg["project_instructions"] is False
         drv.send("/modle\r")
         said(drv, "No command /modle. Did you mean /model? /help lists them")

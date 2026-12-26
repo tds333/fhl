@@ -14,7 +14,7 @@ def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isola
     assert Path(a["cwd"]) == isolated_home / "workspaces" / first.name
     assert Path(b["cwd"]) == isolated_home / "workspaces" / second.name
     assert a["cwd"] != b["cwd"] and Path(a["cwd"]).is_dir() and Path(b["cwd"]).is_dir()
-    cfg = json.loads((first / "config.json").read_text())
+    cfg = json.loads((first / "session_config.json").read_text())
     assert cfg["workdir"] == a["cwd"] and cfg["project_instructions"] is False
     assert not (Path(a["cwd"]) / "transcript.json").exists()
     output = Path(a["cwd"]) / "kept.txt"

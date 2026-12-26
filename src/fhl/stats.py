@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fhl import session
+from fhl.runtime import sessionconfig
 from fhl.runtime.agent import PRICING, base_model, cached_pricing
 
 
@@ -88,7 +89,7 @@ def fhl(since: float, by: dict[str, Totals]) -> None:
             continue
         m = s.get("meta") or {}
         try:
-            config = json.loads((s["path"] / "config.json").read_text(encoding="utf-8"))
+            config = json.loads(sessionconfig.path(s["path"]).read_text(encoding="utf-8"))
         except OSError, ValueError:
             config = {}
         model = config.get("model") if isinstance(config, dict) else None

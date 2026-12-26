@@ -63,7 +63,7 @@ per-model `service_tier` in `model_options` overrides the connection's tier; an 
 inherits it. New sessions take defaults from `~/.config/fhl/config.json`; existing sessions keep their saved
 configuration.
 
-Set this in `~/.config/fhl/config.json` for new sessions, or in a session's `config.json` before resuming it:
+Set this in `~/.config/fhl/config.json` for new sessions, or in a session's `session_config.json` before resuming it:
 
 ```json
 {
@@ -126,9 +126,9 @@ have a numeric or named effort control. For Chat Completions, `request_extra` re
 Interactive sessions give brief progress updates by default: one short sentence before the first tool call, then
 meaningful updates at findings, changes of direction or blockers, without narrating internal deliberation. The extra
 instructions, messages and reminders use a few more tokens. Set `"progress_updates": false` in
-`~/.config/fhl/config.json` for new sessions, or in a session's `config.json` before resuming it, to turn it off.
+`~/.config/fhl/config.json` for new sessions, or in a session's `session_config.json` before resuming it, to turn it off.
 Headless runs (`fhl -p`) and runs of the bare runtime leave it off unless their config sets it. A change to a working
-session's `config.json` takes effect after its current turn. Sessions created before it became the default keep it off
+session's `session_config.json` takes effect after its current turn. Sessions created before it became the default keep it off
 until it is turned on.
 
 When enabled, the runtime also adds a reminder to an existing continuation request after five consecutive responses
@@ -227,8 +227,8 @@ For different models, for example:
 }
 ```
 
-Changes to a session's `config.json` take effect after its current turn. Edit the defaults file for new sessions,
-or the existing session's `config.json` while it is idle; the next turn reloads it. No main prompt, tool description,
+Changes to a session's `session_config.json` take effect after its current turn. Edit the defaults file for new sessions,
+or the existing session's `session_config.json` while it is idle; the next turn reloads it. No main prompt, tool description,
 or status-line format is changed by this setting.
 
 ### Credentials
@@ -282,13 +282,15 @@ The command receives a JSON object on stdin: `session`, `cwd`, `model`, `provide
 `last_context_tokens`, `context_window`, `input_tokens`, `output_tokens`, `cost_usd`, `elapsed_s` and
 `status` (the session's turn status). A non-zero exit, a timeout or empty output shows nothing and never fails a
 turn. Like `hooks`, it is read from your own `config.json` only, never from a repository, and the model never
-sees its output. The boolean `status_line` of a session's own `config.json` (the note the model sees after every
+sees its output. The boolean `status_line` of a session's own `session_config.json` (the note the model sees after every
 turn) is a different setting and is left unchanged.
 
-## A session's own `config.json`
+## A session's own `session_config.json`
 
-Each session directory has a `config.json` with the settings it runs with, copied from the above when it is
-created. Its keys, with one line each, are under `_doc` in `DEFAULT_CONFIG`
+Each session directory has a `session_config.json` with the settings it runs with, copied from the above when it is
+created. Older sessions that still have `config.json` keep loading it; writing a setting saves
+`session_config.json`. Once `session_config.json` exists, `config.json` is ignored. Its keys, with one line each, are
+under `_doc` in `DEFAULT_CONFIG`
 ([`runtime/agent.py`](https://github.com/tds333/fhl/blob/main/src/fhl/runtime/agent.py)): among them `max_turns`, `max_cost_usd`,
 `pricing_per_token`, `context_window`, `tool_output_max_chars` and `writable_roots`. Edit it between runs to change
 one session only.

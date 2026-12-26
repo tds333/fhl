@@ -40,7 +40,7 @@ def test_provider_switches_the_session_and_new_sessions_to_a_saved_connection(tm
     assert cfg["api_base"] == "https://first.example/v1" and cfg["model"] == "first-model"
     assert cfg["connection_id"] == first
     assert fhl_config.load_settings()["api_base"] == "https://first.example/v1"
-    assert json.loads((drv.app.dir / "config.json").read_text())["api_base"] == "https://first.example/v1"
+    assert json.loads((drv.app.dir / "session_config.json").read_text())["api_base"] == "https://first.example/v1"
     assert "Provider: First" in drv.out
     drv.quit()
 

@@ -258,8 +258,8 @@ def test_422_content_schema_rejection_reverts_only_a_pending_edit(tmp_path, reje
         if resumed:
             assert agent.run() == 0
             assert meta(h)["transcript_edit_pending"]
-            config = json.loads((h / "config.json").read_text())
-            (h / "config.json").write_text(json.dumps({**config, "max_turns": 5}))
+            config = json.loads((h / "session_config.json").read_text())
+            (h / "session_config.json").write_text(json.dumps({**config, "max_turns": 5}))
             agent = mod.Agent(h)
         assert agent.run() == 0
     finally:

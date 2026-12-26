@@ -46,10 +46,10 @@ def test_lines_skips_invalid_json_and_missing_files(tmp_path):
 def test_fhl_collects_sessions_with_prices_and_unknown_models(tmp_path, monkeypatch):
     good = tmp_path / "good"
     good.mkdir()
-    (good / "config.json").write_text(json.dumps({"model": "gpt-6.1-sol"}), encoding="utf-8")
+    (good / "session_config.json").write_text(json.dumps({"model": "gpt-6.1-sol"}), encoding="utf-8")
     bad = tmp_path / "bad"
     bad.mkdir()
-    (bad / "config.json").write_text("{broken", encoding="utf-8")
+    (bad / "session_config.json").write_text("{broken", encoding="utf-8")
     sessions = [
         {"id": "old", "updated": 5, "meta": {}, "path": good},
         {
@@ -84,6 +84,24 @@ def test_fhl_collects_sessions_with_prices_and_unknown_models(tmp_path, monkeypa
     estimate = stats.estimate("gpt-6.1-sol", 100, 0, 0, 10)
     assert estimate is not None and known.cost == pytest.approx(1.25 + estimate)
     assert by["fhl|None"].unpriced == 500
+
+
+def test_fhl_reads_a_legacy_config_json(tmp_path, monkeypatch):
+    d = tmp_path / "legacy"
+    d.mkdir()
+    (d / "config.json").write_text(json.dumps({"model": "gpt-6.1-sol"}), encoding="utf-8")
+    sessions = [
+        {
+            "id": "legacy",
+            "updated": 50,
+            "path": d,
+            "meta": {"model_calls": 1, "input_tokens": 100, "output_tokens": 10, "cost_usd": 0.0, "cost_known": True},
+        }
+    ]
+    monkeypatch.setattr(stats.session, "all_sessions", lambda: sessions)
+    by: dict[str, stats.Totals] = {}
+    stats.fhl(30, by)
+    assert set(by) == {"fhl|gpt-6.1-sol"}
 
 
 def test_codex_reads_latest_token_count_and_skips_old_files(tmp_path):

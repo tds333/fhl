@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from fhl import session
+from fhl.runtime import sessionconfig
 from fhl.runtime.agent import image_mime
 
 MAX_OUTPUT_LINES = 400
@@ -332,7 +333,7 @@ def export_html(d: Path) -> str:
     s = session.info(d)
     meta = s.get("meta") or {}
     try:
-        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
     except OSError, ValueError:
         cfg = {}
     title = s.get("title") or d.name

@@ -26,7 +26,7 @@ def login(monkeypatch, *args):
 
 
 def new_config(tmp_path):
-    return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    return json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
 
 
 def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default_login(tmp_path, monkeypatch, capsys):

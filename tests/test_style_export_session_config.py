@@ -251,6 +251,16 @@ def test_export_args_known_calls_timeline_bash_img_and_diff(tmp_path):
     assert "old" in diff and "new" in diff and 'class="a"' in diff and 'class="d"' in diff
 
 
+def test_export_markdown_reads_a_legacy_config_json(tmp_path):
+    d = tmp_path / "legacy"
+    d.mkdir()
+    (d / "session.json").write_text(
+        json.dumps({"id": d.name, "cwd": str(tmp_path), "created": "2026-01-01T00:00:00"}), encoding="utf-8"
+    )
+    (d / "config.json").write_text(json.dumps({"provider": "openai-chat", "model": "legacy-model"}), encoding="utf-8")
+    assert "openai-chat legacy-model" in session.export_markdown(d)
+
+
 def test_export_html_and_markdown_full(tmp_path, monkeypatch):
     work = tmp_path / "work"
     work.mkdir()
@@ -261,7 +271,7 @@ def test_export_html_and_markdown_full(tmp_path, monkeypatch):
         json.dumps({"id": d.name, "cwd": str(work), "created": "2026-01-01T00:00:00", "title": "Demo"}),
         encoding="utf-8",
     )
-    (d / "config.json").write_text("not json", encoding="utf-8")
+    (d / "session_config.json").write_text("not json", encoding="utf-8")
     (d / ".state" / "meta.json").write_text(
         json.dumps(
             {
@@ -346,6 +356,30 @@ def test_session_create_without_project_worktree_and_lists(tmp_path, monkeypatch
     monkeypatch.setattr(session, "sessions_dir", lambda: tmp_path / "missing")
     assert session.all_sessions() == []
     assert session.for_cwd(tmp_path) == []
+
+
+def test_fork_copies_a_legacy_config_to_the_new_name(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    src = session.create(work, interactive=True)
+    cfg = json.loads((src / "session_config.json").read_text())
+    cfg["model"] = "legacy-model"
+    (src / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    (src / "session_config.json").unlink()
+
+    branch = session.fork(src)
+    assert json.loads((branch / "session_config.json").read_text())["model"] == "legacy-model"
+    assert not (branch / "config.json").exists()
+
+
+def test_fork_without_a_source_config_keeps_the_new_defaults(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    src = session.create(work, interactive=True)
+    (src / "session_config.json").unlink()
+
+    branch = session.fork(src)
+    assert (branch / "session_config.json").is_file()
 
 
 def test_session_fork_rewind_and_lock_and_trash(tmp_path, monkeypatch):

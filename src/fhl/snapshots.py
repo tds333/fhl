@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fhl import safepath, session
+from fhl.runtime import sessionconfig
 from fhl.runtime.workdir import resolve_workdir
 
 TIMEOUT_S = 30
@@ -388,7 +389,7 @@ class Snapshots:
                 continue
             try:
                 others = json.loads(index.read_text(encoding="utf-8"))
-                cfg = json.loads((index.parent / "config.json").read_text(encoding="utf-8"))
+                cfg = json.loads(sessionconfig.path(index.parent).read_text(encoding="utf-8"))
             except OSError, ValueError:
                 continue
             recorded = session.info(index.parent).get("cwd")

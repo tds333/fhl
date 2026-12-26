@@ -29,7 +29,7 @@ def login(monkeypatch, *args):
 
 
 def new_config(tmp_path):
-    return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    return json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
 
 
 def test_login_azure_names_the_resource_and_the_deployment_the_model_is_called_by(tmp_path, monkeypatch, capsys):

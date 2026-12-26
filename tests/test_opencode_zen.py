@@ -34,7 +34,7 @@ def login(monkeypatch, *args, key=KEY, tty=False):
 
 
 def new_config(tmp_path):
-    return json.loads((session.create(tmp_path, interactive=True) / "config.json").read_text())
+    return json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
 
 
 def test_default_sessions_fall_back_to_opencode_zen_with_a_free_deepseek_model(tmp_path):

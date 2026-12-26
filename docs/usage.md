@@ -288,7 +288,7 @@ per command.
 
 The cost shown to you and to the model comes from a built-in table of list prices
 (`PRICING` in [`runtime/agent.py`](https://github.com/tds333/fhl/blob/main/src/fhl/runtime/agent.py), with the date each block was read). Providers
-change prices; when the table is out of date, set `pricing_per_token` in a session's `config.json`. A model the table
+change prices; when the table is out of date, set `pricing_per_token` in a session's `session_config.json`. A model the table
 does not know shows no cost rather than a wrong one. With a ChatGPT sign-in the figure is what the tokens would cost
 at API prices, not what you are charged.
 
@@ -320,7 +320,7 @@ only that attachment. Keep `image-blobs/` with the transcript when moving a sess
 ### Optional fixed-threshold context compaction
 
 By default, the model decides what to keep by editing its own transcript. To enable automatic rolling summaries,
-set `compaction` in `~/.config/fhl/config.json` for new sessions, or in a session's `config.json` before resuming it,
+set `compaction` in `~/.config/fhl/config.json` for new sessions, or in a session's `session_config.json` before resuming it,
 for example `"compaction": {"enabled": true, "threshold_tokens": 100000}`. Turning it off restores model-managed
 behavior for future requests; existing summaries remain. While it is off, a last-resort fallback still summarizes
 once if the context would no longer fit the model's window. See

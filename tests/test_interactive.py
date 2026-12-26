@@ -205,13 +205,14 @@ def test_interactive_session_layout_and_user_settings(tmp_path):
     fhl_config.save_setting("model", "gpt-6.1-sol")
     fhl_config.save_setting("reasoning_effort", "medium")
     d = session.create(tmp_path, interactive=True)
-    cfg = json.loads((d / "config.json").read_text())
+    cfg = json.loads((d / "session_config.json").read_text())
+    assert not (d / "config.json").exists()
     assert cfg["workdir"] == str(tmp_path) and cfg["model"] == "gpt-6.1-sol" and cfg["reasoning_effort"] == "medium"
     assert cfg["max_turns"] is None and cfg["reasoning_summary"] == "auto"
     assert (d / "prompt.md").read_text() == session.PROMPT.read_text() + session.INTERACTIVE_NOTE
     headless = session.create(tmp_path, interactive=False)
     assert (headless / "prompt.md").read_text() == session.PROMPT.read_text()
-    assert "max_turns" not in json.loads((headless / "config.json").read_text())
+    assert "max_turns" not in json.loads((headless / "session_config.json").read_text())
 
 
 def test_project_instructions_walk_up_to_home_and_stop_outside_it(tmp_path):
