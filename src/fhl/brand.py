@@ -18,8 +18,6 @@ NAME = "fhl"
 SLOGAN = "Give the model a free hand!"
 
 _SCALE = "0123456789abcdefghijklmnopqrstuvwxyz"
-NAME = "fhl"
-SLOGAN = "Give the model a free hand!"
 
 
 def mark(p: dict[str, str]) -> list[Text]:
