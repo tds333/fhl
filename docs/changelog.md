@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0 - 2026-12-27
+
+### Added
+
+- `/provider` now offers ready-to-use built-in presets that have available credentials; choosing one saves it as a
+  connection and switches to it. This includes sign-in and API-key presets.
+
+### Changed
+
+- Switching connections now refreshes session account settings, including gateway accounts.
+- Package metadata links now point to the documentation site and its changelog.
+
+### Fixed
+
+- A ChatGPT sign-in now satisfies credential checks for the OpenAI Responses endpoint without an API key.
+- Keyless connections no longer get isolated API-key variables; switching to keyless authentication removes an
+  unused isolated key without deleting keys shared by other connections.
+
 ## 0.8.0 - 2026-12-27
 
 ### Added
