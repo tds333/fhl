@@ -628,7 +628,8 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
 
     # Give the task twice.
     with pytest.raises(SystemExit):
-        cli.main(["-p", "one", "two"])
+        cli.main(["run", "one", "two"])
+    assert "unrecognized arguments: two" in capsys.readouterr().err
 
     # openai-chat needs address and model.
     assert cli.main(["--provider", "openai-chat"]) == 2
@@ -645,7 +646,7 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert "cannot be set" in capsys.readouterr().err
 
     monkeypatch.setattr(cli, "run_print", lambda *a, **k: 6)
-    assert cli.main(["-p", "hello"]) == 6
+    assert cli.main(["run", "hello"]) == 6
 
 
 def test_run_command_is_print_mode(monkeypatch, capsys):
@@ -669,11 +670,12 @@ def test_run_command_is_print_mode(monkeypatch, capsys):
     assert cli.main(["--model", "before", "run", "again"]) == 6
     assert seen["task"] == "again" and seen["overrides"] == {"model": "before"}
 
-    # The task is given once, whether after -p or as `run TASK`.
+    # The task is given once; -p/--print and the top-level --json are gone.
     cases = [
-        (["-p", "one", "run", "two"], "give the task once"),
         (["hello", "run", "two"], "give the task once"),
         (["run"], "the following arguments are required: TASK"),
+        (["--json", "run", "two"], "unrecognized arguments: --json"),
+        (["-p", "two"], "unrecognized arguments: -p"),
     ]
     for argv, message in cases:
         with pytest.raises(SystemExit):

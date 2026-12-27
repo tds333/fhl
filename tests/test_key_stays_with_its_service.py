@@ -230,7 +230,7 @@ def test_invalid_selected_key_is_not_echoed(tmp_path, monkeypatch, capsys):
                 srv.url,
                 "--api-key-env",
                 "OTHER_API_KEY",
-                "-p",
+                "run",
                 "hi",
             ]
         )

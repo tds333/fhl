@@ -60,7 +60,7 @@ def test_undecided_folder_does_not_load_agents_md_or_project_skills(tmp_path, mo
         monkeypatch.chdir(work)
         assert cli.main(["skills"]) == 0
         assert "evil" not in capsys.readouterr().out
-        assert cli.main(["-p", "hi"]) == 0
+        assert cli.main(["run", "hi"]) == 0
     finally:
         srv.close()
     first = srv.requests[0]["input"][0]["content"][0]["text"]

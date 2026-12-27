@@ -132,9 +132,9 @@ def test_the_command_line_refuses_an_effort_the_model_does_not_take(tmp_path, mo
     use_kimi()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "run_print", lambda *a, **kw: pytest.fail("must not start a session"))
-    assert cli.main(["--effort", "medium", "-p", "hi"]) == 2
+    assert cli.main(["--effort", "medium", "run", "hi"]) == 2
     assert "kimi-k3.1-pro takes the reasoning effort low, high, max" in capsys.readouterr().err
-    assert cli.main(["--model", "kimi-k2.7-code", "--effort", "high", "-p", "hi"]) == 2
+    assert cli.main(["--model", "kimi-k2.7-code", "--effort", "high", "run", "hi"]) == 2
     assert "cannot be set" in capsys.readouterr().err
 
 
@@ -172,7 +172,7 @@ def test_mistral_medium_2604_cli_accepts_documented_efforts(tmp_path, monkeypatc
                 "mistral-medium-2604",
                 "--effort",
                 effort,
-                "-p",
+                "run",
                 "hi",
             ]
         )
@@ -199,7 +199,7 @@ def test_mistral_medium_2604_cli_rejects_unsupported_efforts(tmp_path, monkeypat
                 "mistral-medium-2604",
                 "--effort",
                 effort,
-                "-p",
+                "run",
                 "hi",
             ]
         )

@@ -4,8 +4,12 @@
 
 ### Added
 
-- `fhl run TASK` runs one task without the interactive UI, with activity on stderr and the final
-  summary on stdout; `fhl -p` stays as an alias.
+- `fhl run TASK` runs one task without the interactive UI, with activity on stderr and the final summary on
+  stdout; `--json` prints one JSON event per line.
+
+### Removed
+
+- The `-p`/`--print` flag and the top-level `--json` flag; use `fhl run TASK` and `fhl run --json` instead.
 
 ## 0.7.0 - 2026-12-26
 

@@ -133,7 +133,7 @@ def test_ctrl_c_during_a_command_kills_its_process_group(tmp_path):
         srv.close()
     pid = int((tmp_path / "work" / "pid").read_text())
     time.sleep(0.2)
-    alive = subprocess.run(["ps", "-p", str(pid)], capture_output=True, check=False).returncode == 0
+    alive = subprocess.run(["ps", "run", str(pid)], capture_output=True, check=False).returncode == 0
     assert not alive
 
 
@@ -461,7 +461,7 @@ def test_esc_stops_a_running_command_and_the_session_goes_on(tmp_path):
         assert "Interrupted" in drv.out
         pid = int((tmp_path / "pid").read_text())
         wait_until(
-            lambda: subprocess.run(["ps", "-p", str(pid)], capture_output=True, check=False).returncode != 0,
+            lambda: subprocess.run(["ps", "run", str(pid)], capture_output=True, check=False).returncode != 0,
             what="the command's process to exit",
         )
         drv.turn("ok, what happened?")
@@ -518,7 +518,7 @@ def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "say hi", "--model", "test-model"]) == 0
+        assert cli.main(["run", "say hi", "--model", "test-model"]) == 0
     finally:
         srv.close()
     captured = capsys.readouterr()

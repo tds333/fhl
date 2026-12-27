@@ -125,10 +125,10 @@ def test_a_task_after_fhl_is_the_first_message(tmp_path, isolated_home):
         (["-c", "go on"], ["-c"], "go on"),
         (["sessions", "--all"], ["sessions", "--all"], None),
         (["--resume", "2026"], ["--resume", "2026"], None),
-        (["-p", "task"], ["-p", "task"], None),
+        (["run", "task"], ["run", "task"], None),
     ],
 )
 def test_the_first_word_that_is_no_command_is_the_message(argv, rest, first):
     from fhl import cli
 
-    assert cli.first_message(argv, {"sessions", "login", "web"}) == (rest, first)
+    assert cli.first_message(argv, {"sessions", "login", "web", "run"}) == (rest, first)

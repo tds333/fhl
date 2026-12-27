@@ -714,7 +714,7 @@ def run_print(
     return rc
 
 
-VALUE_OPTIONS = {"-p", "--print", "--model", "--effort", "--provider", "--api-base", "--api-key-env"}
+VALUE_OPTIONS = {"--model", "--effort", "--provider", "--api-base", "--api-key-env"}
 
 
 def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str | None]:
@@ -1375,25 +1375,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=f"fhl {package_version('fhl')}")
     parser.add_argument(
-        "-p",
-        "--print",
-        dest="task",
-        metavar="TASK",
-        help="run TASK without the interactive UI (alias: `fhl run TASK`); "
-        "activity goes to stderr, the final summary to stdout. `-` as TASK reads it from standard input",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="with -p: print one JSON event per line on stdout "
-        "(text, tool_start, tool_end, context_edit, ..., then result)",
-    )
-    parser.add_argument(
         "-c",
         "--continue",
         dest="cont",
         action="store_true",
-        help="continue the most recent session in this directory (with -p: TASK is its next message)",
+        help="continue the most recent session in this directory",
     )
     parser.add_argument(
         "--resume",
@@ -1547,7 +1533,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--json",
         action="store_true",
-        default=argparse.SUPPRESS,
         help="print one JSON event per line on stdout (text, tool_start, tool_end, context_edit, ..., then result)",
     )
     p.add_argument(
@@ -1612,12 +1597,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parse(parser, rest)
     args.first = first
     if args.command == "run":
-        if args.task is not None or first is not None:
+        if first is not None:
             parser.error("give the task once")
         args.task = args.run_task
         args.command = None
-    elif first is not None and args.task is not None:
-        parser.error(f"give the task once: after -p, or as {first!r} without -p")
     try:
         fhl_config.read_settings()
     except fhl_config.SettingsError as exc:  # going on would mean the defaults, and writing over the file
@@ -1657,8 +1640,10 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-    if args.task is not None:
-        return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume, fork=args.fork)
+    if getattr(args, "task", None) is not None:
+        return run_print(
+            args.task, cwd, overrides, getattr(args, "json", False), cont=args.cont, resume=args.resume, fork=args.fork
+        )
     return run_interactive(cwd, args, overrides)
 
 

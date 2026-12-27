@@ -49,10 +49,10 @@ def test_a_setting_is_saved_next_to_the_others(isolated_home):
 def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)
-    assert cli.main(["-p", "say hi"]) == 2
+    assert cli.main(["run", "say hi"]) == 2
     err = capsys.readouterr().err
     assert "fhl login " in err and "fhl login openai" in err and "fhl login anthropic" in err
-    assert cli.main(["--provider", "anthropic", "-p", "say hi"]) == 2
+    assert cli.main(["--provider", "anthropic", "run", "say hi"]) == 2
     assert "fhl login anthropic" in capsys.readouterr().err
     assert not list(session.sessions_dir().iterdir())  # no session is left behind
 
@@ -83,10 +83,10 @@ def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypat
         fhl_config.save_setting("api_base", srv.url)
         fhl_config.save_setting("api_key_env", "OPENAI_API_KEY")  # named: another address is not sent it otherwise
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "say hi"]) == 0
+        assert cli.main(["run", "say hi"]) == 0
         assert srv.headers[0]["Authorization"] == "Bearer sk-saved-key"
         monkeypatch.setenv("OPENAI_API_KEY", "sk-from-env")  # the environment comes first
-        assert cli.main(["-p", "say hi"]) == 0
+        assert cli.main(["run", "say hi"]) == 0
         assert srv.headers[1]["Authorization"] == "Bearer sk-from-env"
     finally:
         srv.close()
@@ -287,8 +287,8 @@ def test_print_mode_expands_bundled_message_skills(tmp_path, monkeypatch):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "/review"]) == 0
-        assert cli.main(["-c", "-p", "/init"]) == 0
+        assert cli.main(["run", "/review"]) == 0
+        assert cli.main(["-c", "run", "/init"]) == 0
     finally:
         srv.close()
     users = [i["content"][0]["text"] for i in srv.requests[1]["input"] if i.get("role") == "user"]
@@ -305,7 +305,7 @@ def test_print_mode_expands_skill_slash_commands(tmp_path, monkeypatch):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "/deploy prod"]) == 0
+        assert cli.main(["run", "/deploy prod"]) == 0
     finally:
         srv.close()
     task = srv.requests[0]["input"][0]["content"][0]["text"]
@@ -322,7 +322,7 @@ def test_print_mode_uses_a_sessions_disabled_skills_override(tmp_path, monkeypat
         fhl_config.save_setting("api_base", srv.url)
         fhl_config.save_setting("disabled_skills", ["deploy"])
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "/deploy prod"]) == 0
+        assert cli.main(["run", "/deploy prod"]) == 0
         first = srv.requests[0]["input"][0]["content"][0]["text"]
         assert "Use the `deploy` skill" not in first and first.rstrip().endswith("/deploy prod")
         d = next(p for p in (tmp_path / "fhl-home" / "sessions").iterdir() if p.is_dir())
@@ -330,7 +330,7 @@ def test_print_mode_uses_a_sessions_disabled_skills_override(tmp_path, monkeypat
         saved = json.loads(path.read_text(encoding="utf-8"))
         saved["disabled_skills"] = []
         path.write_text(json.dumps(saved), encoding="utf-8")
-        assert cli.main(["-c", "-p", "/deploy prod"]) == 0
+        assert cli.main(["-c", "run", "/deploy prod"]) == 0
     finally:
         srv.close()
     users = [i["content"][0]["text"] for i in srv.requests[1]["input"] if i.get("role") == "user"]
@@ -348,7 +348,7 @@ def test_command_files_are_not_loaded(tmp_path, monkeypatch):
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "/theirs now"]) == 0
+        assert cli.main(["run", "/theirs now"]) == 0
     finally:
         srv.close()
     task = srv.requests[0]["input"][0]["content"][0]["text"]
@@ -361,8 +361,8 @@ def test_print_mode_continues_the_last_session_of_the_directory(tmp_path, monkey
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "first task"]) == 0
-        assert cli.main(["-c", "--model", "other-model", "-p", "and now this"]) == 0
+        assert cli.main(["run", "first task"]) == 0
+        assert cli.main(["-c", "--model", "other-model", "run", "and now this"]) == 0
     finally:
         srv.close()
     assert capsys.readouterr().out == "first done\nThe second answer.\n"
@@ -372,7 +372,7 @@ def test_print_mode_continues_the_last_session_of_the_directory(tmp_path, monkey
     found = session.for_cwd(tmp_path, interactive_only=False)
     assert len(found) == 1 and found[0]["meta"]["status"] == "idle"
 
-    assert cli.main(["--resume", "no-such-session", "-p", "x"]) == 2
+    assert cli.main(["--resume", "no-such-session", "run", "x"]) == 2
 
 
 @pytest.mark.parametrize("previous_calls", [1, 2, 3])
@@ -384,7 +384,7 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "first task", "--json"]) == 0
+        assert cli.main(["run", "first task", "--json"]) == 0
         first = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         d = session.find(first[0]["id"])
         assert d is not None and meta(d)["turn"] == previous_calls
@@ -394,7 +394,7 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
         config_path.write_text(json.dumps(config))
 
         monkeypatch.setattr(sys, "stdin", io.StringIO("second task\n"))
-        assert cli.main(["--resume", d.name, "-p", "-", "--json"]) == 0
+        assert cli.main(["run", "--resume", d.name, "-", "--json"]) == 0
         second = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     finally:
         srv.close()
@@ -419,9 +419,9 @@ def test_print_mode_reads_the_task_from_standard_input(tmp_path, monkeypatch, ca
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(sys, "stdin", io.StringIO("explain this failure:\nTraceback ...\n"))
-        assert cli.main(["-p", "-"]) == 0
+        assert cli.main(["run", "-"]) == 0
         monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-        assert cli.main(["-p", "-"]) == 2
+        assert cli.main(["run", "-"]) == 2
     finally:
         srv.close()
     assert srv.requests[0]["input"][0]["content"][0]["text"].endswith("explain this failure:\nTraceback ...\n")
@@ -434,9 +434,9 @@ def test_the_json_stream_opens_with_the_session_and_closes_with_the_result(tmp_p
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "say hi", "--json"]) == 0
+        assert cli.main(["run", "say hi", "--json"]) == 0
         first = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-        assert cli.main(["-c", "-p", "again", "--json"]) == 0
+        assert cli.main(["-c", "run", "again", "--json"]) == 0
         second = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     finally:
         srv.close()

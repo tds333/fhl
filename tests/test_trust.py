@@ -119,7 +119,7 @@ def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_ou
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(work)
-        assert cli.main(["-p", "write new.txt"]) == 0
+        assert cli.main(["run", "write new.txt"]) == 0
     finally:
         srv.close()
     assert (work / "new.txt").exists()
@@ -135,7 +135,7 @@ def test_print_mode_in_a_folder_without_instructions_says_nothing_about_trust(tm
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
-        assert cli.main(["-p", "hi"]) == 0
+        assert cli.main(["run", "hi"]) == 0
     finally:
         srv.close()
     assert "not trusted" not in capsys.readouterr().err
@@ -144,7 +144,7 @@ def test_print_mode_in_a_folder_without_instructions_says_nothing_about_trust(tm
 @pytest.mark.parametrize("flag", [["--sandbox", "read-only"], ["--network"], ["--yolo"]])
 def test_the_sandbox_flags_are_gone(flag, capsys):
     with pytest.raises(SystemExit) as stopped:
-        cli.main([*flag, "-p", "hi"])
+        cli.main([*flag, "run", "hi"])
     assert stopped.value.code == 2 and "error:" in capsys.readouterr().err
 
 

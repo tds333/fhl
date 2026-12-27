@@ -93,10 +93,10 @@ def test_trace_finds_headless_session_in_cwd_and_check_keeps_toplevel_flags(
         fhl_config.save_setting("provider", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         session.set_trust(tmp_path, True)
-        rc = cli.main(["-p", "say hi"])
+        rc = cli.main(["run", "say hi"])
         assert rc == 0
         capsys.readouterr()
-        # `fhl trace --verify` with no ID must find the latest headless `-p` session in cwd.
+        # `fhl trace --verify` with no ID must find the latest headless `run` session in cwd.
         assert cli.main(["trace", "--verify"]) == 0
         out = capsys.readouterr().out
         assert "verified" in out.lower() or "ok" in out.lower() or "request" in out.lower()
