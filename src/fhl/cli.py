@@ -648,7 +648,10 @@ def run_print(
     if task.strip() == "-":
         task = sys.stdin.read()
     if not task.strip():
-        print("No task: give it after -p, or use `-p -` and write it to standard input.", file=sys.stderr)
+        print(
+            "No task: give it after `fhl run`, or use `fhl run -` and write it to standard input.",
+            file=sys.stderr,
+        )
         return 2
     d: Path | None = None
     if resume:
@@ -701,7 +704,7 @@ def run_print(
         )
         rc, summary = ui.run_headless(d, console=console, json_out=json_out)
     if summary:
-        # the answer is what stdout is for: `x=$(fhl -p ...)` must not take an error for one
+        # the answer is what stdout is for: `x=$(fhl run ...)` must not take an error for one
         print(summary, file=sys.stdout if rc == 0 else sys.stderr)
     return rc
 
@@ -770,7 +773,7 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
 
 def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, Any]) -> int:
     if not sys.stdin.isatty():
-        print('The interactive session needs a terminal; use `fhl -p "<task>"` for scripts.', file=sys.stderr)
+        print('The interactive session needs a terminal; use `fhl run "<task>"` for scripts.', file=sys.stderr)
         return 2
     from fhl import session, ui
 
@@ -1371,8 +1374,8 @@ def main(argv: list[str] | None = None) -> int:
         "--print",
         dest="task",
         metavar="TASK",
-        help="run TASK without the interactive UI; "
-        "activity goes to stderr, the final summary to stdout. `-p -` reads TASK from standard input",
+        help="run TASK without the interactive UI (alias: `fhl run TASK`); "
+        "activity goes to stderr, the final summary to stdout. `-` as TASK reads it from standard input",
     )
     parser.add_argument(
         "--json",
@@ -1531,6 +1534,66 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("update", help="upgrade fhl with the tool that installed it (uv, pipx or pip)").set_defaults(
         func=cmd_update
     )
+    p = sub.add_parser(
+        "run",
+        help="run TASK without the interactive UI, activity on stderr and the summary on stdout",
+    )
+    p.add_argument("run_task", metavar="TASK", help="the task; `-` reads it from standard input")
+    p.add_argument(
+        "--json",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="print one JSON event per line on stdout (text, tool_start, tool_end, context_edit, ..., then result)",
+    )
+    p.add_argument(
+        "-c",
+        "--continue",
+        dest="cont",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="TASK is the next message of the most recent session in this directory",
+    )
+    p.add_argument(
+        "--resume",
+        nargs="?",
+        const="",
+        default=argparse.SUPPRESS,
+        metavar="SESSION",
+        help="TASK is the next message of a session given by ID (prefix), or pick one from this directory",
+    )
+    p.add_argument(
+        "--fork",
+        "--fork-session",
+        dest="fork",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="with --resume or -c: go on in a copy of the session, leaving it as it was",
+    )
+    p.add_argument("--model", dest="session_model", default=argparse.SUPPRESS, help="model for this session")
+    p.add_argument(
+        "--effort",
+        dest="session_effort",
+        choices=["none", "low", "medium", "high", "xhigh", "max"],
+        default=argparse.SUPPRESS,
+        help="reasoning effort for this session, among those the model takes (none: thinking off)",
+    )
+    p.add_argument(
+        "--provider",
+        choices=list(providers.PROVIDERS),
+        default=argparse.SUPPRESS,
+        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
+        "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
+    )
+    p.add_argument(
+        "--api-base",
+        default=argparse.SUPPRESS,
+        help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat",
+    )
+    p.add_argument(
+        "--api-key-env",
+        default=argparse.SUPPRESS,
+        help="environment variable that holds the API key",
+    )
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
     p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
     p.add_argument("--provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
@@ -1543,7 +1606,12 @@ def main(argv: list[str] | None = None) -> int:
     rest, first = first_message(sys.argv[1:] if argv is None else list(argv), commands)
     args = parse(parser, rest)
     args.first = first
-    if first is not None and args.task is not None:
+    if args.command == "run":
+        if args.task is not None:
+            parser.error("give the task once")
+        args.task = args.run_task
+        args.command = None
+    elif first is not None and args.task is not None:
         parser.error(f"give the task once: after -p, or as {first!r} without -p")
     try:
         fhl_config.read_settings()

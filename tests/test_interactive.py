@@ -527,6 +527,21 @@ def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
     assert srv.requests[0]["input"][0]["content"][0]["text"].endswith("</context>\n\nsay hi\n")
 
 
+def test_run_subcommand_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
+    srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")]])
+    try:
+        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        monkeypatch.chdir(tmp_path)
+        assert cli.main(["run", "say hi", "--model", "test-model"]) == 0
+    finally:
+        srv.close()
+    captured = capsys.readouterr()
+    assert captured.out == "said hi\n" and " ├─ $ echo hi" in captured.err
+    assert srv.requests[0]["model"] == "test-model"
+    assert srv.requests[0]["input"][0]["content"][0]["text"].endswith("</context>\n\nsay hi\n")
+
+
 def test_replies_render_as_markdown_blocks():
     buf = io.StringIO()
     r = ui.Renderer(Console(file=buf, force_terminal=False, width=80, highlight=False))

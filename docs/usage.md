@@ -9,10 +9,10 @@ fhl status           # which credentials are there, and the provider new session
 cd your/project
 fhl                  # interactive session in this directory
 fhl -c               # continue the last session here (--resume to pick one)
-fhl -p "fix the failing test"   # headless: activity on stderr, the final summary on stdout
-fhl -p "..." --json  # headless with one JSON event per line on stdout
-fhl -c -p "and now the tests"   # headless: the next message of the last session here (--resume ID for another)
-git diff | fhl -p -  # headless: the task is read from standard input
+fhl run "fix the failing test"   # headless: activity on stderr, the final summary on stdout
+fhl run "..." --json  # headless with one JSON event per line on stdout
+fhl run -c "and now the tests"   # headless: the next message of the last session here (--resume ID for another)
+git diff | fhl run -  # headless: the task is read from standard input
 fhl check            # a few small live requests that confirm the sign-in works end to end
 fhl --provider anthropic        # Claude through the Anthropic API (ANTHROPIC_API_KEY)
 fhl --provider openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
@@ -183,7 +183,7 @@ Three skills ship with fhl and are only reached by name: `init`, `review` and `s
 in their `SKILL.md` keeps them out of the model's skills list until a `/name` command asks the model to read one). A
 fourth bundled skill, `fhl-config`, helps with settings in `~/.config/fhl/config.json`; the model also sees it when
 a task matches its description. The `review` skill ships its code-reviewer brief template next to its `SKILL.md`, so
-the model can dispatch a fresh headless reviewer with `fhl -p`.
+the model can dispatch a fresh headless reviewer with `fhl run`.
 
 A disabled skill is left out of the model's skills list and is not a `/name` command, as if the directory were not
 there; project skills can be disabled this way in a folder you trust. The setting is for yourself and is never
@@ -216,13 +216,14 @@ this client asks a server for; a server's own requests (sampling, roots, elicita
 
 ## Headless runs
 
-`fhl -p TASK` works on one task and prints the model's summary on stdout; what it does on the way goes to
+`fhl run TASK` works on one task and prints the model's summary on stdout; what it does on the way goes to
 stderr. The exit status is 0 when the run ended normally, 1 on an error or a reached usage limit, 2 when it could
 not start (no credentials, no task) and 130 when interrupted.
 
-- `-p -` reads the task from standard input. Standard input is read only when asked for like this.
-- `-c -p TASK` sends TASK as the next message of the most recent session in this directory, and
-  `--resume ID -p TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this run.
+- `fhl run -` reads the task from standard input. Standard input is read only when asked for like this.
+- `fhl run -c TASK` sends TASK as the next message of the most recent session in this directory, and
+  `fhl run --resume ID TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this
+  run.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
   instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
 - A task or message that is a slash command of the kind that is a message (a skill by name; `/init`, `/review`,

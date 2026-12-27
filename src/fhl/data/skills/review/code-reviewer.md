@@ -1,6 +1,6 @@
 # Code Reviewer Prompt Template
 
-Use this template when dispatching a code reviewer subagent with `fhl -p`. Fill it into a brief file and pass it to
+Use this template when dispatching a code reviewer subagent with `fhl run`. Fill it into a brief file and pass it to
 the reviewer; do not pass your session history.
 
 ```

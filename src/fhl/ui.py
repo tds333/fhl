@@ -3248,7 +3248,7 @@ class Interactive:
             modes = Renderer.THINKING
             if not arg:
                 about = {
-                    "titles": "not in the conversation (the default; -p prints one line per step)",
+                    "titles": "not in the conversation (the default; `fhl run` prints one line per step)",
                     "full": "each step's whole summary in the conversation",
                     "off": "nothing anywhere",
                 }
@@ -4216,7 +4216,7 @@ def session_rows(found: list[dict[str, Any]], folders: bool = False) -> list[tup
 
 
 class JsonEvents:
-    """`fhl -p --json`: one JSON object per line on stdout for what the agent does."""
+    """`fhl run --json`: one JSON object per line on stdout for what the agent does."""
 
     STREAM: ClassVar[dict[str, str]] = {
         "response.output_text.delta": "text",
@@ -4253,7 +4253,7 @@ class JsonEvents:
         pass
 
 
-JSON_SCHEMA = 1  # of the events `-p --json` prints; raised when an event changes its meaning or loses a field
+JSON_SCHEMA = 1  # of the events `fhl run --json` prints; raised when an event changes its meaning or loses a field
 
 
 def _session_workdir(session_dir: Path, fallback: Path | None = None) -> Path:

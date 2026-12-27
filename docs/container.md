@@ -70,7 +70,7 @@ Everything after the image name goes to `fhl`:
 ```bash
 docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl          # a session
 docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl -c       # continue it
-docker run --rm -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl -p "fix the failing test"
+docker run --rm -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl run "fix the failing test"
 ```
 
 The sessions, the folder's trust answer and `/undo` snapshots stay in the `fhl-home` volume between runs.

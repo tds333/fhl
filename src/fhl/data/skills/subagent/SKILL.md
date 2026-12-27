@@ -1,12 +1,12 @@
 ---
 name: subagent
-description: Delegate large, self-contained work to a separate fhl process in headless mode (`fhl -p`), keeping the main conversation clean and running several in parallel. Use when the user asks for subagents, parallel agents, delegation, or a second opinion, and when a task means reading or searching many files, reviewing a whole area, or independently implementing a disjoint piece of work.
+description: Delegate large, self-contained work to a separate fhl process in headless mode (`fhl run`), keeping the main conversation clean and running several in parallel. Use when the user asks for subagents, parallel agents, delegation, or a second opinion, and when a task means reading or searching many files, reviewing a whole area, or independently implementing a disjoint piece of work.
 disable-model-invocation: true
 ---
 
 # Subagents with headless fhl
 
-A subagent is just `fhl -p TASK`: a fresh fhl process with its own session, its own context, and its own tools.
+A subagent is just `fhl run TASK`: a fresh fhl process with its own session, its own context, and its own tools.
 Its final reply arrives on stdout; its activity goes to stderr. Nothing from this conversation is passed to it,
 so its brief has to stand alone, and its final reply is all you get back.
 
@@ -26,11 +26,11 @@ Do quick lookups, and anything that leans on what was said in this conversation,
 
 ## The basic call
 
-- `fhl -p "TASK"` runs in the current directory, and that directory is the child's working directory; fhl has no
-  `--cwd` flag. To run elsewhere, `cd` first: `(cd /path/to/checkout && fhl -p "...")`. A new git worktree is a
+- `fhl run "TASK"` runs in the current directory, and that directory is the child's working directory; fhl has no
+  `--cwd` flag. To run elsewhere, `cd` first: `(cd /path/to/checkout && fhl run "...")`. A new git worktree is a
   new trust key (trust is recorded per repository root, else per folder), so unless it is trusted separately the
   child runs without that checkout's `AGENTS.md` and project skills and says so on stderr.
-- `-p -` reads the task from stdin; use it with a quoted heredoc (`<<'EOF'`) for long or multi-line briefs.
+- `run -` reads the task from stdin; use it with a quoted heredoc (`<<'EOF'`) for long or multi-line briefs.
 - Exit status: 0 when the run ended, 1 on an error or a reached usage limit, 2 when it could not start
   (credentials, empty task, unmatched resume), 130 when interrupted. Exit 0 also covers a run that stopped early
   (`context_full`, `stopped_max_turns`, `stopped_max_cost`), so read the final summary or `--json` status too,
@@ -63,7 +63,7 @@ them. A headless worker sees the person's skills including this one, hence the r
 
 ## Follow-ups and resume
 
-`fhl --resume ID -p "next message"` continues the same child session, which is cheaper than restarting it for
+`fhl run --resume ID "next message"` continues the same child session, which is cheaper than restarting it for
 iterative review and keeps its working directory and context. The child must have finished first: a child that
 is still running (or has another process using it) fails with a busy error. Do not use `-c` from inside a
 session: it picks the most recent session in this directory, which may be your own. Use the session id or a
@@ -79,7 +79,7 @@ code. A child's error summary goes to stderr, so a failed child leaves its `.txt
 out=$(mktemp -d)
 pids=(); names=(a b)
 for n in "${names[@]}"; do
-  fhl -p "Review src/$n.py for bugs. Return a list of file:line and a one-line fix for each. Read-only; do not spawn subagents." \
+  fhl run "Review src/$n.py for bugs. Return a list of file:line and a one-line fix for each. Read-only; do not spawn subagents." \
     >"$out/$n.txt" 2>"$out/$n.err" &
   pids+=("$!")
 done
@@ -97,7 +97,7 @@ child disjoint files, or use separate `git worktree` checkouts (launched with `c
 them) when they must build or test without colliding.
 
 The bash tool kills a command that outlives `timeout_s` (default 120 s), process group included. Give a bash call
-with a long child a larger `timeout_s`, or detach the child with `nohup fhl -p ... >out 2>err & echo $! > pid`,
+with a long child a larger `timeout_s`, or detach the child with `nohup fhl run ... >out 2>err & echo $! > pid`,
 return, and poll the output later.
 
 ## What comes back
@@ -118,13 +118,13 @@ Superpowers skills say "dispatch a subagent" and leave the how to the harness; t
 use this skill as the mapping:
 
 - Their prompt templates (`implementer-prompt.md`, `code-reviewer.md`, ...) are self-contained. Fill one into a
-  file and pipe it from the directory the brief names: `(cd "$worktree" && fhl -p - < brief.md)`. Drop the
+  file and pipe it from the directory the brief names: `(cd "$worktree" && fhl run - < brief.md)`. Drop the
   template's `Subagent (general-purpose): description/model/prompt` wrapper; the text under `prompt:` is the
   task.
 - Pass `--model` and `--effort` explicitly. A new child uses the person's configured default model, not your
   session's `--model`.
 - The child's identity for fix rounds is its session id (`session.id` under `--json`, otherwise the basename
-  of the stderr path). Resume rounds 1-3 with `fhl --resume ID -p -`; a fresh implementer is a new `fhl -p`.
+  of the stderr path). Resume rounds 1-3 with `fhl run --resume ID -`; a fresh implementer is a new `fhl run`.
 - There is no live channel or completion notification. A child that asks a question ends its turn with the
   question; answer by resuming it. A running child cannot be resumed (busy error); for a slow or parallel
   child, raise `timeout_s` or use `nohup` and poll its output file.
@@ -147,5 +147,5 @@ use this skill as the mapping:
   exists only as an env var that policy removes and is not saved in `~/.config/fhl/auth.json`, the child exits 2
   for missing credentials even though your session is signed in.
 - There is no sandbox: the child has the same filesystem access and permissions as you.
-- `FHL_SESSION` in your bash environment points at your session, but a nested `fhl -p` ignores it and creates
+- `FHL_SESSION` in your bash environment points at your session, but a nested `fhl run` ignores it and creates
   its own session.

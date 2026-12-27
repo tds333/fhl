@@ -128,7 +128,7 @@ Interactive sessions give brief progress updates by default: one short sentence 
 meaningful updates at findings, changes of direction or blockers, without narrating internal deliberation. The extra
 instructions, messages and reminders use a few more tokens. Set `"progress_updates": false` in
 `~/.config/fhl/config.json` for new sessions, or in a session's `session_config.json` before resuming it, to turn it off.
-Headless runs (`fhl -p`) and runs of the bare runtime leave it off unless their config sets it. A change to a working
+Headless runs (`fhl run`) and runs of the bare runtime leave it off unless their config sets it. A change to a working
 session's `session_config.json` takes effect after its current turn. Sessions created before it became the default keep it off
 until it is turned on.
 
