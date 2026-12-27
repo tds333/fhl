@@ -36,7 +36,7 @@ findings come back. fhl has no subagent tool: the reviewer is a `fhl -p` run sta
    fhl -p - < brief.md > review.md 2> review.err
    ```
 
-   Use a strong model and effort for review (for example `fhl --model ... --effort high -p -`); the findings decide
+   Use a model with higher effort for review (for example `fhl --model ... --effort high -p -`); the findings decide
    the next edits. A review can take longer than a minute: run it in the background if needed and poll the output.
    The reviewer is read-only; never let it edit files, commit, stage or rewrite history.
 4. Read the report: Strengths, Issues (Critical / Important / Minor), Declined to judge, Recommendations, and the
