@@ -7,9 +7,19 @@
 - `fhl run TASK` runs one task without the interactive UI, with activity on stderr and the final summary on
   stdout; `--json` prints one JSON event per line.
 
+### Changed
+
+- Bundled model metadata was refreshed.
+- Headless runs start faster: the command line and headless renderer import interactive modules only when they
+  are used, and bundled model metadata is loaded once per process.
+- The exit line shown when leaving a session is shorter and gives `fhl --resume <id>`.
+- The `/review` skill now recommends choosing a higher effort for the reviewer instead of a particular model tier.
+
 ### Removed
 
 - The `-p`/`--print` flag and the top-level `--json` flag; use `fhl run TASK` and `fhl run --json` instead.
+- The interactive custom status line (`status_line` or `footer_command` in `config.json`); the model's per-turn
+  status note (`status_line` in a session's `session_config.json`) is unchanged.
 
 ## 0.7.0 - 2026-12-26
 
