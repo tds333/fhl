@@ -28,7 +28,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/tds333/fhl"
+Changelog = "https://tds333.github.io/fhl/changelog/"
+Documentation = "https://tds333.github.io/fhl/"
+Homepage = "https://tds333.github.io/fhl/"
 Issues = "https://github.com/tds333/fhl/issues"
 Source = "https://github.com/tds333/fhl"
 
