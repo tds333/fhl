@@ -3,6 +3,19 @@
 A minimal command line agent harness that leaves the decisions to the model.
 
 
+## Description
+
+FreeHand Lite gives a frontier model a runtime description of about 200 words,
+one bash tool, and control over its own context.
+Against other tools like Codex, Claude Code, Gemini CLI, OpenCode, Pi and DeepSeek Harness,
+it mostly consumes less tokens and is faster.
+
+It has no complicated plugin mechanism or multiple tools, configure it for your own needs
+with using Skills and AGENTS.md.
+
+Use it with a frontier model. Freehand leaves the decisions to the model, so it pays off when
+the model can make them well: with weaker models, traditional harnesses still do better.
+
 ## Installation
 
 Install it from the GitHub source:
@@ -39,3 +52,6 @@ Use the make commands; `make help` lists them.
 make install
 make test
 ```
+
+
+Source: [github.com/tds333/fhl](https://github.com/tds333/fhl)
