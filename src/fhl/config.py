@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover
 
 from fhl import modelmetadata
 from fhl.runtime import anthropic, auth, providers
-from fhl.runtime.agent import DEFAULT_CONFIG, base_model
+from fhl.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs
 
 # Default model and service presets.
 DEFAULT_MODEL = "gpt-6.1-sol"
@@ -641,7 +641,8 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
     spec = SERVICES.get(service or "") or {}
     if mode != "none" and spec.get("api_key_env"):
         env = env or str(spec["api_key_env"])
-        if not providers.api_key(env):
+        # A ChatGPT sign-in is the credential for its own endpoint, so the service's API key is not demanded.
+        if not providers.api_key(env) and not plan_signs(cfg):
             return (
                 f"No {spec['label']} API key. Save one with `fhl login {service}`, or set {env}.\n"
                 "Other ways: `fhl login` (ChatGPT plan), `fhl login openai`, `fhl login anthropic`."

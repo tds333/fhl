@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
+import pytest
+
 from fhl import cli, connections, ui
 from fhl import config as fhl_config
 from fhl.runtime import auth, providers
@@ -82,7 +84,7 @@ def test_ui_choose_provider_paths(tmp_path, monkeypatch):
 
     monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": items})
     obj.choose_provider("missing")
-    assert any("No saved connection named" in c[1] for c in calls if c[0] == "say")
+    assert any("No connection named" in c[1] for c in calls if c[0] == "say")
     duplicate = items + [{"id": "two-b", "name": "Two", "config": {"provider": providers.CHAT}}]
     monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": duplicate})
     obj.choose_provider("Two")
@@ -354,3 +356,219 @@ def test_ui_diff_error_and_empty_branches(tmp_path, monkeypatch):
     )
     obj.diff()
     assert any("Could not compare" in c[1] for c in calls if c[0] == "say")
+
+
+def test_ui_choose_provider_adds_a_built_in_preset(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    saved = [
+        {
+            "id": "one",
+            "name": "OpenCode Go",
+            "config": {
+                "provider": providers.CHAT,
+                "api_base": "https://opencode.ai/inference/go/openai/v1",
+                "api_key_env": "OPENCODE_API_KEY",
+                "model": "deepseek-v4.1-flash",
+                "auth": "api_key",
+            },
+        }
+    ]
+    presets = [
+        {
+            "id": "opencode-go",
+            "name": "OpenCode Go",
+            "config": {
+                "provider": providers.CHAT,
+                "api_base": "https://opencode.ai/inference/go/openai/v1",
+                "api_key_env": "OPENCODE_API_KEY",
+                "model": "deepseek-v4.1-flash",
+                "auth": "api_key",
+            },
+        },
+        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"provider": providers.RESPONSES, "auth": "chatgpt"}},
+    ]
+    monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": saved, "presets": presets})
+    requests = []
+    monkeypatch.setattr(connections, "mutate", lambda request: requests.append(request) or {"id": "new", "ok": True})
+    monkeypatch.setattr(connections, "credential", lambda cfg: {"ready": True, "source": "saved"})
+    monkeypatch.setattr(fhl_config, "CONNECTION_SETTINGS", ["provider", "model", "auth", "api_key_env"])
+    monkeypatch.setattr(
+        fhl_config,
+        "new_config",
+        lambda cwd, interactive=True: {
+            "provider": providers.RESPONSES,
+            "model": fhl_config.DEFAULT_MODELS[providers.RESPONSES],
+            "auth": "chatgpt",
+            "connection_id": "new",
+        },
+    )
+    obj.choose_provider("chatgpt")
+    assert requests == [
+        {
+            "operation": "save",
+            "name": "ChatGPT sign-in",
+            "config": {"provider": providers.RESPONSES, "auth": "chatgpt"},
+            "default": True,
+        }
+    ]
+    assert obj.agent.cfg["provider"] == providers.RESPONSES and obj.agent.cfg["auth"] == "chatgpt"
+    assert obj.agent.cfg["connection_id"] == "new"
+    assert any("Provider: ChatGPT sign-in" in c[1] for c in calls if c[0] == "say")
+
+
+def test_ui_choose_provider_skips_presets_without_credentials(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    presets = [
+        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"provider": providers.RESPONSES, "auth": "chatgpt"}},
+        {
+            "id": "openai",
+            "name": "OpenAI",
+            "config": {
+                "provider": providers.RESPONSES,
+                "api_key_env": "OPENAI_API_KEY",
+                "auth": "api_key",
+            },
+        },
+        {
+            "id": "ollama",
+            "name": "Ollama (local)",
+            "config": {"provider": providers.CHAT, "api_base": "http://localhost:11434/v1", "auth": "none"},
+        },
+    ]
+    monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": [], "presets": presets})
+    monkeypatch.setattr(
+        connections,
+        "credential",
+        lambda cfg: {
+            "ready": cfg.get("auth") == "chatgpt",
+            "source": "sign-in" if cfg.get("auth") == "chatgpt" else "none" if cfg.get("auth") == "none" else "",
+        },
+    )
+    obj.select = lambda *a, **k: (calls.append(("rows", a[1])), None)[1]
+    obj.choose_provider("")
+    rows = [row for c in calls if c[0] == "rows" for row in c[1]]
+    assert [name for name, _ in rows] == ["ChatGPT sign-in"]
+    obj.choose_provider("OpenAI")
+    assert any("No connection named 'OpenAI'" in c[1] for c in calls if c[0] == "say")
+
+
+def test_ui_provider_switches_from_a_gateway_to_a_ready_preset(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    gateway = {"api_base": "https://gateway.example/v1", "accounts": {"gpt-": "team"}}
+    saved = connections.mutate({"name": "Gateway", "config": {"gateway": gateway}, "default": True})
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+
+    obj.choose_provider("openai")
+
+    assert obj.agent.cfg["api_base"] == "https://api.openai.com/v1"
+    assert obj.agent.cfg["auth"] == "api_key"
+    settings = fhl_config.read_settings()
+    assert settings["active_connection"] != saved["id"]
+    assert settings["connections"][saved["id"]]["config"]["gateway"] == gateway
+
+
+@pytest.mark.parametrize("signed_in", [False, True])
+def test_ui_provider_preserves_the_openai_login_profile(tmp_path, monkeypatch, signed_in):
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: signed_in)
+    fhl_config.set_default_provider(providers.RESPONSES)
+    original_id = fhl_config.read_settings()["active_connection"]
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.select = lambda title, rows, **kwargs: calls.extend(("row", name, detail) for name, detail in rows)
+
+    obj.choose_provider()
+    names = [name for kind, name, *_ in calls if kind == "row"]
+    assert names.count("OpenAI") == 1
+    assert ("OpenAI (API key)" in names) == signed_in
+
+    obj.choose_provider("OpenAI")
+    assert obj.agent.cfg["connection_id"] == original_id
+    assert obj.agent.cfg["auth"] == "auto"
+    if signed_in:
+        obj.choose_provider("OpenAI (API key)")
+        assert obj.agent.cfg["connection_id"] != original_id
+        assert obj.agent.cfg["auth"] == "api_key"
+        obj.choose_provider("OpenAI")
+        assert obj.agent.cfg["connection_id"] == original_id
+
+
+def test_ui_provider_leaves_incomplete_azure_presets_to_login(tmp_path, monkeypatch):
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fixture-key")
+    monkeypatch.setenv("ANTHROPIC_FOUNDRY_API_KEY", "fixture-key")
+    monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "fixture-key")
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.select = lambda title, rows, **kwargs: calls.extend(("row", name) for name, _ in rows)
+
+    obj.choose_provider()
+
+    names = [name for kind, name in calls if kind == "row"]
+    assert "Azure OpenAI" not in names and "Azure Foundry Claude" not in names
+    assert "Bedrock (OpenAI API)" in names  # its region is already filled in
+    obj.choose_provider("azure")
+    assert any("/login" in text for kind, text, *_ in calls if kind == "say")
+
+
+def test_ui_provider_refreshes_gateway_accounts_in_the_session(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    accounts = {"gpt-": "team"}
+    gateway = {"api_base": "https://gateway.example/v1", "accounts": accounts}
+    connections.mutate({"name": "Gateway", "config": {"gateway": gateway}, "default": True})
+    connections.mutate({"name": "Direct", "config": {"provider": providers.RESPONSES, "auth": "none"}})
+    cfg = fhl_config.new_config(tmp_path, interactive=True)
+    assert cfg["accounts"] == accounts
+    obj.agent.cfg = cfg
+    path = obj.dir / "session_config.json"
+    path.write_text(json.dumps(cfg))
+
+    obj.choose_provider("Direct")
+    assert not obj.agent.cfg.get("accounts")
+    assert not json.loads(path.read_text()).get("accounts")
+    assert not fhl_config.new_config(tmp_path, interactive=True).get("accounts")
+
+    obj.choose_provider("Gateway")
+    assert obj.agent.cfg["accounts"] == accounts
+    assert json.loads(path.read_text())["accounts"] == accounts
+
+
+def test_ui_provider_saves_a_preset_without_a_numbered_name(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    saved = [
+        {"id": "one", "name": "OpenAI", "config": {"provider": providers.RESPONSES, "auth": "auto"}},
+        {"id": "two", "name": "OpenAI (API key)", "config": {"provider": providers.CHAT, "api_base": "https://x"}},
+    ]
+    presets = [
+        {
+            "id": "preset-openai",
+            "name": "OpenAI",
+            "config": {"provider": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY", "auth": "api_key"},
+        }
+    ]
+    monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": saved, "presets": presets})
+    monkeypatch.setattr(connections, "credential", lambda cfg: {"ready": True, "source": "environment"})
+    requests = []
+    monkeypatch.setattr(connections, "mutate", lambda request: requests.append(request) or {"id": "new", "ok": True})
+    monkeypatch.setattr(fhl_config, "CONNECTION_SETTINGS", ["provider", "model", "auth", "api_key_env"])
+    monkeypatch.setattr(
+        fhl_config,
+        "new_config",
+        lambda cwd, interactive=True: {
+            "provider": providers.RESPONSES,
+            "model": fhl_config.DEFAULT_MODELS[providers.RESPONSES],
+            "auth": "api_key",
+            "connection_id": "new",
+        },
+    )
+    obj.choose_provider("preset-openai")
+    assert requests[0]["name"] == "OpenAI (API key)"
+
+
+def test_ui_provider_does_not_offer_the_sign_in_preset_beside_its_connection(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    fhl_config.set_default_provider(providers.RESPONSES)
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.select = lambda title, rows, **kwargs: calls.extend(("row", name) for name, _ in rows)
+
+    obj.choose_provider()
+
+    names = [name for kind, name in calls if kind == "row"]
+    assert "OpenAI" in names and "ChatGPT sign-in" not in names

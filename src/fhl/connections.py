@@ -404,6 +404,11 @@ def mutate(request: dict) -> dict:
         require(
             copy_from is None or not (key or request.get("remove_key")), "Choose either copying or replacing the key."
         )
+        require(
+            config.get("auth") not in ("chatgpt", "none")
+            or not (key or request.get("remove_key") or copy_from is not None),
+            "This connection does not use an API key.",
+        )
     models = clean_models(request.get("models")) if operation == "models" else None
     if operation == "models":
         require(cid is not None, "Choose a connection.")
@@ -422,10 +427,26 @@ def mutate(request: dict) -> dict:
                 )
             require(cid or len(profiles) < 100, "At most 100 connections may be saved.")
             cid = cid or uuid.uuid4().hex[:12]
-            # Custom connections get isolated credentials unless the person explicitly shares a variable.
-            if not config.get("api_key_env") and not config.get("gateway") and cid != "current":
+            # Custom connections get isolated credentials unless the person explicitly shares a variable; a
+            # sign-in or a server needing no key is not given one.
+            if (
+                not config.get("api_key_env")
+                and not config.get("gateway")
+                and cid != "current"
+                and config.get("auth") not in ("chatgpt", "none")
+            ):
                 config["api_key_env"] = f"FHL_CONNECTION_{cid.upper()}_API_KEY"
             previous = profiles.get(cid)
+            if previous is not None and config.get("auth") in ("chatgpt", "none"):
+                # A key isolated to this connection is no longer used once it stops taking an API key.
+                old_env = previous["config"].get("api_key_env")
+                used_by_others = any(
+                    other["config"].get("api_key_env") == old_env
+                    for other_cid, other in profiles.items()
+                    if other_cid != cid
+                )
+                if old_env == f"FHL_CONNECTION_{cid.upper()}_API_KEY" and not used_by_others:
+                    auth.Store().set_api_key(old_env, None)
             if copy_from is not None:
                 target = next(
                     (

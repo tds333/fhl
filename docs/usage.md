@@ -107,7 +107,7 @@ sharing.
 | Command | What it does |
 |---|---|
 | `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` also takes a name it does not list |
-| `/provider` | arrow-key picker of saved connections; switches this conversation and new sessions to its provider, address and model (`/provider NAME` picks directly) |
+| `/provider` | arrow-key picker of saved connections and ready-to-use built-in presets with a sign-in or saved/environment key; switches this conversation and new sessions to its provider, address and model, saving a preset when picked (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
 | `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |

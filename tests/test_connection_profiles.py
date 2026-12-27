@@ -351,3 +351,64 @@ def test_preset_and_credentials_rows(monkeypatch, store):
     assert row["source"] == "" and not row["present"]
     store.active_account = {"refresh_token": "r", "plan": "plus"}
     assert connections.credentials()[0]["detail"] == "plus"
+
+
+def test_chatgpt_sign_in_connection_gets_no_key_variable(tmp_path, monkeypatch):
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(
+        connections.fhl_config, "read_settings", lambda: json.loads(settings.read_text()) if settings.exists() else {}
+    )
+    monkeypatch.setattr(connections.fhl_config, "write_settings", lambda data: settings.write_text(json.dumps(data)))
+    saved = connections.mutate(
+        {
+            "operation": "save",
+            "name": "ChatGPT sign-in",
+            "config": {"provider": providers.RESPONSES, "auth": "chatgpt"},
+        }
+    )
+    assert saved["ok"]
+    data = json.loads(settings.read_text())
+    assert data["connections"][saved["id"]]["config"] == {"provider": providers.RESPONSES, "auth": "chatgpt"}
+
+
+@pytest.mark.parametrize("mode", ["chatgpt", "none"])
+@pytest.mark.parametrize("change", [{"key": "new"}, {"remove_key": True}, {"copy_key_from": "opencode-go"}])
+def test_keyless_connections_cannot_change_saved_keys(mode, change, store):
+    store.keys = {"OPENAI_API_KEY": "keep", "OPENCODE_API_KEY": "source"}
+    config = {"provider": providers.RESPONSES, "auth": mode}
+    if "copy_key_from" in change:
+        config["api_key_env"] = "OPENCODE_ZEN_API_KEY"
+    with pytest.raises(connections.ConnectionRequestError, match="does not use an API key"):
+        connections.mutate({"name": "Keyless", "config": config, **change})
+    assert store.keys == {"OPENAI_API_KEY": "keep", "OPENCODE_API_KEY": "source"}
+    assert not connections.fhl_config.read_settings()
+
+
+def test_switching_a_connection_to_a_keyless_auth_removes_its_isolated_key(store):
+    store.keys = {"OPENAI_API_KEY": "shared"}
+    config = {"provider": providers.CHAT, "api_base": "https://example.test/v1"}
+    saved = connections.mutate({"name": "Custom", "key": "own-key", "config": config})
+    env = connections.fhl_config.read_settings()["connections"][saved["id"]]["config"]["api_key_env"]
+    assert env == f"FHL_CONNECTION_{saved['id'].upper()}_API_KEY" and store.keys[env] == "own-key"
+    connections.mutate({"id": saved["id"], "name": "Custom", "config": {**config, "auth": "none"}})
+    assert env not in store.keys
+    assert store.keys["OPENAI_API_KEY"] == "shared"
+
+
+def test_switching_a_connection_to_a_sign_in_keeps_a_key_another_profile_uses(store):
+    store.keys = {}
+    first = connections.mutate(
+        {"name": "First", "config": {"provider": providers.CHAT, "api_base": "https://example.test/v1"}}
+    )
+    env = connections.fhl_config.read_settings()["connections"][first["id"]]["config"]["api_key_env"]
+    connections.mutate(
+        {"name": "Second", "key": "shared-key", "config": {"provider": providers.CHAT, "api_key_env": env}}
+    )
+    connections.mutate(
+        {
+            "id": first["id"],
+            "name": "First",
+            "config": {"provider": providers.CHAT, "api_base": "https://example.test/v1", "auth": "none"},
+        }
+    )
+    assert store.keys[env] == "shared-key"

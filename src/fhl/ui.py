@@ -86,7 +86,7 @@ COMMAND_GROUPS = [
     (
         "Model",
         {
-            "/provider": "switch the saved connection: its provider, address and model",
+            "/provider": "switch the saved connection or add a ready built-in one: its provider, address and model",
             "/model": "switch the model",
             "/effort": "reasoning effort, among those the model takes",
             "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
@@ -3395,53 +3395,102 @@ class Interactive:
         return {k: self.agent.cfg.get(k) for k in PERMISSION_KEYS if k in self.agent.cfg}
 
     def choose_provider(self, arg: str = "") -> None:
-        """Switch this session and new sessions to another saved connection (its provider, address, key and model)."""
+        """Switch this session and new sessions to another saved connection, or save and switch to a built-in
+        preset (its provider, address, key and model)."""
         data = connections.overview()
         items, active = data["items"], data["active"]
-        if not items:
+        presets = [
+            p
+            for p in data.get("presets") or []
+            if not p.get("deployment")
+            and "{" not in (p["config"].get("api_base") or "")
+            and connections.credential(p["config"])["source"] in ("sign-in", "saved", "environment")
+        ]
+        if presets:
+            saved = []
+            for p in items:
+                provider, base, env, mode, gateway = connections.identity(p["config"])
+                # An automatic connection already using this credential covers its explicit preset.
+                source = p.get("credential", {}).get("source")
+                if mode == "auto" and source == "sign-in":
+                    mode = "chatgpt"
+                elif mode == "auto" and source in ("saved", "environment"):
+                    mode = "api_key"
+                saved.append((provider, base, env, mode, gateway))
+            presets = [p for p in presets if connections.identity(p["config"]) not in saved]
+            saved_names = {p["name"].casefold() for p in items}
+            for i, p in enumerate(presets):
+                if p["name"].casefold() in saved_names:
+                    kind = "API key" if p["config"].get("auth") == "api_key" else "built-in"
+                    presets[i] = {**p, "name": f"{p['name']} ({kind})"}
+        if not items and not presets:
             self.say("No saved connections yet: /login adds a service, or add one in config.json.", "dim")
             return
 
-        def describe(p: dict[str, Any]) -> str:
+        def describe(p: dict[str, Any], preset: bool = False) -> str:
             config = p["config"]
             provider = config.get("provider") or fhl_config.default_provider()
             model = config.get("model") or fhl_config.DEFAULT_MODELS.get(provider) or ""
             base = config.get("api_base") or providers.get(provider).api_base
-            return f"{model} · {base}" + (" · current" if p["id"] == active else "")
+            detail = " · ".join(part for part in (model, base) if part)
+            if p["id"] == active and not preset:
+                detail += " · current"
+            if preset:
+                detail += " · built-in"
+            return detail
 
+        saved_entries = [(p, False) for p in items]
+        preset_entries = [(p, True) for p in presets]
+        entries = saved_entries + preset_entries
         if arg:
-            matches = (
-                [p for p in items if p["id"] == arg]
-                or [p for p in items if p["name"] == arg]
-                or [p for p in items if p["name"].casefold() == arg.casefold()]
-            )
+            matches = []
+            for candidates in (saved_entries, preset_entries):
+                matches = (
+                    [entry for entry in candidates if entry[0]["id"] == arg]
+                    or [entry for entry in candidates if entry[0]["name"] == arg]
+                    or [entry for entry in candidates if entry[0]["name"].casefold() == arg.casefold()]
+                )
+                if matches:
+                    break
             if not matches:
+                names = ", ".join(repr(p["name"]) for p, _ in entries)
                 self.say(
-                    f"No saved connection named {arg!r}. Saved: " + ", ".join(repr(p["name"]) for p in items) + ".",
-                    "err",
+                    f"No connection named {arg!r}. Available: {names}. Use /login to set up other services.", "err"
                 )
                 return
             if len(matches) > 1:
                 self.say(
                     f"More than one connection matches {arg!r}; use its ID: "
-                    + ", ".join(f"{p['id']} ({p['name']})" for p in matches),
+                    + ", ".join(f"{p['id']} ({p['name']})" for p, _ in matches),
                     "err",
                 )
                 return
-            item = matches[0]
+            item, preset = matches[0]
         else:
             pick = self.select(
                 "Provider",
-                [(p["name"], describe(p)) for p in items],
+                [(p["name"], describe(p, is_preset)) for p, is_preset in entries],
                 initial=next((i for i, p in enumerate(items) if p["id"] == active), 0),
                 subtitle="New sessions use it, and this conversation switches with it",
             )
             if pick is None:
                 return
-            item = items[pick]
-        cid = item["id"]
+            item, preset = entries[pick]
         try:
-            connections.mutate({"operation": "activate", "id": cid})
+            if preset:
+                cid = str(
+                    connections.mutate(
+                        {
+                            "operation": "save",
+                            "name": item["name"],
+                            "config": item["config"],
+                            "default": True,
+                        }
+                    )["id"]
+                )
+            else:
+                cid = item["id"]
+                connections.mutate({"operation": "activate", "id": cid})
         except connections.ConnectionRequestError as exc:
             self.say(str(exc), "err")
             return
@@ -3460,8 +3509,8 @@ class Interactive:
                     "transcript was converted and earlier reasoning left out.",
                     "dim",
                 )
-        keys = (*fhl_config.CONNECTION_SETTINGS, "model_defaults", "connection_id")
-        for key in (*fhl_config.CONNECTION_SETTINGS, "model_defaults"):
+        keys = (*fhl_config.CONNECTION_SETTINGS, "accounts", "model_defaults", "connection_id")
+        for key in keys:
             self.agent.cfg.pop(key, None)
         for key in keys:
             if key in target:
@@ -3469,7 +3518,7 @@ class Interactive:
         self.agent.cfg["connection_id"] = cid
         path = sessionconfig.path(self.dir)
         cfg = json.loads(path.read_text(encoding="utf-8"))
-        for key in (*fhl_config.CONNECTION_SETTINGS, "model_defaults"):
+        for key in keys:
             cfg.pop(key, None)
         for key in keys:
             if key in target:

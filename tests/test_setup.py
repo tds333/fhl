@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 import pytest
-from fakes import FakeResponses, call, meta, say
+from fakes import FakeResponses, call, meta, say, signed_in_store
 from repl_driver import Driver, wait_until
 
 from fhl import cli, session
@@ -55,6 +55,18 @@ def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(t
     assert cli.main(["--provider", "anthropic", "run", "say hi"]) == 2
     assert "fhl login anthropic" in capsys.readouterr().err
     assert not list(session.sessions_dir().iterdir())  # no session is left behind
+
+
+def test_a_chatgpt_sign_in_covers_the_openai_preset_without_an_api_key(isolated_home):
+    problem = fhl_config.credentials_problem({"provider": "openai-responses", "auth": "chatgpt"})
+    assert problem is not None and "Not signed in with ChatGPT" in problem
+    signed_in_store(isolated_home)
+    assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "chatgpt"}) is None
+    assert fhl_config.credentials_problem({"provider": "openai-responses"}) is None
+    assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "auto"}) is None
+    # an API-key session still asks for its key, even while a sign-in exists
+    problem = fhl_config.credentials_problem({"provider": "openai-responses", "auth": "api_key"})
+    assert problem is not None and "OPENAI_API_KEY" in problem
 
 
 def test_a_gateway_or_a_local_server_needs_no_credentials():
