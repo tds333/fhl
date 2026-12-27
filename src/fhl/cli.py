@@ -638,6 +638,7 @@ def run_print(
     *,
     cont: bool = False,
     resume: str | None = None,
+    fork: bool = False,
 ) -> int:
     """Headless: one task, activity on stderr, the model's final reply on stdout. With *cont* or *resume* the
     task is the next message of an earlier session; `-` reads the task from standard input."""
@@ -665,6 +666,10 @@ def run_print(
             d = found[0]["path"]
         else:
             print("No earlier session in this directory; starting a new one.", file=sys.stderr)
+    if d is not None and fork:  # --fork: go on in a copy; the session picked stays as it was
+        before = d.name
+        d = session.fork(d)
+        print(f"Forked {before} into {d.name}.", file=sys.stderr)
     console = Console(stderr=True, highlight=False)
     json_out = sys.stdout if as_json else None
     if d is not None:
@@ -1607,7 +1612,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse(parser, rest)
     args.first = first
     if args.command == "run":
-        if args.task is not None:
+        if args.task is not None or first is not None:
             parser.error("give the task once")
         args.task = args.run_task
         args.command = None
@@ -1653,7 +1658,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
     if args.task is not None:
-        return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume)
+        return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume, fork=args.fork)
     return run_interactive(cwd, args, overrides)
 
 

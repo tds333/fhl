@@ -651,24 +651,34 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
 def test_run_command_is_print_mode(monkeypatch, capsys):
     seen = {}
 
-    def run_print(task, cwd, overrides, as_json=False, *, cont=False, resume=None):
-        seen.update(task=task, overrides=overrides, as_json=as_json, cont=cont, resume=resume)
+    def run_print(task, cwd, overrides, as_json=False, *, cont=False, resume=None, fork=False):
+        seen.update(task=task, overrides=overrides, as_json=as_json, cont=cont, resume=resume, fork=fork)
         return 6
 
     monkeypatch.setattr(cli, "run_print", run_print)
-    monkeypatch.chdir(Path.cwd())
     assert cli.main(["run", "hello", "--model", "m", "--json", "-c"]) == 6
-    assert seen == {"task": "hello", "overrides": {"model": "m"}, "as_json": True, "cont": True, "resume": None}
+    assert seen == {
+        "task": "hello",
+        "overrides": {"model": "m"},
+        "as_json": True,
+        "cont": True,
+        "resume": None,
+        "fork": False,
+    }
 
     assert cli.main(["--model", "before", "run", "again"]) == 6
     assert seen["task"] == "again" and seen["overrides"] == {"model": "before"}
 
     # The task is given once, whether after -p or as `run TASK`.
-    with pytest.raises(SystemExit):
-        cli.main(["-p", "one", "run", "two"])
-    with pytest.raises(SystemExit):
-        cli.main(["run"])
-    assert "give the task once" in capsys.readouterr().err
+    cases = [
+        (["-p", "one", "run", "two"], "give the task once"),
+        (["hello", "run", "two"], "give the task once"),
+        (["run"], "the following arguments are required: TASK"),
+    ]
+    for argv, message in cases:
+        with pytest.raises(SystemExit):
+            cli.main(argv)
+        assert message in capsys.readouterr().err
 
 
 def test_doctor_verbose_says_when_there_are_no_personal_instructions(tmp_path, monkeypatch, capsys):
@@ -1016,9 +1026,11 @@ def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys
     resumed_dir.mkdir()
     monkeypatch.setattr(session, "find", lambda prefix: resumed_dir)
     seen = []
+    seen_dirs = []
 
     def headless(d, **kwargs):
         seen.append(kwargs)
+        seen_dirs.append(d)
         return 0, "summary"
 
     monkeypatch.setattr(ui_module, "run_headless", headless)
@@ -1026,6 +1038,13 @@ def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys
     err = capsys.readouterr().err
     assert "--provider" in err and "Ignored for a resumed session" in err
     assert seen[0]["overrides"] == {"model": "m"}
+
+    branch = tmp_path / "branched"
+    monkeypatch.setattr(session, "fork", lambda d: branch)
+    assert cli.run_print("hello", tmp_path, {}, resume="r", fork=True) == 0
+    err = capsys.readouterr().err
+    assert f"Forked {resumed_dir.name} into {branch.name}." in err
+    assert seen_dirs[-1] == branch
 
 
 def test_parse_mcp_non_add_action_and_returns_full_parse():

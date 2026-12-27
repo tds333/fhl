@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `fhl run TASK` runs one task without the interactive UI, with activity on stderr and the final
+  summary on stdout; `fhl -p` stays as an alias.
+
 ## 0.7.0 - 2026-12-26
 
 ### Added
@@ -7,7 +14,7 @@
 - `disabled_skills` in `~/.config/fhl/config.json` hides skills by name from the model's context and the `/`
   commands; each new session copies the list into its `session_config.json`, where editing it changes that session
   only.
-- `/subagent` is a bundled skill that delegates work to a fresh headless `fhl run` process.
+- `/subagent` is a bundled skill that delegates work to a fresh headless `fhl -p` process.
 - `/fhl-config` is a bundled skill that helps with settings in `~/.config/fhl/config.json` and points to the
   `docs/config.md` reference.
 - `fhl skills --sync` copies the bundled skills into `$FHL_DATA_HOME/skills/` and exits.
@@ -67,7 +74,7 @@
 ### Removed
 
 - `fhl acp`, the session MCP bridge used by ACP clients, and the ACP-only programmatic controller were removed.
-  Interactive sessions, headless `fhl run`, and configured MCP servers are unchanged.
+  Interactive sessions, headless `fhl -p`, and configured MCP servers are unchanged.
 
 ## 0.5.0 - 2026-12-24
 
