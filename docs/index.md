@@ -30,7 +30,6 @@ uv tool install --upgrade fhl
 - [Running fhl in a container](https://tds333.github.io/fhl/container/): a sandbox for untrusted repositories
 - [CI](https://tds333.github.io/fhl/ci/): what the test and release workflows run
 - [Changelog](https://tds333.github.io/fhl/changelog/): release history
-- FreeHand-Lite is a TUI-only spin-off from [FreeHand](https://github.com/microsoft/FreeHand).
 
 ## Development
 
@@ -40,8 +39,3 @@ Use the make commands; `make help` lists them.
 make install
 make test
 ```
-
-
-## License
-
-MIT

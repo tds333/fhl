@@ -1,5 +1,10 @@
 # Third-party notices
 
+## FreeHand
+
+fhl is a TUI-only spin-off from FreeHand (Microsoft):
+https://github.com/microsoft/FreeHand
+
 ## models.dev catalog data
 
 `src/fhl/data/model-metadata.json` is derived from the models.dev catalog
