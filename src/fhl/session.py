@@ -169,9 +169,13 @@ def all_sessions() -> list[dict[str, Any]]:
     return sorted((s for s in found if s.get("turns") or s.get("has_messages")), key=lambda s: s["asked"], reverse=True)
 
 
-def find(prefix: str) -> Path | None:
+def matching_sessions(prefix: str) -> list[Path]:
     root = sessions_dir()
-    matches = [d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)] if root.is_dir() else []
+    return [d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)] if root.is_dir() else []
+
+
+def find(prefix: str) -> Path | None:
+    matches = matching_sessions(prefix)
     return matches[0] if len(matches) == 1 else None
 
 
@@ -359,6 +363,18 @@ def clean_title(reply: str) -> str:
     return line.rstrip(".。!！").strip()[:80]
 
 
+def apply_run_overrides(config: dict[str, Any], overrides: dict[str, Any]) -> None:
+    """Apply --model and --effort to a resumed session for this run. A new model brings its own context window and
+    output limits, as /model and a new session give it; repeating the saved model keeps the session's settings."""
+    if not overrides:
+        return
+    model = overrides.get("model")
+    previous = config.get("model")
+    if model and str(model) != previous:
+        config.update(fhl_config.model_changes({**config, **overrides}, str(model), previous_model=previous))
+    config.update(overrides)
+
+
 def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     """The whole session as Markdown, from its journal: every message, command, output, patch and context edit,
     including what the model later removed from its own context."""
@@ -383,15 +399,7 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     from fhl import export
 
     known = export._known_calls(d)
-    try:
-        lines = (d / "log" / "journal.jsonl").read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        lines = []
-    for raw in lines:
-        try:
-            ev = json.loads(raw)
-        except ValueError:
-            continue
+    for ev in export.after_rewinds(export.journal(d)):
         kind = ev.get("kind")
         if open_console and kind in ("user", "assistant", "tool_call", "transcript_edit", "interrupt"):
             out += [fence, ""]

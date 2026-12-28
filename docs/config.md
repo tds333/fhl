@@ -30,7 +30,7 @@ replaced by defaults and never written over.
 |---|---|---|---|
 | `provider` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API of new sessions; `--provider` overrides it for one |
 | `model` | a model name | `deepseek-v4.1-flash` for the default OpenCode services, `gpt-6.1-sol` for OpenAI Responses, or `claude-opus-5-5` with `anthropic` | written by `/model`; `--model` overrides it |
-| `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` | `high` | `none` turns thinking off where the model allows it; written by `/effort`; `--effort` overrides it |
+| `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max`, `persistent` | `high` | `none` turns thinking off where the model allows it; `persistent` is the opt-in long-running mode; written by `/effort`; `--effort` overrides it |
 | `service_tier` | a tier name or `null` | none | `openai-responses` only: explicit processing tier; unset omits it |
 | `api_base` | a URL | the provider's own | final API URL (no redirects); OpenAI URLs include `/v1` |
 | `api_key_env` | a variable name | the provider's own, at its own address | which key signs requests (see below) |
@@ -121,6 +121,11 @@ For providers with an effort field, fhl sends the selected `reasoning_effort` un
 upgrade or downgrade levels to fit a model. An unsupported level can return a provider error; choose a supported
 level explicitly. Provider-specific field names still differ. Models with only a thinking on/off switch do not
 have a numeric or named effort control. For Chat Completions, `request_extra` remains an explicit wire override.
+
+For `gpt-6.3-astra` on the OpenAI Responses API with an API key, `persistent` runs a task for up to 24 hours and
+may cost substantially more. It sends the hosted clock and a 24-hour deadline instead of `reasoning.effort`; tool
+continuations replay the original cutoff. It is not supported with a ChatGPT sign-in, a gateway, or a custom
+endpoint. Switch back with `/effort high`.
 
 ### Progress updates
 
@@ -252,8 +257,8 @@ fhl has no sandbox: commands run with your account's permissions. See the
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `shell_environment_policy` | object | inherit all | subprocess env policy: `inherit` (`all`/`core`/`none`), `ignore_default_excludes` (`false` scrubs `*KEY*`/`*SECRET*`/`*TOKEN*`), `exclude`, `include_only`, `set` |
-| `hooks` | `{"<event>": [...]}` | none | user-only lifecycle hooks (`on_session_start`, `pre_bash`, `post_bash`, `post_turn`); non-zero `pre_bash` blocks the command |
-| `model_catalog_url` | URL or `null` | `https://models.dev/api.json` | catalog used by `fhl models --sync` for context windows and pricing; `null` disables sync |
+| `hooks` | `{"<event>": [...]}` | none | user-only lifecycle hooks (`on_session_start`, `on_session_end`, `pre_bash`, `post_bash`, `post_turn`); non-zero `pre_bash` blocks the command |
+| `model_catalog_url` | URL or `null` | `https://models.dev/api.json` | catalog read in the background at terminal start (when a day old) and by `fhl models --sync` for context windows and pricing; `null` disables both |
 | `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md`, `.agents/AGENTS.md` and project skills are loaded |
 | `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence, and `.agents/AGENTS.md` is read after these) |
 | `disabled_skills` | list of skill names | `[]` | skills left out of the model's context and the `/` commands (case-insensitive; the files stay where they are); copied into each new session's `session_config.json`, where editing it changes that session only |
@@ -275,6 +280,7 @@ See [Trust and permissions](usage.md#trust-and-permissions).
 | `context_bar` | `line`, `wide`, `block` | `wide` | the shape of the context bar in the footer |
 | `notify` | `bell`, `system`, `off` | `bell` | what happens when a turn longer than 30 seconds ends |
 | `session_titles` | `auto`, `off` | `auto` | `auto` names a session after its first exchange, with one small call to its model (low effort, not counted in its cost); `off` keeps the first line of your first message. A name you give is never replaced |
+| `update_check` | `true`, `false` | `true` | terminal only: says at the start of a session when a newer release exists; `false` never checks |
 
 ## A session's own `session_config.json`
 
@@ -306,10 +312,14 @@ numbers and usage totals remain cumulative. `max_cost_usd` still limits the tota
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | API keys; any other name can be set with `api_key_env` |
 | `VISUAL`, `EDITOR` | the editor `/context` and Ctrl-G open |
 | `FHL_INSTALL_SPEC` | for `install.sh`: what to install instead of the GitHub source, such as a local checkout |
+| `FHL_NO_UPDATE_CHECK` | set to `1`: no update check and no notice, whatever `update_check` says |
 
 An entry of `mcp_servers` is `{"command": "...", "args": [...], "env": {...}}` for a server started as a process,
 or `{"url": "...", "headers": {...}}` for one over HTTP. `${NAME}` in `env` and `headers` values is read from the
-environment at each call.
+environment at each call. An HTTP server that asks for OAuth needs no header: the first call that gets a `401`
+opens the browser (or prints the link), and the token is stored under `$FHL_DATA_HOME/mcp-oauth.json` (mode 0600)
+and renewed by itself. `fhl mcp login NAME` signs in on request and `fhl mcp logout NAME` forgets it;
+`FHL_MCP_AUTOLOGIN=0` disables the automatic sign-in.
 
 ## There is no project configuration
 

@@ -19,7 +19,7 @@ import threading
 import time
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 from rich import box
 from rich._loop import loop_first
@@ -50,12 +50,13 @@ from fhl import (
     meter,
     session,
     style,
+    updates,
 )
 from fhl import config as fhl_config
 from fhl.runtime import auth, providers, sessionconfig
-from fhl.runtime.agent import Agent, Cancelled, SessionBusy, image_part, plan_signs
+from fhl.runtime.agent import PRICING, Agent, Cancelled, SessionBusy, base_model, cached_pricing, image_part, plan_signs
 from fhl.runtime.workdir import resolve_workdir
-from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots
+from fhl.snapshots import SnapshotConflict, SnapshotError, Snapshots, warm_async
 lazy from fhl import inputs, tui
 lazy from fhl.terminal_theme import TerminalTheme
 
@@ -1810,7 +1811,14 @@ class Interactive:
         if first and self.setup_due:
             self.prefill = first
 
-    def open(self, session_dir: Path) -> None:
+    def end_session(self) -> None:
+        hooks.run_event("on_session_end", {"session": self.dir.name, "cwd": str(self.cwd)}, cwd=self.cwd)
+
+    def open(self, session_dir: Path, *, cwd: Path | None = None) -> None:
+        if hasattr(self, "dir"):
+            self.end_session()
+        if cwd is not None:
+            self.cwd = cwd
         self.dir = session_dir
         self.agent = Agent(session_dir)
         self.agent.log_to_stderr = False
@@ -1824,6 +1832,8 @@ class Interactive:
         self.renderer.workdir = workdir
         self.renderer.server = urlparse_host(self.agent.cfg.get("api_base"))
         self.snaps = Snapshots(session_dir, workdir)
+        if self.fresh and self.trusted():
+            warm_async(self.snaps.workdir)
         self.snap_warned = False
         self._said, self._said_at = "", -1  # the reply being streamed, and the items before it
 
@@ -1908,7 +1918,7 @@ class Interactive:
 
     def terminal_appearance(self, name: str) -> None:
         if self.theme_setting not in style.PALETTES:
-            style._asked[:] = [name]
+            style.terminal_background = name
             self.apply_theme(name)
 
     # ---- what the input area shows ---------------------------------------------------------------------------------- #
@@ -2182,6 +2192,11 @@ class Interactive:
             sys.stdout.write("\x1b[?1049h")  # the alternate screen, left once at the end
             sys.stdout.flush()
         self.banner()
+        available = updates.notice()
+        if available:
+            self.renderer.notice(available)
+        updates.check_later()
+        fhl_config.sync_catalog_later()
         self.refresh_models_later()
         if connections.saved_models(self.agent.cfg) is None:
             warm_models(self.agent.cfg)  # /model and Alt-P then open at once
@@ -2193,7 +2208,10 @@ class Interactive:
             # Replies can arrive between prompts too; cooked mode would echo them into the conversation.
             with self.pt_input.raw_mode():
                 try:
-                    self.terminal_theme.set_auto(self.theme_setting not in style.PALETTES)
+                    if self.theme_setting not in style.PALETTES:
+                        self.terminal_theme.set_auto(True)
+                        # A late OSC 11 reply must go through the parser, where it cannot cancel a picker.
+                        self.terminal_theme.refresh()
                     return self.loop(patch_stdout)
                 finally:
                     self.terminal_theme.close()
@@ -2208,6 +2226,7 @@ class Interactive:
                     sys.stdout.write(tui.MARKS.sub("", line.rsplit("\r", 1)[-1]) + "\x1b[0m\n")
                 sys.stdout.flush()
                 Console(highlight=False).print(Text(self.goodbye(), style="dim"), soft_wrap=True)
+            self.end_session()
 
     def goodbye(self) -> str:
         """The line left in the terminal: what the session used, and how to come back to it."""
@@ -2627,11 +2646,11 @@ class Interactive:
                 self.snaps.finish(commit, commit)
 
         # the snapshot of the files is taken while the model is first called: commands wait for it, the model does not
-        ready = self.snaps.checkpoint_async(
+        gate = self.snaps.checkpoint_async(
             tui.fit((asked.strip().splitlines() or [""])[0], 80), record, after=self._last_snap
         )
-        self._last_snap = ready
-        self.agent.tools_gate = ready
+        ready = self._last_snap = cast(threading.Event, getattr(gate, "done", gate))
+        self.agent.tools_gate = gate
         parts = []
         for _, data in images or []:
             export.store_image(self.dir, data)
@@ -2690,7 +2709,7 @@ class Interactive:
             self.finish_snapshot()
         else:
             finish_text()
-        if self.snaps.disabled and not self.snap_warned:
+        if self.snaps.disabled and (getattr(gate, "expired", False) or not self.snap_warned):
             self.renderer.notice(self.snaps.disabled, "warn")
             self.snap_warned = True
         self.wait_stage()  # a context edit just before the end plays out first
@@ -2857,7 +2876,7 @@ class Interactive:
         text = shown[pick]["text"]
         cut = self.cut_point(record, text, sum(1 for f in firsts[:pick] if f == firsts[pick]))
         changes: list[tuple[str, str]] = []
-        if record and record.get("commit") and not self.snaps.disabled:
+        if record and record.get("commit") and not self.snaps.disabled and self.snaps.has_checkpoint(record["commit"]):
             try:
                 changes = self.snaps.changes_since(record["commit"])
             except SnapshotError:
@@ -2888,17 +2907,17 @@ class Interactive:
         if "code" in what and record:
             try:
                 try:
-                    self.snaps.restore_to(record["commit"])
+                    self.snaps.restore_to(record["commit"], require_end=True)
                 except SnapshotConflict as exc:
                     if not self.overwrite_ok(exc):
                         return
-                    self.snaps.restore_to(record["commit"], force=True)
+                    self.snaps.restore_to(record["commit"], require_end=True, force=True)
             except SnapshotError as exc:
                 self.say(f"The files could not be restored: {exc}", "err")
                 return
         restoring_conversation = "conversation" in what and cut is not None
         if restoring_conversation:
-            self.agent.items = self.agent.items[:cut]
+            self.agent.cut_items(cut)
             self.agent.save_transcript()
             self.agent.journal("rewind", users=pick)
             self.agent.save_meta()
@@ -3149,18 +3168,25 @@ class Interactive:
                 if models:
                     cache = fhl_config.models_cache()
                     api_base = model_api_base(self.agent.cfg)
-                    rows = [(model_label(m, self.agent.cfg, cache), "current" if m == current else "") for m in models]
+                    prices = standard_prices(models, api_base=api_base)
+                    rows = [(model_label(m, self.agent.cfg, cache), price_hint(prices.get(m))) for m in models]
+                    if current in models:
+                        i = models.index(current)
+                        rows[i] = (rows[i][0], (rows[i][1] + "  current").strip())
                     # IDs and display names both select a listed row, so neither is "a name the service did not list".
                     known_names = list(models)
                     for m in models:
                         name = fhl_config.model_name(m, api_base=api_base, cache=cache)
                         if name != m:
                             known_names.append(name)
+                    subtitle = "Used for this session and new ones · type a name the list does not have to use it"
+                    if prices:
+                        subtitle += "\nStandard USD / 1M tokens · read/write = cache"
                     pick = self.select(
                         "Model",
                         rows,
                         initial=models.index(current) if current in models else 0,
-                        subtitle="Used for this session and new ones · type a name the list does not have to use it",
+                        subtitle=subtitle,
                         typed=("Use “{}”", "a name the service did not list"),
                         known=known_names,
                     )
@@ -3996,10 +4022,10 @@ class Interactive:
                             self.say(f"Not deleted: {exc}", "err")
                 continue
             chosen = found[pick]
-            self.open(chosen["path"])
-            self.forget_inputs()
             where = Path(str(chosen.get("cwd") or self.cwd))
             moved = where != self.cwd and where.is_dir()
+            self.open(chosen["path"], cwd=where if moved else self.cwd)
+            self.forget_inputs()
             if moved:  # its folder: commands and @ files are there
                 self.cwd = where
                 if self.prompt is not None:
@@ -4095,6 +4121,30 @@ def list_models(cfg: dict[str, Any]) -> list[str]:
     with _models_lock:
         _models_seen[models_key(cfg)] = (time.time(), list(got))
     return got
+
+
+def standard_prices(models: list[str], *, api_base: str | None = None) -> dict[str, list[str]]:
+    """Reference prices, not a connection's negotiated rate; read the synced catalog once per picker."""
+    fields = ("input", "cached_input", "cache_write", "output")
+
+    def amount(value: Any) -> str:
+        if type(value) not in (float, int) or not 0 <= value < 1e300:
+            return "—"
+        return f"${value * 1e6:.6g}"
+
+    result = {}
+    for model in models:
+        rate = PRICING.get(base_model(model)) or cached_pricing(model, api_base=api_base)
+        if rate:
+            result[model] = [amount(rate.get(key)) for key in fields]
+    return result
+
+
+def price_hint(prices: list[str] | None) -> str:
+    if not prices:
+        return ""
+    inp, read, write, out = prices
+    return f"in {inp}  read {read}  write {write}  out {out}"
 
 
 def effort_label(effort: Any, offered: list[str]) -> str:
@@ -4358,33 +4408,47 @@ def run_headless(
         agent.interrupted()
         agent.finish("interrupted", "interrupted by the user")
 
+    def startup_error(problem: str, code: str) -> tuple[int, str]:
+        console.print(Text(problem))
+        if json_out is not None:
+            renderer.emit(
+                {
+                    "type": "result",
+                    "status": "error",
+                    "summary": problem,
+                    "session": str(session_dir),
+                    "error_code": code,
+                }
+            )
+        return 2, ""
+
     try:
         if message is None:
             rc = agent.run()
             status, summary = str(agent.meta["status"]), agent.meta.get("finish_summary")
         else:
             agent.start()
-            agent.cfg.update(overrides or {})
+            session.apply_run_overrides(agent.cfg, overrides or {})
             problem = fhl_config.credentials_problem(agent.cfg)
             if problem:
-                console.print(Text(problem))
-                if json_out is not None:
-                    renderer.emit(
-                        {"type": "result", "status": "error", "summary": problem, "session": str(session_dir)}
-                    )
-                return 2, ""
+                return startup_error(problem, "credentials")
             # a skill that is a message is sent as the note it stands for, as the terminal sends it
             trusted = agent.cfg.get("project_instructions", True) is not False
             message = commands.expand(workdir, message, project=trusted, taken=COMMANDS, cfg=agent.cfg) or message
             # leaves the session idle, for the next message
             status, summary = agent.submit(message, on_cancel=stopped, interactive=False)
             rc = 1 if status in ("error", "stopped_usage_limit") else 0
+    except SessionBusy as exc:
+        return startup_error(str(exc), "session_busy")
     except KeyboardInterrupt:
         if not tidied:
             stopped()
-        return 130, ""
-    renderer.settle()
-    renderer.close_line()
+        if json_out is None:
+            return 130, ""
+        rc, status, summary = 130, "interrupted", agent.meta["finish_summary"]
+    else:
+        renderer.settle()
+        renderer.close_line()
     meta = agent.meta
     if json_out is not None:
         renderer.emit(

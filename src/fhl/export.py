@@ -95,17 +95,33 @@ def _known_calls(d: Path) -> dict[str, Any]:
     return out
 
 
-def timeline(d: Path, events: Iterable[dict[str, Any]] | None = None, first: int = 0) -> Iterator[dict[str, Any]]:
+def timeline(
+    d: Path, events: Iterable[dict[str, Any]] | None = None, first: int = 0, *, image_offset: int | None = None
+) -> Iterator[dict[str, Any]]:
     """Entries: user, shared, assistant, reasoning, bash, apply_patch, view_image, finish, edit, interrupt, refusal,
-    changes, step, turn_end. A rewind (Esc Esc) takes back everything from the message it went back before."""
+    changes, step, turn_end. A rewind (Esc Esc) takes back everything from the message it went back before.
+    Pass the number of images preceding this page as image_offset to include attachment paths."""
+    entries = _timeline(d, journal(d) if events is None else events)
+    if image_offset is not None:
+        entries = _with_pictures(d, entries, image_offset)
+    yield from after_rewinds(entries, first)
+
+
+def after_rewinds(entries: Iterable[dict[str, Any]], first: int = 0) -> Iterator[dict[str, Any]]:
+    """Apply the same turn boundaries to raw journal events and rendered timeline entries."""
     out: list[dict[str, Any]] = []
-    for e in _timeline(d, journal(d) if events is None else events):
-        if e["kind"] != "rewind":
-            out.append(e)
+    starts: list[int] = []
+    for e in entries:
+        kind = e.get("kind")
+        if kind == "rewind":
+            n = max(0, int(e.get("users") or 0) - first)
+            if n < len(starts):
+                del out[starts[n] :]
+                del starts[n:]
             continue
-        starts = [i for i, x in enumerate(out) if x["kind"] == "user" and not x.get("queued")]
-        n = max(0, int(e.get("users") or 0) - first)
-        del out[starts[n] if n < len(starts) else len(out) :]
+        if kind == "user" and not e.get("queued") and not e.get("context_only"):
+            starts.append(len(out))
+        out.append(e)
     yield from out
 
 
@@ -121,14 +137,15 @@ def _timeline(d: Path, events: Iterable[dict[str, Any]]) -> Iterator[dict[str, A
             pending = None
         if kind == "user":
             text = str(ev.get("text", ""))
+            images = int(ev.get("images") or 0)
             if ev.get("context_only"):
-                yield {"kind": "shared", "text": text}
+                yield {"kind": "shared", "text": text, "images": images}
             else:
                 yield {
                     "kind": "user",
                     "text": user_text(text),
                     "queued": bool(ev.get("queued")),
-                    "images": int(ev.get("images") or 0),
+                    "images": images,
                     "ts": ev.get("ts"),
                 }
         elif kind == "assistant":
@@ -212,6 +229,20 @@ def bash_output(entry: dict[str, Any]) -> str:
     command = entry["args"].get("command")
     prefix = f"$ {command}\n" if isinstance(command, str) else None
     return text[len(prefix) :] if prefix and text.startswith(prefix) else text.split("\n", 1)[-1]
+
+
+def _with_pictures(d: Path, entries: Iterable[dict[str, Any]], image_offset: int) -> Iterator[dict[str, Any]]:
+    # A rewind keeps the original files. Bind by number before filtering: timestamps can coincide, and
+    # a missing file must not shift another message's attachment into its place.
+    images = {int(p.stem): p for p in stored_images(d) if p.stem.isdecimal()}
+    number = image_offset + 1
+    for e in entries:
+        if e["kind"] in ("user", "shared"):
+            end = number + int(e.get("images") or 0)
+            if e["kind"] == "user":
+                e["pictures"] = [images[i] for i in range(number, end) if i in images]
+            number = end
+        yield e
 
 
 def stored_images(d: Path) -> list[Path]:
@@ -337,7 +368,6 @@ def export_html(d: Path) -> str:
     except OSError, ValueError:
         cfg = {}
     title = s.get("title") or d.name
-    images = iter(stored_images(d))
     cwd = Path(str(s.get("cwd") or "/"))
 
     def rel(path: str) -> str:
@@ -345,10 +375,10 @@ def export_html(d: Path) -> str:
         return str(p.relative_to(cwd)) if p.is_absolute() and p.is_relative_to(cwd) else path
 
     out: list[str] = []
-    for e in timeline(d):
+    for e in timeline(d, image_offset=0):
         k = e["kind"]
         if k == "user":
-            pics = "".join(_img(p) for p in [next(images, None) for _ in range(e["images"])] if p)
+            pics = "".join(_img(p) for p in e["pictures"])
             label = "You" + (" · sent while the model worked" if e.get("queued") else "")
             out.append(
                 f'<div class="entry"><div class="label">{label}</div><div class="you">{html.escape(e["text"])}'

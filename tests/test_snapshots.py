@@ -11,7 +11,7 @@ from repl_driver import Driver, wait_question, wait_until
 
 from fhl import config as fhl_config
 from fhl import session
-from fhl.snapshots import SnapshotConflict, Snapshots, ignores_case
+from fhl.snapshots import SnapshotBlocked, SnapshotConflict, SnapshotError, Snapshots, ignores_case
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -350,6 +350,7 @@ def turns(tmp_path, files):
     work.mkdir()
     sess.mkdir(parents=True)
     for path, text in files.items():
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_text(text)
     snaps = Snapshots(sess, work)
 
@@ -367,6 +368,16 @@ def turns(tmp_path, files):
 
 
 LINES = "".join(f"line {i}\n" for i in range(1, 9))
+
+
+def test_a_checkpoint_dropped_by_undo_cannot_be_restored(tmp_path):
+    work, snaps, turn = turns(tmp_path, {"a.txt": "a0\n"})
+    c1 = turn("turn 1", {"a.txt": "a1\n"})
+    snaps.undo()
+    (work / "a.txt").write_text("later edit\n")
+    with pytest.raises(SnapshotError, match="no longer in this session"):
+        snaps.restore_to(c1)
+    assert (work / "a.txt").read_text() == "later edit\n"
 
 
 def test_rewind_takes_back_only_the_turns_lines_and_keeps_edits_made_between_them(tmp_path):
@@ -507,3 +518,227 @@ def test_a_file_the_person_already_put_back_is_left_alone(tmp_path):
     c1 = turn("turn 1", {"a.txt": "a1\n"})
     (work / "a.txt").write_text("a0\n")
     assert snaps.restore_to(c1, require_end=True) == []
+
+
+@pytest.mark.parametrize("path, ignore", [("foo/notes.txt", ""), ("foo/build.log", "*.log\n"), ("foo", "foo\n")])
+def test_undo_does_not_delete_what_now_sits_where_a_deleted_file_was(tmp_path, path, ignore):
+    work, snaps, turn = turns(tmp_path, {"foo": "original\n"})
+    c1 = turn("turn 1", {"foo": None})
+    if ignore:
+        (work / ".gitignore").write_text(ignore)
+    (work / path).parent.mkdir(exist_ok=True)
+    (work / path).write_text("mine\n")
+    for force in (False, True):
+        with pytest.raises(SnapshotBlocked) as stopped:
+            snaps.restore_to(c1, require_end=True, force=force)
+        assert stopped.value.paths == ["foo"] and "Move it somewhere else" in str(stopped.value)
+        assert (work / path).read_text() == "mine\n" and snaps.overwritten is None
+    (work / "foo").rename(work / "aside")
+    snaps.restore_to(c1, require_end=True)
+    assert (work / "foo").read_text() == "original\n"
+    assert (work / "aside" / Path(path).relative_to("foo")).read_text() == "mine\n"
+
+
+def test_undo_of_a_file_turned_into_a_folder_is_not_a_conflict(tmp_path):
+    work, snaps, _turn = turns(tmp_path, {"foo": "original\n"})
+    commit = snaps.checkpoint("turn 1")
+    (work / "foo").unlink()
+    (work / "foo").mkdir()
+    (work / "foo" / "a.txt").write_text("agent\n")
+    snaps.finish(commit, snaps.diff(commit, max_chars=0)["to"])
+    snaps.restore_to(commit, require_end=True)
+    assert (work / "foo").read_text() == "original\n"
+
+
+def test_undo_does_not_delete_an_empty_folder_where_a_deleted_file_was(tmp_path):
+    work, snaps, turn = turns(tmp_path, {"foo": "original\n"})
+    c1 = turn("turn 1", {"foo": None})
+    (work / "foo").mkdir()
+    with pytest.raises(SnapshotConflict) as stopped:
+        snaps.restore_to(c1, require_end=True)
+    assert stopped.value.paths == ["foo"]
+    assert (work / "foo").is_dir()
+    snaps.restore_to(c1, require_end=True, force=True)
+    assert (work / "foo").read_text() == "original\n"
+
+
+@pytest.mark.parametrize("rules", ["*.log\n", None])
+def test_undo_keeps_files_that_were_ignored_when_the_turn_started(tmp_path, rules):
+    work, snaps, turn = turns(tmp_path, {".gitignore": ".env\nnotes/\n", ".env": "KEY=1\n", "notes/todo.md": "mine\n"})
+    c1 = turn("change the rules", {".gitignore": rules, "new.txt": "agent\n"})
+    assert snaps.changes_since(c1) == [("M" if rules else "D", ".gitignore"), ("A", "new.txt")]
+    snaps.undo(require_end=True)
+    assert (work / ".gitignore").read_text() == ".env\nnotes/\n" and not (work / "new.txt").exists()
+    assert (work / ".env").read_text() == "KEY=1\n" and (work / "notes" / "todo.md").read_text() == "mine\n"
+
+
+def test_going_back_several_turns_restores_a_formerly_ignored_file_as_far_as_it_is_known(tmp_path):
+    work, snaps, turn = turns(tmp_path, {".gitignore": ".env\n", ".env": "KEY=1\n"})
+    c1 = turn("change the rules", {".gitignore": "*.log\n"})
+    turn("remove it", {".env": None})
+    snaps.restore_to(c1, require_end=True)
+    assert (work / ".gitignore").read_text() == ".env\n" and (work / ".env").read_text() == "KEY=1\n"
+
+
+def test_undo_without_a_recorded_turn_end_and_a_single_file_revert_keep_formerly_ignored_files(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "session").mkdir()
+    snaps = Snapshots(tmp_path / "session", work)
+    (work / ".gitignore").write_text(".env\n")
+    (work / ".env").write_text("KEY=1\n")
+    commit = snaps.checkpoint("change the rules")
+    assert commit
+    (work / ".gitignore").write_text("")
+    snaps.restore_paths(commit, [".env"])
+    assert (work / ".env").read_text() == "KEY=1\n"
+    snaps.undo()
+    assert (work / ".gitignore").read_text() == ".env\n" and (work / ".env").read_text() == "KEY=1\n"
+
+
+def test_undo_still_removes_new_files_beside_ignored_ones(tmp_path):
+    work, snaps, turn = turns(tmp_path, {".gitignore": "*.log\n", "logs/old.log": "mine\n"})
+    turn("add files", {".gitignore": "", "logs/new.txt": "agent\n", "logs/new.log": "agent\n"})
+    snaps.undo(require_end=True)
+    assert [p.name for p in (work / "logs").iterdir()] == ["old.log"]
+    assert (work / "logs" / "old.log").read_text() == "mine\n"
+
+
+def test_undo_keeps_the_files_of_a_repository_without_a_commit_whose_git_folder_was_removed(tmp_path):
+    work, snaps, _turn = turns(tmp_path, {"a.txt": "a\n", "inner/work.py": "mine\n"})
+    git(work / "inner", "init", "-q")
+    commit = snaps.checkpoint("remove .git")
+    (work / "inner" / ".git").rename(tmp_path / "removed")
+    snaps.finish(commit, snaps._commit("end"))
+    snaps.undo(require_end=True)
+    assert (work / "inner" / "work.py").read_text() == "mine\n"
+
+
+def test_checkpoint_wait_budget_starts_at_first_command_and_is_not_renewed(monkeypatch):
+    from types import SimpleNamespace
+
+    from fhl import snapshots
+
+    clock = [0.0]
+    replies = []
+    gate = snapshots.CheckpointGate(SimpleNamespace(), replies.append)
+    monkeypatch.setattr(snapshots, "time", SimpleNamespace(monotonic=lambda: clock[0], time=time.time))
+    clock[0] = 30.0
+    assert not gate.wait(0)
+    clock[0] += 1.99
+    assert not gate.wait(0)
+    clock[0] += 0.02
+    assert gate.wait(0) and gate.wait(0)
+    assert gate.expired and replies == [None]
+
+
+def test_slow_checkpoint_times_out_without_publishing(tmp_path, monkeypatch):
+    import threading
+
+    from fhl import snapshots
+
+    monkeypatch.setattr(snapshots, "TOOL_WAIT_S", 0.05)
+    work, session_dir = tmp_path / "work", session.sessions_dir() / "s1"
+    work.mkdir()
+    (session_dir / ".state").mkdir(parents=True)
+    (work / "a.txt").write_text("before\n")
+    snaps = snapshots.Snapshots(session_dir, work)
+    real = snaps.checkpoint
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(label):
+        started.set()
+        release.wait(10)
+        try:
+            return real(label)
+        finally:
+            finished.set()
+
+    snaps.checkpoint = slow
+    replies = []
+    gate = snaps.checkpoint_async("first", replies.append)
+    try:
+        assert started.wait(5)
+        assert gate.wait(5) and gate.expired
+        assert replies == [None]
+        assert snaps.disabled == snapshots.SKIPPED and snaps.entries() == []
+    finally:
+        release.set()
+        assert finished.wait(5)
+    assert snaps.entries() == []
+
+
+def test_warm_index_is_shared_but_only_send_decides_what_undo_restores(tmp_path):
+    from fhl import snapshots
+
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q")
+    session.set_trust(work, True)
+    (work / "note").write_text("draft")
+    (work / "local").write_text("before ignore")
+    (work / "gone").write_text("gone")
+    (work / "small").write_bytes(b"x" * 1_100_000)
+    (work / "large").write_text("temporary")
+    git(work, "add", "note")
+    original = (work / ".git" / "index").read_bytes()
+    d = tmp_path / "session"
+    d.mkdir()
+    snaps = Snapshots(d, work)
+    first = snapshots.warm_async(work)
+    second = snapshots.warm_async(work)
+    for worker in (first, second):
+        worker.join(10)
+        assert not worker.is_alive()
+    assert (snaps.git_dir / "warm-index").exists()
+    assert not snaps.index.exists() and not (snaps.git_dir / "index").exists()
+    assert not snaps._git("rev-parse", "--verify", "-q", "HEAD", check=False)
+    assert (work / ".git" / "index").read_bytes() == original
+    (work / "small").write_text("now small")
+    (work / "large").write_bytes(b"x" * 1_100_000)
+    (work / "note").write_text("typed before sending")
+    (work / "gone").unlink()
+    (work / "extra").write_text("new")
+    (work / ".gitignore").write_text("local\n")
+    commit = snaps.checkpoint("first turn")
+    assert commit and len(snaps.entries()) == 1
+    assert not (snaps.git_dir / "warm-index").exists()
+    paths = snaps._git("ls-tree", "-r", "--name-only", commit).splitlines()
+    assert set(paths) == {"note", "extra", ".gitignore", "small"}
+    (work / "note").write_text("model edit")
+    (work / "local").write_text("ignored")
+    snaps.undo()
+    assert (work / "note").read_text() == "typed before sending"
+    assert (work / "local").read_text() == "ignored" and not (work / "gone").exists()
+    snapshots.warm_async(work).join(10)
+    assert not (snaps.git_dir / "warm-index").exists()
+    assert (work / ".git" / "index").read_bytes() == original
+
+
+def test_warmup_requires_trust_and_skips_folders_containing_private_state(tmp_path):
+    from fhl import snapshots
+
+    work = tmp_path / "project"
+    work.mkdir()
+    for folder, trusted in [(work, None), (work, False), (tmp_path, True)]:
+        if trusted is not None:
+            session.set_trust(folder, trusted)
+        snapshots.warm_async(folder).join(10)
+        assert not snapshots.store_for(folder).exists()
+
+
+def test_new_terminal_session_warms_before_the_first_message(tmp_path):
+    from repl_driver import Driver, wait_until
+
+    work = tmp_path / "project"
+    work.mkdir()
+    session.set_trust(work, True)
+    (work / "draft").write_text("text")
+    fhl_config.save_setting("api_base", "http://127.0.0.1:1")
+    d = session.create(work, interactive=True)
+    drv = Driver(d, work)
+    try:
+        wait_until(lambda: (drv.app.snaps.git_dir / "warm-index").is_file(), what="preparing the project")
+        assert not drv.app.snaps.entries() and not drv.app.messages()
+    finally:
+        drv.quit()

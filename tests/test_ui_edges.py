@@ -297,7 +297,11 @@ def test_interactive_full_screen_init_and_run(tmp_path, monkeypatch):
         )
     )
     monkeypatch.setattr(app, "make_prompt", lambda: fake_prompt)
-    monkeypatch.setattr(ui, "TerminalTheme", lambda *a: SimpleNamespace(set_auto=lambda on: None, close=lambda: None))
+    monkeypatch.setattr(
+        ui,
+        "TerminalTheme",
+        lambda *a: SimpleNamespace(set_auto=lambda on: None, refresh=lambda: None, close=lambda: None),
+    )
     monkeypatch.setattr(ui.threading, "Thread", lambda *a, **k: SimpleNamespace(start=lambda: None))
     monkeypatch.setattr(app, "loop", lambda patch_stdout: 0)
     app.log.lines = ["\x1b[31mred\x1b[0m"]
@@ -1016,8 +1020,10 @@ def test_models_fetch_warm_diff_and_misc_helpers(tmp_path, monkeypatch):
 def _rewind_obj(tmp_path, monkeypatch, *, shown, records, items, snaps, answers, overwrite_ok=False):
     obj: Any = object.__new__(ui.Interactive)
     obj.dir = tmp_path
+    agent_items = list(items)
     obj.agent = SimpleNamespace(
-        items=list(items),
+        items=agent_items,
+        cut_items=lambda cut: agent_items.__delitem__(slice(cut, None)),
         notes=[],
         save_transcript=lambda: calls.append("save-transcript"),
         journal=lambda *a, **k: calls.append(("journal", a)),
@@ -1045,7 +1051,7 @@ def _rewind_obj(tmp_path, monkeypatch, *, shown, records, items, snaps, answers,
 def _snaps(changes=(), restore=None, conflict=False):
     calls = []
 
-    def restore_to(commit, force=False):
+    def restore_to(commit, require_end=False, force=False):
         calls.append(("restore", commit, force))
         if callable(restore):
             return restore(commit, force)
@@ -1059,6 +1065,7 @@ def _snaps(changes=(), restore=None, conflict=False):
     obj = SimpleNamespace(
         disabled=None,
         changes_since=changes_since,
+        has_checkpoint=lambda commit: True,
         restore_to=restore_to,
         calls=calls,
     )
@@ -1311,7 +1318,7 @@ def test_resume_actions_and_switching_sessions(tmp_path, monkeypatch):
     said = []
     obj.say = lambda text, style_="": said.append(text)
     obj.ask = lambda *a, **k: "Renamed"
-    obj.open = lambda path: None
+    obj.open = lambda path, **kwargs: None
     obj.forget_inputs = lambda: None
     obj.start_over = lambda: None
     answers = [
@@ -1345,7 +1352,7 @@ def test_resume_actions_and_switching_sessions(tmp_path, monkeypatch):
     obj2.say = lambda text, style_="": said.append(text)
     obj2.select = lambda *a, **k: 0
     opened = []
-    obj2.open = lambda path: opened.append(path)
+    obj2.open = lambda path, **kwargs: opened.append(path)
     obj2.forget_inputs = lambda: None
     obj2.start_over = lambda: None
     history = inputs.ProjectHistory(str(tmp_path / "history"), current)
@@ -1363,7 +1370,7 @@ def test_resume_actions_and_switching_sessions(tmp_path, monkeypatch):
     obj3.cwd = current
     obj3.say = lambda text, style_="": said.append(text)
     obj3.select = lambda *a, **k: 0
-    obj3.open = lambda path: None
+    obj3.open = lambda path, **kwargs: None
     obj3.forget_inputs = lambda: None
     obj3.start_over = lambda: None
     obj3.prompt = None
@@ -1377,7 +1384,7 @@ def test_resume_actions_and_switching_sessions(tmp_path, monkeypatch):
     obj4.prompt = SimpleNamespace(files=None, buffer=SimpleNamespace(history=object()))
     obj4.say = lambda text, style_="": None
     obj4.select = lambda *a, **k: 0
-    obj4.open = lambda path: None
+    obj4.open = lambda path, **kwargs: None
     obj4.forget_inputs = lambda: None
     obj4.start_over = lambda: None
     ui.Interactive.resume(cast(Any, obj4))
@@ -1523,7 +1530,7 @@ def test_resume_branch_variants(tmp_path, monkeypatch):
     obj.ask = lambda *a, **k: ""
     answers = iter([("rename", 0), ("delete", None), None])
     obj.select = lambda *a, **k: next(answers)
-    obj.open = lambda path: None
+    obj.open = lambda path, **kwargs: None
     obj.forget_inputs = lambda: None
     obj.start_over = lambda: None
     ui.Interactive.resume(obj)
@@ -1534,7 +1541,7 @@ def test_resume_branch_variants(tmp_path, monkeypatch):
     obj2.cwd = current
     obj2.say = lambda text, style_="": None
     obj2.select = lambda *a, **k: 0
-    obj2.open = lambda path: None
+    obj2.open = lambda path, **kwargs: None
     obj2.forget_inputs = lambda: None
     obj2.start_over = lambda: None
     obj2.prompt = None
@@ -1547,7 +1554,7 @@ def test_resume_branch_variants(tmp_path, monkeypatch):
     obj3.cwd = current
     obj3.say = lambda text, style_="": None
     obj3.select = lambda *a, **k: 0
-    obj3.open = lambda path: None
+    obj3.open = lambda path, **kwargs: None
     obj3.forget_inputs = lambda: None
     obj3.start_over = lambda: None
     history = object()

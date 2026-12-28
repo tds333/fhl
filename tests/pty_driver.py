@@ -104,6 +104,7 @@ def environment(home: Path, fhl_home: Path, **extra: str) -> dict[str, str]:
         FHL_DATA_HOME=str(fhl_home),
         FHL_CACHE_HOME=str(fhl_home),
         TERM="xterm-256color",
+        FHL_NO_CATALOG_SYNC="1",
         LANG="en_US.UTF-8",
         PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"),
         **extra,

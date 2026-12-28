@@ -106,7 +106,7 @@ sharing.
 
 | Command | What it does |
 |---|---|
-| `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` also takes a name it does not list |
+| `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` shows standard prices and also takes a name it does not list |
 | `/provider` | arrow-key picker of saved connections and ready-to-use built-in presets with a sign-in or saved/environment key; switches this conversation and new sessions to its provider, address and model, saving a preset when picked (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
@@ -207,6 +207,12 @@ fhl mcp call files read_file '{"path": "todo.md"}'
 Servers are kept under `mcp_servers` in `~/.config/fhl/config.json`. `${NAME}` in `--env` and `--header` values is
 read from the environment at each call, so a token does not have to be in the file.
 
+A server that asks for OAuth (it answers `401` with a `WWW-Authenticate` challenge) can be added by URL alone:
+the first call that gets the `401` opens the browser and prints the link, then saves and renews the token
+automatically. Use `fhl mcp login NAME` to sign in explicitly and `fhl mcp logout NAME` to forget it. A server
+that does not allow client registration accepts `"oauth": {"client_id": "...", "client_secret": "${NAME}"}` in
+its `mcp_servers` entry; an `Authorization` header of your own is used instead of a sign-in.
+
 A session whose first message is sent while servers are set up is told their names and the `tools` and `call`
 commands, nothing more. The model lists a server's tools when it wants them, so no tool description is in the
 context before that, and a session without servers starts as it always did.
@@ -293,6 +299,15 @@ is off when the working directory is your home directory.
 | `~/.local/share/fhl/sessions/` | one directory per session: transcript, journal, call trace, its list of snapshots |
 | `~/.local/share/fhl/snapshots/` | one repository per folder worked in, holding the snapshots of all its sessions |
 | `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |
+
+At terminal start, when the catalog copy is more than a day old, fhl refreshes model prices and limits in the
+background. A failed attempt waits an hour. `fhl models --sync` does it immediately; `model_catalog_url: null`
+turns both off.
+
+At the start of an interactive terminal session, at most once a day, fhl asks PyPI in the background whether a
+newer release exists. If so, the next session opens with a line naming `fhl update`. Nothing is installed
+automatically. Headless runs and source checkouts never check; `"update_check": false` or
+`FHL_NO_UPDATE_CHECK=1` turns it off.
 
 ## Long commands and the prompt cache
 

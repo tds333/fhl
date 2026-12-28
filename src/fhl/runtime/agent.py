@@ -96,6 +96,7 @@ NON_RETRYABLE_CODES = {
     "invalid_request_error",
     "context_length_exceeded",
     "model_not_found",
+    "reasoning_deadline_exceeded",
     "content_policy_violation",
     "invalid_prompt",
 }
@@ -315,7 +316,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "stream": "stream responses as server-sent events; always on with a ChatGPT sign-in, which requires it",
         "prompt_cache_key": "send the session ID as prompt_cache_key and as the session_id header, so the provider routes "
         "every turn of the session to the same prompt cache",
-        "reasoning_effort": "low | medium | high: reasoning effort of every model call",
+        "reasoning_effort": "reasoning effort or persistent on supported Responses models",
         "reasoning_summary": "auto | concise | detailed: ask for reasoning summaries to show the person; null = none",
         "service_tier": "openai-responses: processing tier sent unchanged, e.g. priority; null = omit the field",
         "progress_updates": "progress instructions and bounded silence reminders; interactive sessions default to true",
@@ -578,6 +579,15 @@ def _edit_tokens(value: Any, out: list[tuple[str, str]]) -> None:
         out.append(("o", json.dumps(value)))
 
 
+def _image_message(item: dict[str, Any]) -> bool:
+    """A user image with optional text, independent of the journal's label limit and image deduplication."""
+    if item.get("role") != "user" or item.get("type") not in (None, "message"):
+        return False
+    parts: list[tuple[str, str]] = []
+    _edit_tokens(item.get("content"), parts)
+    return any(k == "i" for k, _ in parts) and all(k in ("i", "t") for k, _ in parts)
+
+
 def viewed_images(before: list[Any], after: list[Any]) -> list[dict[str, int]] | None:
     """When an edit only puts images into the transcript, the way the prompt tells the model to view one, the new
     images' sizes; None when it changed anything else. Short labels beside the images, a user message holding them,
@@ -790,6 +800,27 @@ def plan_signs(cfg: dict[str, Any]) -> bool:
     return _auth.Store().has_login()
 
 
+def supports_persistent(cfg: dict[str, Any]) -> bool:
+    # The model name alone does not establish hosted clock support on a gateway or a ChatGPT plan.
+    api = _providers.Responses
+    return (
+        (cfg.get("provider") or api.name) == api.name
+        and cfg.get("model") in api.PERSISTENT_MODELS
+        and not cfg.get("gateway")
+        and str(cfg.get("api_base") or api.api_base).rstrip("/") == api.api_base.rstrip("/")
+        and (cfg.get("auth") or "auto") in ("auto", "api_key")
+        and not plan_signs(cfg)
+    )
+
+
+def latest_deadline(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    return next((it for it in reversed(items) if it.get("type") == "reasoning_deadline" and it.get("deadline")), None)
+
+
+PERSISTENT_UNAVAILABLE = "Persistent requires a supported model and an OpenAI Responses API key."
+DEADLINE_EXPIRED = "The Persistent reasoning deadline expired."
+
+
 class Agent:
     # Session metadata can retain an older version after an upgrade.
     user_agent = f"fhl/{VERSION}" if VERSION else "fhl"
@@ -808,6 +839,7 @@ class Agent:
         self.saved_len: int = 0  # number of items in the transcript.json we last wrote
         self.saved_bytes: int = 0  # its size
         self.edited_pending: bool = False  # an edited transcript has not yet been accepted by the API
+        self._edit_tail: list[dict[str, Any]] = []  # current turn items outside the provisional edit
         self.context_est: int | None = None  # the estimated context after an edit, until a request reports usage
         self.notes: list[str] = []  # harness notes queued for the next turn
         self.state_loaded = False  # start() has read the session's transcript and metadata
@@ -865,6 +897,7 @@ class Agent:
         self._summary = ""  # the reasoning summary part being streamed
         self._compacting = False
         self._summary_request: Any = None
+        self._summary_key = ""
         self.request_ends: list[int] = []  # message counts of the last requests (Claude cache points)
         self._last_wire: dict[str, Any] | None = None  # exact cached prefix, only while running tools
         self._cache_t0 = 0.0
@@ -1081,6 +1114,7 @@ class Agent:
         self._request_gzip_ok = False
         self.meta.pop("request_gzip_off", None)
         self.edited_pending = False
+        self._edit_tail = []
         if before:
             self.notes.append(
                 f"[harness] the person switched the model from {previous} to {model}. "
@@ -1147,6 +1181,10 @@ class Agent:
         if hasattr(self, "provider"):
             self.items = _images.capture(self)
         self.meta["transcript_edit_pending"] = self.edited_pending
+        if self.edited_pending and self._edit_tail:
+            self.meta["transcript_edit_tail"] = self._edit_tail.copy()
+        else:
+            self.meta.pop("transcript_edit_tail", None)
         raw = write_json(self.h / "transcript.json", {"items": self.items})
         self.saved_bytes = len(raw)
         self.transcript_sha = sha(raw)
@@ -1175,29 +1213,39 @@ class Agent:
             )
             self.transcript_sha = sha(raw)
             return
-        before = self.saved_len
+        before, bytes_before = self.saved_len, self.saved_bytes
         old = self.items[:before]
+        viewed = viewed_images(old, items) if when != "between turns" else None
+        extra = items[before:]
+        append_view = (
+            when == "mid-turn" and bool(extra) and items[:before] == old and all(_image_message(item) for item in extra)
+        )
         self.trace.edit(self.meta["turn"], when, old, items)
-        self.items = items + tail
+        if not self.edited_pending:
+            self._edit_tail = tail
+        self.items = self.items + extra if append_view else items + tail
         self.transcript_sha = sha(raw)
+        if not append_view:
+            # What the file now holds, so a second edit before the next save takes only items added after it.
+            self.saved_len, self.saved_bytes = len(items), len(raw)
         self.edited_pending = True
         self.meta["transcript_edits"] += 1
-        kept = f"; the {len(tail)} items of the current turn were appended after them" if tail else ""
+        kept = (
+            f"; the {len(tail)} items of the current turn were appended after them" if tail and not append_view else ""
+        )
         self.notes.append(f"[harness] loaded your edited transcript.json ({before} -> {len(items)} items{kept}).")
         # tokens: the context before the edit (the last request's real input, or the previous edit's estimate when
         # two edits come before the next request), and an estimate of the edited context until the next request
         t0 = self.context_est or int(self.meta.get("last_context_tokens") or 0)
         t1, i0, i1 = estimate_tokens(t0, old, items)
         self.context_est = t1
-        # the model viewing images (adding them, as the prompt says to) rather than editing what it has seen
-        viewed = viewed_images(old, items) if when != "between turns" else None
         self.journal(
             "transcript_edit",
             when=when,
             items_before=before,
             items_after=len(items),
             tail=len(tail),
-            bytes_before=self.saved_bytes,
+            bytes_before=bytes_before,
             bytes_after=len(raw),
             tokens_before=t0 or None,
             tokens_after_est=t1,
@@ -1210,7 +1258,7 @@ class Agent:
             when=when,
             before=before,
             after=len(items),
-            bytes_before=self.saved_bytes,
+            bytes_before=bytes_before,
             bytes_after=len(raw),
             tokens_before=t0 or None,
             tokens_after_est=t1,
@@ -1277,6 +1325,7 @@ class Agent:
         if type(meta.get("turn")) is not int or meta["turn"] < 0:
             self.meta["turn"] = self._recover_turn()
         self.edited_pending = bool(self.meta.get("transcript_edit_pending"))
+        self._edit_tail = list(self.meta.get("transcript_edit_tail", ())) if self.edited_pending else []
         p = self.h / "transcript.json"
         if not p.exists():
             return bool(meta)
@@ -1500,6 +1549,9 @@ class Agent:
         return f"{host} answered HTTP {status}: {detail}"
 
     def call_model(self) -> dict[str, Any]:
+        persistent = self.cfg.get("reasoning_effort") == "persistent"
+        if persistent and not supports_persistent(self.cfg):
+            raise ModelError(0, PERSISTENT_UNAVAILABLE)
         force_refresh = refreshed = False
         unreadable = retries = connection_retries = 0
         limit = self._retry_limit("stream_max_retries")
@@ -1510,6 +1562,8 @@ class Agent:
             retry_after, status, detail = None, None, ""
             try:
                 token, kind = self.credentials(force_refresh)
+                if persistent and kind != "api_key":
+                    raise ModelError(0, PERSISTENT_UNAVAILABLE)
             except _auth.NeedLogin:
                 raise
             except _auth.AuthError as exc:
@@ -1725,6 +1779,19 @@ class Agent:
         if prepared is None:
             return False
         self._check_cancel()
+        # A follow-up may change the retained tail without changing the paid summary request at all.
+        summary_key = _compaction.fingerprint(
+            [
+                self.provider.name,
+                self.cfg.get("model"),
+                self.cfg.get("api_base"),
+                prepared["previous"],
+                prepared["history"],
+                prepared["prefix"],
+            ]
+        )
+        if summary_key == self.meta.get("rejected_compaction"):
+            return False
         original, original_cfg = self.items, self.cfg
         last_context, context_est = self.meta["last_context_tokens"], self.context_est
         original_sha = self.transcript_sha
@@ -1812,15 +1879,19 @@ class Agent:
             self.meta["last_context_tokens"], self.context_est = last_context, context_est
             self.save_meta()
         self._check_cancel()
-        kept = prepared["kept"]
-        if self.provider.name == _providers.ANTHROPIC:
-            # Thinking is bound to the old prefix. Strip it only on copies: the archive and rollback need the original.
-            kept = [item.copy() for item in kept]
+        # A recovery can replace content or remove fields in place. Keep the rollback history untouched.
+        kept = [item.copy() for item in prepared["kept"]]
+        if self.provider.name in (_providers.ANTHROPIC, _providers.RESPONSES):
+            # Signed thinking and encrypted reasoning belong to the prefix the summary replaced.
             self.provider.strip_reasoning(kept)
         replacement = [
             self.provider.user([{"type": "input_text", "text": _compaction.PREFIX + summary + _compaction.SUFFIX}]),
             *kept,
         ]
+        if original_cfg.get("reasoning_effort") == "persistent":
+            deadline = latest_deadline(original)
+            if deadline and deadline not in kept:
+                replacement.insert(1, deadline)
         if not summary or _compaction.estimate(replacement) >= _compaction.estimate(original):
             self.compaction_event("compaction_failed", error="the summary would not reduce the context")
             return False
@@ -1832,6 +1903,7 @@ class Agent:
         archive = self.out_dir / f"compaction-{self.meta['turn']:04d}-{uuid.uuid4().hex[:8]}.json"
         write_json(archive, {"items": original})
         self.trace.edit(self.meta["turn"], "compaction", original, replacement)
+        self._summary_key = summary_key
         self.items = replacement
         self.request_ends = []
         self.meta.pop("compaction_usage", None)
@@ -2102,6 +2174,23 @@ class Agent:
             self.finish(status, summary)
             return 1 if status in ("error", "stopped_usage_limit") else 0
 
+    def _append_user(self, text: str, images: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        item = self.provider.user([{"type": "input_text", "text": text}, *(images or [])])
+        if self.edited_pending and images:
+            # The recovery tail and the transcript must share the snapshot, not the inline attachment.
+            item = _images.capture(self, pending=item)[0]
+        self.items.append(item)
+        if self.edited_pending:
+            self._edit_tail.append(item)
+        return item
+
+    def cut_items(self, cut: int) -> None:
+        """Drop the items from *cut* on, also from what a rejected edit would put back."""
+        for item in reversed(self.items[cut:]):
+            if self._edit_tail and self._edit_tail[-1] == item:
+                self._edit_tail.pop()
+        self.items = self.items[:cut]
+
     def add_user_context(self, text: str) -> None:
         """Interactive, between turns: something the person shares without asking for a turn (e.g. `!command`).
         Raises SessionBusy while another fhl process runs a turn of this session."""
@@ -2109,9 +2198,11 @@ class Agent:
         with self._session_lock():
             self.sync()
             self.load_transcript_if_edited(when="between turns")
-            self.items.append(self.provider.user([{"type": "input_text", "text": text}]))
+            self._append_user(text)
             self.journal("user", text=text, context_only=True)
             self.save_transcript()
+            if self.edited_pending:
+                self.save_meta()
 
     def submit(
         self,
@@ -2126,6 +2217,7 @@ class Agent:
         text). A turn the person stops is tidied here (*on_cancel*, by default interrupted()) before Cancelled or
         KeyboardInterrupt goes on to the caller."""
         with self._session_lock():
+            started = False
             try:
                 self.sync()  # first, so that a stop before the turn began tidies the session as it is
                 if clear_cancel:
@@ -2133,10 +2225,13 @@ class Agent:
                 self._check_cancel()
                 self.load_transcript_if_edited(when="between turns")  # e.g. edited by the person with /context
                 self.flush_notes()
-                self.items.append(self.provider.user([{"type": "input_text", "text": text}, *(images or [])]))
+                self._append_user(text, images)
                 self.journal("user", text=text, images=len(images or []))
                 self.meta["status"] = "running"
                 self.save_transcript()
+                if self.edited_pending:
+                    self.save_meta()
+                started = True
                 status, summary = self.run_turn(interactive=interactive)
                 if status == "done":  # A headless follow-up still replies within a resumable session.
                     status = "replied"
@@ -2145,6 +2240,11 @@ class Agent:
                 # from here after that would put this process's older transcript over that turn's.
                 (on_cancel or self.interrupted)()
                 raise
+            except Exception as exc:
+                if not started:  # A stale resume or failed setup must not overwrite the previous turn's outcome.
+                    raise
+                # A live error alone disappears on reload. Never persist arbitrary provider diagnostics in history.
+                status, summary = "error", f"The turn failed unexpectedly ({type(exc).__name__})."
             self.meta["status"] = "idle" if status in ("replied", "done") else status
             self.meta["finish_summary"] = None if status in ("replied", "done") else summary
             if status == "error":
@@ -2170,6 +2270,8 @@ class Agent:
         condition is reached."""
         # A session can move between an interactive interface and a headless script.
         self._interactive = interactive
+        persistent = self.cfg.get("reasoning_effort") == "persistent"
+        deadline = latest_deadline(self.items) if persistent and not interactive else None
         # Keep session-wide turn numbers while giving each run its own loop budget.
         start_turn = self.meta["turn"]
         empty_replies = 0
@@ -2183,17 +2285,23 @@ class Agent:
                 return "stopped_max_cost", reason
             self._check_cancel()
             self.load_transcript_if_edited()
+            if deadline and latest_deadline(self.items) != deadline:
+                return "error", "The edited transcript changed the Persistent deadline. Restore it to continue."
             # Older histories and offline edits may still refer to local files. Freeze them before the first send.
             frozen = _images.capture(self)
             if frozen is not self.items:
                 self.items = frozen
                 self.save_transcript()
             self.flush_notes()
-            for text, images in self.take_pending():
-                message = self.provider.user([{"type": "input_text", "text": text}, *images])
-                self.items.append(message)
+            pending = self.take_pending()
+            for text, images in pending:
+                message = self._append_user(text, images)
                 if rollback is not None:  # A message arrived while the forced summary was running.
-                    rollback[0].append(message)
+                    rollback[0].append(message.copy())
+            if pending and self.edited_pending:
+                self.save_transcript()
+                self.save_meta()
+            for text, images in pending:
                 self.journal("user", text=text, queued=True, images=len(images))
                 self.observe("delivered", text=text, images=images)
             m["turn"] += 1
@@ -2215,6 +2323,14 @@ class Agent:
             try:
                 resp = self.call_model()
             except ModelError as exc:
+                if persistent and exc.code == "reasoning_deadline_exceeded":
+                    return "error", DEADLINE_EXPIRED
+                if (
+                    persistent
+                    and exc.status in (200, 400, 422)
+                    and re.search(r"persistent|clock|reasoning_deadline", exc.body, re.IGNORECASE)
+                ):
+                    return "error", "Persistent reasoning was rejected: " + self.failure_text(exc)
                 # An effort validation error cannot be repaired by rewriting the conversation or dropping thinking.
                 if exc.status == 400 and re.search(r"\beffort\b|\breasoning_effort\b", exc.body, re.IGNORECASE):
                     return "error", self.failure_text(exc)
@@ -2227,20 +2343,12 @@ class Agent:
                         f"the context no longer fits the model's window{window} tokens "
                         f"(last request: {m['last_context_tokens']:,} tokens before this turn)"
                     )
-                if rollback is not None and exc.rejects_transcript_edit():
-                    # Retrying the restored, over-threshold history would pay for the same summary again.
-                    self.items, self.edited_pending = rollback
-                    self.context_est = _compaction.context_tokens(self)
-                    self.journal("transcript_revert", reason="compaction", error=exc.body[:1500])
-                    self.save_transcript()
-                    self.save_meta()
-                    return "error", (
-                        "The service rejected the compacted conversation. Restored the original and "
-                        "stopped to avoid repeated summary charges. " + self.failure_text(exc)
-                    )
                 last_good = self.state_dir / "transcript.last_good.json"
-                if self.edited_pending and exc.rejects_transcript_edit() and last_good.is_file():
-                    self.items = json.loads(last_good.read_text(encoding="utf-8"))["items"]
+                # Only a manual edit should revert immediately. A compacted tail may just need the same
+                # image, tool-pair or reasoning repair as an ordinary request, without paying for a new summary.
+                if rollback is None and self.edited_pending and exc.rejects_transcript_edit() and last_good.is_file():
+                    self.items = json.loads(last_good.read_text(encoding="utf-8"))["items"] + self._edit_tail
+                    self._edit_tail = []
                     reason = f"HTTP {exc.status}" if exc.status in (400, 422) else "stream validation"
                     self.append_note(
                         f"[harness] the API rejected your edited transcript ({reason}); "
@@ -2288,6 +2396,20 @@ class Agent:
                     self.save_transcript()
                     self.save_meta()
                     continue
+                if rollback is not None and exc.rejects_transcript_edit():
+                    # Retrying the restored, over-threshold history would pay for the same summary again.
+                    self.meta["rejected_compaction"] = self._summary_key
+                    self.items, self.edited_pending = rollback
+                    if not self.edited_pending:
+                        self._edit_tail.clear()
+                    self.context_est = _compaction.context_tokens(self)
+                    self.journal("transcript_revert", reason="compaction", error=exc.body[:1500])
+                    self.save_transcript()
+                    self.save_meta()
+                    return "error", (
+                        "The service rejected the compacted conversation. Restored the original and "
+                        "stopped to avoid repeated summary charges. " + self.failure_text(exc)
+                    )
                 if exc.code == USAGE_LIMIT_CODE:
                     return "stopped_usage_limit", (
                         "Usage limit reached on your ChatGPT plan (or on fhl's share "
@@ -2307,7 +2429,9 @@ class Agent:
                 return "error", self.failure_text(exc)
             except _auth.NeedLogin as exc:
                 return "error", f"{exc}"
+            self.meta.pop("rejected_compaction", None)
             self.edited_pending = False  # the API accepted what we sent
+            self._edit_tail.clear()
             if resp.get("_steered"):
                 self.steered(list(resp["_steered"]))
             self.account(resp)
@@ -2319,12 +2443,36 @@ class Agent:
                 self.save_transcript()
                 self.save_meta()
                 return "stopped_refusal", refused
-            new_items, calls, reply = self.provider.digest(resp, bool(self.cfg.get("keep_reasoning_items", True)))
+            if persistent and (resp.get("incomplete_details") or {}).get("reason") == "reasoning_deadline_exceeded":
+                return "error", DEADLINE_EXPIRED
+            keep_reasoning = persistent or bool(self.cfg.get("keep_reasoning_items", True))
+            new_items, calls, reply = self.provider.digest(resp, keep_reasoning)
+            transformations = resp.get("input_transformations")
+            if transformations:  # reasoning/thinking blocks the API dropped (e.g. after edits)
+                self.journal("input_transformations", entries=transformations)
+            prune = None
+            if isinstance(transformations, list) and transformations:
+                prune = getattr(self.provider, "prune_transformations", None)
+            if persistent:
+                deadline = latest_deadline(new_items) or deadline
+                if not deadline:
+                    return "error", "No Persistent deadline returned. Check whether this connection supports it."
             if not calls and not reply.strip() and resp.get("status") != "incomplete":
                 # A completed API request can still contain no answer. Retry without adding empty assistant turns
                 # or extra harness notes to the context; the trace and usage keep every attempt.
                 empty_replies += 1
-                self.items.extend(item for item in new_items if item.get("role") == "user")
+                kept_new = [item for item in new_items if persistent or item.get("role") == "user"]
+                self.items.extend(kept_new)
+                if prune is not None:  # The retry must honor input removals, but not drop what this response added.
+                    prune(
+                        self.items,
+                        transformations,
+                        {
+                            it["id"]
+                            for it in kept_new
+                            if it.get("type") == "reasoning" and isinstance(it.get("id"), str)
+                        },
+                    )
                 self.save_transcript()
                 self.save_meta()
                 if empty_replies >= 3:
@@ -2357,8 +2505,6 @@ class Agent:
                 )
             if reply:
                 self.journal("assistant", text=reply)
-            if resp.get("input_transformations"):  # Anthropic: thinking blocks the API dropped (e.g. after edits)
-                self.journal("input_transformations", entries=resp["input_transformations"])
             for k, call in enumerate(calls, 1):
                 self._check_cancel()
                 name = call.get("name")
@@ -2393,6 +2539,13 @@ class Agent:
                 self.items.append(self.provider.tool_result(call.get("call_id"), result))
                 self.observe("tool_end", name=name, args=args, result=result)
             self.load_transcript_if_edited(when="mid-turn")  # edited through bash during this turn: keep the edit
+            if prune is not None:
+                new_ids = {
+                    it["id"]
+                    for it in new_items
+                    if isinstance(it, dict) and it.get("type") == "reasoning" and isinstance(it.get("id"), str)
+                }
+                prune(self.items, transformations, new_ids)
             self.flush_notes()  # so transcript.json is exactly what the next call sends
             if self.cfg.get("status_line", True):
                 self.append_note(self.status_line())

@@ -36,6 +36,7 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any, Self
 
+from fhl import mcp_oauth
 from fhl.runtime import auth, pylaunch
 
 PROTOCOL = "2025-06-18"
@@ -56,6 +57,15 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 class McpError(Exception):
     """What went wrong with a server, in words for whoever ran the command."""
+
+    def __init__(self, message: str, status: int | None = None, challenge: str = "") -> None:
+        super().__init__(message)
+        self.status = status  # the HTTP status, when that is what went wrong
+        self.challenge = challenge  # a 401's WWW-Authenticate header
+
+
+class McpTimeout(McpError):
+    pass
 
 
 def expand(value: Any) -> str:
@@ -167,22 +177,55 @@ class Stdio:
 class Http:
     """A server at a URL: each message is a POST; its answer is one JSON message, or an event stream of them."""
 
-    def __init__(self, spec: dict[str, Any]) -> None:
+    def __init__(self, spec: dict[str, Any], name: str | None = None) -> None:
         self.url = str(spec["url"])
+        self.name, self.spec = name, spec
         value = str if spec.get("_literal") else expand
         self.headers = {str(k): value(v) for k, v in (spec.get("headers") or {}).items()}
+        # A header of the person's own wins; otherwise the token from `fhl mcp login` is used and renewed.
+        self.oauth = bool(name) and not any(k.lower() == "authorization" for k in self.headers)
+        self.sent: str | None = None  # the OAuth token the last message went with
         self.session: str | None = None
         self.version: str | None = None
         self.inbox: deque[dict[str, Any]] = deque()
         self.timeout = TIMEOUT_S
 
     def send(self, message: dict[str, Any]) -> None:
+        try:
+            return self._post(message)
+        except McpError as exc:
+            if exc.status != 401 or not self.oauth:
+                raise
+            # No sign-in yet, or the token is refused: use another call's new token, renew it, or sign in.
+            ask = bool(exc.challenge) and os.environ.get("FHL_MCP_AUTOLOGIN") != "0"
+            try:
+                token = mcp_oauth.renew(
+                    str(self.name),
+                    self.url,
+                    self.spec,
+                    self.sent,
+                    exc.challenge,
+                    lambda text: print(text, file=sys.stderr, flush=True),
+                    signin=ask,
+                )
+            except mcp_oauth.OAuthError as oauth_exc:
+                raise McpError(f"{exc}\nSigning in failed: {oauth_exc}", 401) from None
+            if token:
+                return self._post(message)
+            raise McpError(f"{exc}\nThe server asks for a sign-in; run `fhl mcp login {self.name}`.", 401) from None
+
+    def _post(self, message: dict[str, Any]) -> None:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
             "User-Agent": f"fhl/{package_version('fhl')}",
             **self.headers,
         }
+        self.sent = None
+        if self.oauth:
+            self.sent = mcp_oauth.access_token(str(self.name), self.url, self.spec)
+            if self.sent:
+                headers["Authorization"] = f"Bearer {self.sent}"
         if self.session:
             headers["Mcp-Session-Id"] = self.session
         if self.version:
@@ -222,7 +265,11 @@ class Http:
                     "endpoint with the service provider before changing the server's url"
                 ) from None
             detail = exc.read().decode("utf-8", "replace")[:500].strip()
-            raise McpError(f"the server answered HTTP {exc.code}" + (f": {detail}" if detail else "")) from None
+            raise McpError(
+                f"the server answered HTTP {exc.code}" + (f": {detail}" if detail else ""),
+                exc.code,
+                mcp_oauth.bearer_challenge(exc.headers),
+            ) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise McpError(f"could not reach {self.url} ({getattr(exc, 'reason', exc)})") from None
 
@@ -246,7 +293,7 @@ class Http:
 class Client:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
         self.name, self.timeout, self.n = name, timeout, 0
-        self.transport: Any = Http(spec) if spec.get("url") else Stdio(spec)
+        self.transport: Any = Http(spec, name) if spec.get("url") else Stdio(spec)
         if isinstance(self.transport, Http):
             self.transport.timeout = timeout
 
@@ -354,7 +401,7 @@ def _sock_call(sock_path: Path, payload: dict[str, Any], timeout: float) -> dict
             while chunk := s.recv(65536):
                 buf.extend(chunk)
         except TimeoutError:
-            raise McpError(f"no answer from the server in {timeout:g} seconds") from None
+            raise McpTimeout(f"no answer from the server in {timeout:g} seconds") from None
         except OSError as exc:
             raise McpError(f"the persistent MCP proxy could not be reached ({exc.strerror or exc})") from None
     raw = buf.decode("utf-8", "replace").strip()
@@ -394,6 +441,17 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
     if not hasattr(socket, "AF_UNIX"):
         return 1
     sock_path = _socket_path(name, spec)
+    # Held while serving, so that calls made at the same time do not each leave a server running.
+    lock_path = auth.data_home() / "mcp" / f"{sock_path.stem}.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    running = open(lock_path, "w")  # noqa: SIM115  (held while this daemon serves)
+    try:
+        import fcntl
+
+        fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        running.close()
+        return 0
     sock_path.unlink(missing_ok=True)
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock_id: tuple[int, int] | None = None
@@ -404,7 +462,7 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
         os.chmod(sock_path, 0o600)
     finally:
         os.umask(old_umask)
-    srv.listen(16)
+    srv.listen(128)  # calls wait here while another one runs
     srv.settimeout(1.0)
     lock = threading.Lock()
     last_active = time.time()
@@ -415,6 +473,10 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
         except OSError:
             pass
         _unlink_socket(sock_path, sock_id)
+        try:
+            running.close()
+        except OSError:
+            pass
 
     try:
         with Client(name, {**spec, "persistent": False}) as client:
@@ -473,6 +535,7 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
                     if dead:
                         break
                 last_active = time.time()
+            _release_socket()  # closing the client can take seconds; a new call must not wait for this server
     finally:
         _release_socket()
     return 0
@@ -485,14 +548,19 @@ class PersistentClient:
         self.name, self.spec, self.timeout = name, spec, timeout
         self.sock = _socket_path(name, spec)
 
+    def _answers(self) -> bool:
+        try:
+            _sock_call(self.sock, {"op": "ping"}, timeout=2.0)
+        except McpTimeout:
+            return True  # busy with another call or still starting; a stopped one refuses the connection
+        except McpError:
+            return False
+        return True
+
     def _ensure(self) -> None:
-        if self.sock.exists():
-            sock_id = _socket_id(self.sock)
-            try:
-                _sock_call(self.sock, {"op": "ping"}, timeout=2.0)
-                return
-            except OSError, McpError, ValueError:
-                _unlink_socket(self.sock, sock_id)
+        if self._answers():
+            return
+        _unlink_socket(self.sock, _socket_id(self.sock))
         # The bundled CLI is a frozen binary that takes fhl's arguments, not Python's -m.
         command = (
             [sys.executable, "mcp", "_daemon", self.name]
@@ -509,12 +577,8 @@ class PersistentClient:
         )
         deadline = time.time() + min(15.0, self.timeout)
         while time.time() < deadline:
-            if self.sock.exists():
-                try:
-                    _sock_call(self.sock, {"op": "ping"}, timeout=2.0)
-                    return
-                except OSError, McpError, ValueError:
-                    pass
+            if self._answers():
+                return
             time.sleep(0.05)
         raise McpError("the persistent server did not start in time")
 

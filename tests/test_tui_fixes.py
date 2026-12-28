@@ -717,7 +717,7 @@ def test_a_drag_takes_the_cell_it_ends_on_and_a_click_takes_nothing():
 
 # ---- 14. /theme auto ----------------------------------------------------------------------------------------------- #
 def test_theme_auto_asks_the_terminal_at_every_start(tmp_path, monkeypatch):
-    monkeypatch.setattr(style, "_asked", ["light"])  # what OSC 11 answered at this start
+    monkeypatch.setattr(style, "terminal_background", "light")  # what OSC 11 answered at this start
     srv, drv = started(tmp_path, [])
     try:
         drv.send("/theme auto\r")
@@ -861,7 +861,10 @@ def test_the_model_picker_shows_cached_display_names_and_picks_the_id(tmp_path, 
         monkeypatch.setattr(tui, "select", pick)
         drv.send("/model\r")
         wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
-        assert rows["Model"] == [("deepseek-v4.1-flash", ""), ("hy4-flash (Hy4.1 flash)", "")]
+        assert rows["Model"] == [
+            ("deepseek-v4.1-flash", "in $0.15  read $0.003  write $0.15  out $0.6"),
+            ("hy4-flash (Hy4.1 flash)", ""),
+        ]
         drv.quit()
     finally:
         srv.close()

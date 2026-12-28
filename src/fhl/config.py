@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from collections.abc import Generator
@@ -17,7 +18,7 @@ except ImportError:  # pragma: no cover
 
 from fhl import modelmetadata
 from fhl.runtime import anthropic, auth, providers
-from fhl.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs
+from fhl.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs, supports_persistent
 
 # Default model and service presets.
 DEFAULT_MODEL = "gpt-6.1-sol"
@@ -466,7 +467,10 @@ def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]
     name = str(model if model is not None else config.get("model") or "")
     cached = modelmetadata.clean_efforts(models_cache().get("efforts"))
     found = modelmetadata.efforts([cached, modelmetadata.bundled_efforts()], config.get("api_base"), name)
-    return list(modelmetadata.DEFAULT_EFFORTS) if found is None else found
+    levels = list(modelmetadata.DEFAULT_EFFORTS) if found is None else found
+    if supports_persistent({**config, "model": name}):
+        return [*levels, "persistent"]
+    return levels
 
 
 def fit_effort(effort: Any, efforts: list[str]) -> Any:
@@ -475,11 +479,14 @@ def fit_effort(effort: Any, efforts: list[str]) -> Any:
         return effort
     levels = modelmetadata.LEVELS
     at = levels.index(effort) if effort in levels else levels.index(DEFAULT_CONFIG["reasoning_effort"])
-    choices = [e for e in efforts if e != "none"] or efforts
+    # A long-running mode is never a nearby level of fixed effort.
+    choices = [e for e in efforts if e not in ("none", "persistent")]
+    if not choices:
+        return "none" if "none" in efforts else effort
     return min(choices, key=lambda e: (abs(levels.index(e) - at), -levels.index(e)))
 
 
-def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
+def model_changes(config: dict[str, Any], model: str, *, previous_model: str | None = None) -> dict[str, Any]:
     """Only explicitly configured per-model options override connection defaults. An effort the model does not take
     becomes the nearest one it does."""
     options = config.get("model_options") or {}
@@ -503,6 +510,11 @@ def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
         if not changed.get("context_window"):
             changed["context_window"] = context_window(model, api_base=config.get("api_base"))
     effort = changed.get("reasoning_effort", config.get("reasoning_effort"))
+    # A deliberate model switch can refit the effort. Reopening the same configuration must not
+    # silently downgrade Persistent if the connection no longer supports it.
+    same_model = model == (config.get("model") if previous_model is None else previous_model)
+    if effort == "persistent" and same_model:
+        return changed
     fitted = fit_effort(effort, model_efforts({**config, **changed}, model))
     if fitted != effort:
         changed["reasoning_effort"] = fitted
@@ -643,8 +655,9 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
         env = env or str(spec["api_key_env"])
         # A ChatGPT sign-in is the credential for its own endpoint, so the service's API key is not demanded.
         if not providers.api_key(env) and not plan_signs(cfg):
+            hint = env if env == spec["api_key_env"] else "the configured key variable"
             return (
-                f"No {spec['label']} API key. Save one with `fhl login {service}`, or set {env}.\n"
+                f"No {spec['label']} API key. Save one with `fhl login {service}`, or set {hint}.\n"
                 "Other ways: `fhl login` (ChatGPT plan), `fhl login openai`, `fhl login anthropic`."
             )
     if mode == "none" or name == providers.CHAT:
@@ -656,16 +669,18 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
     if mode in ("auto", "api_key") and providers.api_key(env):
         return None
     if name == providers.ANTHROPIC:
+        hint = "ANTHROPIC_API_KEY" if env == "ANTHROPIC_API_KEY" else "the configured key variable"
         return (
-            f"No Anthropic API key. Save one with `fhl login anthropic`, or set {env}.\n"
+            f"No Anthropic API key. Save one with `fhl login anthropic`, or set {hint}.\n"
             "(Claude subscriptions cannot be used; Claude models need an API key.)"
         )
     if mode == "chatgpt":
         return "Not signed in with ChatGPT. Run `fhl login`."
+    hint = env if env == "OPENAI_API_KEY" else "the configured key variable"
     return (
         "Not signed in. One of these sets fhl up:\n"
         "  fhl login             sign in with ChatGPT (uses your Plus or Pro plan)\n"
-        f"  fhl login openai      save an OpenAI API key (or set {env})\n"
+        f"  fhl login openai      save an OpenAI API key (or set {hint})\n"
         "  fhl login anthropic   save an Anthropic API key and use Claude models"
     )
 
@@ -707,6 +722,12 @@ def _lookup_names(model: str) -> list[str]:
     bm = base_model(raw)
     bare = plain.rsplit("/", 1)[-1].split(":", 1)[0]
     return list(dict.fromkeys(n for n in (raw, plain, bm, bm.lower(), bare, bare.lower(), plain.lower()) if n))
+
+
+def _clear_pricing_cache() -> None:
+    from fhl.runtime import agent as runtime_agent
+
+    runtime_agent._models_json.cache_clear()
 
 
 def refresh_models(
@@ -766,7 +787,56 @@ def refresh_models(
             auth.cache_home() / "models.json",
             {**cache, "schema": CACHE_SCHEMA, "fetched": time.time(), "services": services},
         )
+    _clear_pricing_cache()
     return models
+
+
+def _catalog_price(cost: Any, tiers: bool = True) -> dict[str, Any] | None:
+    if not (
+        isinstance(cost, dict)
+        and isinstance(cost.get("input"), (int, float))
+        and isinstance(cost.get("output"), (int, float))
+    ):
+        return None
+    inp = float(cost["input"]) / 1e6
+    read, write = cost.get("cache_read"), cost.get("cache_write")
+    price: dict[str, Any] = {
+        "input": inp,
+        "cached_input": float(read) / 1e6 if isinstance(read, (int, float)) else 0.0,
+        "cache_write": float(write) / 1e6 if isinstance(write, (int, float)) else inp,
+        "output": float(cost["output"]) / 1e6,
+    }
+    steps = [
+        t
+        for t in cost.get("tiers") or []
+        if isinstance(t, dict)
+        and isinstance(t.get("tier"), dict)
+        and t["tier"].get("type") == "context"
+        and isinstance(t["tier"].get("size"), int)
+    ]
+    long = _catalog_price(steps[0], tiers=False) if tiers and len(steps) == 1 else None
+    if long:
+        price.update(long=long, long_above=steps[0]["tier"]["size"])
+    return price
+
+
+def catalog_prices(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """One price for each model name in the catalog, preferring the maker's own listing over resellers."""
+    offers: dict[str, list[tuple[bool, str]]] = {}
+    for pid, prov in raw.items():
+        models = prov.get("models") if isinstance(prov, dict) else None
+        for slug, info in models.items() if isinstance(models, dict) else ():
+            price = _catalog_price(info.get("cost")) if isinstance(info, dict) else None
+            if not price:
+                continue
+            maker = str(info.get("canonical_model_id") or "").partition("/")[0] == str(pid)
+            for key in dict.fromkeys((str(slug), str(slug).rsplit("/", 1)[-1])):
+                offers.setdefault(key, []).append((maker, json.dumps(price, sort_keys=True)))
+    prices = {}
+    for key, found in offers.items():
+        asked = [price for maker, price in found if maker] or [price for _, price in found]
+        prices[key] = json.loads(max(dict.fromkeys(asked), key=asked.count))
+    return prices
 
 
 def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
@@ -782,6 +852,7 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
         return 0
     services = modelmetadata.build_services(raw)
     efforts = modelmetadata.build_efforts(raw)
+    prices = catalog_prices(raw)
     for provider_name, prov in sorted(raw.items()):
         if not isinstance(prov, dict):
             continue
@@ -799,28 +870,19 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
             entry: dict[str, Any] = {}
             if info.get("name"):
                 entry["display_name"] = str(info["name"])
-            cost = info.get("cost") if isinstance(info.get("cost"), dict) else None
-            if cost and isinstance(cost.get("input"), (int, float)) and isinstance(cost.get("output"), (int, float)):
-                inp = float(cost["input"]) / 1e6
-                out = float(cost["output"]) / 1e6
-                cr = float(cost.get("cache_read") if isinstance(cost.get("cache_read"), (int, float)) else 0.0) / 1e6
-                cw_raw = cost.get("cache_write")
-                cw = float(cw_raw) / 1e6 if isinstance(cw_raw, (int, float)) else inp
-                entry["pricing"] = {
-                    "input": inp,
-                    "cached_input": cr,
-                    "cache_write": cw,
-                    "output": out,
-                }
-            if not entry:
-                continue
             bare = slug.rsplit("/", 1)[-1]
             keys = [slug] if not bare or bare == slug or bare in exact else [slug, bare]
             for key in keys:
-                target_models.setdefault(key, {}).update(entry)
+                priced = dict(entry)
+                price = prices.get(key) or prices.get(slug) or prices.get(bare)
+                if price:
+                    priced["pricing"] = dict(price)
+                if priced:
+                    target_models.setdefault(key, {}).update(priced)
+    services = {service: models for service, models in services.items() if models}
+    count = sum(len(models) for models in services.values())
     if not services:
         return 0
-    count = sum(len(models) for models in services.values())
     with _settings_lock():
         cache = models_cache()
         _atomic_write_json(
@@ -828,13 +890,63 @@ def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
             {
                 **cache,
                 "schema": CACHE_SCHEMA,
-                "fetched": time.time(),
                 "catalog_synced": time.time(),
                 "catalog": {"synced": time.time(), "services": services},
                 "efforts": efforts or cache.get("efforts") or {},
             },
         )
+    _clear_pricing_cache()
     return count
+
+
+CATALOG_TTL_S = 24 * 3600  # prices and windows of new models arrive within a day
+CATALOG_RETRY_S = 3600  # offline or blocked: not asked again at every start
+CATALOG_AUTO = True  # off in tests: nothing there may reach the network
+_catalog_lock = threading.Lock()
+_catalog_job: threading.Thread | None = None
+
+
+def catalog_due() -> bool:
+    """Whether the catalog is due: enabled, older than a day, and not tried unsuccessfully within an hour."""
+    if os.environ.get("FHL_NO_CATALOG_SYNC"):
+        return False
+    if not load_settings().get("model_catalog_url", DEFAULT_CATALOG_URL):
+        return False
+    cache, now = models_cache(), time.time()
+
+    def since(key: str) -> float:
+        value = cache.get(key)
+        return now - float(value) if isinstance(value, (int, float)) else now
+
+    return since("catalog_synced") > CATALOG_TTL_S and since("catalog_tried") > CATALOG_RETRY_S
+
+
+def sync_catalog_later() -> threading.Thread | None:
+    """Sync the catalog in the background where due; a failure is silent and waits an hour."""
+    global _catalog_job
+    with _catalog_lock:
+        if not CATALOG_AUTO or (_catalog_job and _catalog_job.is_alive()) or not catalog_due():
+            return None
+
+        def work() -> None:
+            try:
+                done = sync_catalog(timeout=10)
+            except Exception:  # noqa: BLE001  (offline, blocked or not JSON)
+                done = 0
+            if not done:
+                try:
+                    with _settings_lock():
+                        cache = models_cache()
+                        _atomic_write_json(
+                            auth.cache_home() / "models.json",
+                            {**cache, "schema": CACHE_SCHEMA, "catalog_tried": time.time()},
+                        )
+                except OSError:
+                    pass
+
+        _catalog_job = threading.Thread(target=work, name="fhl-catalog", daemon=True)
+        _catalog_job.start()
+        return _catalog_job
 
 
 def models_stale() -> bool:
@@ -946,14 +1058,16 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
             "service_tier",
         )
     }
+    previous_model = str(config.get("model") or "")
     model = str(ov.get("model") or config.get("model") or "")
-    config.update(model_changes({**config, **ov}, model))
+    config.update(model_changes({**config, **ov}, model, previous_model=previous_model))
     config.update(ov)
     config.setdefault(
         "context_window",
         context_window(str(config["model"]), api_base=config.get("api_base")) if config.get("model") else None,
     )
-    config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
+    if config.get("reasoning_effort") != "persistent":
+        config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
     # Last, once the address is settled: the provider's own key only goes to the provider's own address.
     config["api_key_env"] = providers.key_env(config, providers.get(config.get("provider") or default_provider()))
     return config

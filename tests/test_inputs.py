@@ -377,3 +377,56 @@ def test_enter_does_not_add_a_space_before_punctuation(tmp_path, isolated_home):
         drv.quit()
     finally:
         srv.close()
+
+
+def test_find_images_scales_linearly_on_large_unbroken_pastes(tmp_path):
+    import time
+
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(PNG)
+    cases = [
+        ("x" * 25000, []),
+        ("x" * 25000 + " shot.png", [shot]),
+        ("x" * 25000 + ".png" * 200 + " shot.png", [shot]),
+        ("a" * 25000 + ".png'" * 200 + " 'shot.png'", [shot]),
+        (r"\'" * 25000 + " shot.png", [shot]),
+        ("\\\\\\.pngx" * 3000 + " shot.png", [shot]),
+        ("\\" * 25000 + "\nshot.png", [shot]),
+        ("\\ " * 10000 + " shot.png", [shot]),
+    ]
+    start = time.monotonic()
+    for text, expected in cases:
+        images, problems = inputs.find_images(text, tmp_path)
+        assert [p for p, _ in images] == expected and problems == []
+    assert list(inputs._iter_image_candidates(r"\\\.png," * 2500)) == [(r"\\.png", True)] * 2500
+    assert time.monotonic() - start < 2.0
+
+
+def test_find_images_handles_multi_extension_and_apostrophe_edge_cases(tmp_path):
+    multi_quoted = tmp_path / "Screen Shot.png.jpg"
+    quoted_with_space_ext = tmp_path / "a.png (copy).png"
+    multi_unquoted = tmp_path / "chart.png.jpg"
+    simple = tmp_path / "a.png"
+    newline_in_quotes = tmp_path / "bar.png"
+    one = tmp_path / "one.png"
+    two = tmp_path / "two.jpg"
+    foo = tmp_path / "foo.png"
+    for p in (multi_quoted, quoted_with_space_ext, multi_unquoted, simple, newline_in_quotes, one, two, foo):
+        p.write_bytes(PNG)
+    text = (
+        "it's 'a.png', see 'Screen Shot.png.jpg', \"a.png (copy).png\", "
+        '"draft ~no_such_user_54321.png final.png", ~no_such_user_54321.png, '
+        r'foo\.png, one.png,"two.jpg", and chart.png.jpg.' + ' "bar.png\n"'
+    )
+    images, problems = inputs.find_images(text, tmp_path)
+    assert [p for p, _ in images] == [
+        simple,
+        multi_quoted,
+        quoted_with_space_ext,
+        one,
+        two,
+        multi_unquoted,
+        newline_in_quotes,
+    ]
+    assert problems == []
+    assert inputs.find_images(r"foo\\ bar.png", tmp_path) == ([], [])

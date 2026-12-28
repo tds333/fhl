@@ -36,4 +36,6 @@ def isolated_home(tmp_path, monkeypatch):
     # nor a model list fetched ahead of a picker (the tests of it turn it on); each test starts with none kept
     monkeypatch.setattr("fhl.ui.WARM", False)
     monkeypatch.setattr("fhl.ui._models_seen", {})
+    # Background catalog sync must not reach the network in tests; its own tests turn it on explicitly.
+    monkeypatch.setattr("fhl.config.CATALOG_AUTO", False)
     return home

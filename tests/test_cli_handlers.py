@@ -1026,7 +1026,7 @@ def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys
 
     resumed_dir = tmp_path / "resumed"
     resumed_dir.mkdir()
-    monkeypatch.setattr(session, "find", lambda prefix: resumed_dir)
+    monkeypatch.setattr(session, "matching_sessions", lambda prefix: [resumed_dir])
     seen = []
     seen_dirs = []
 

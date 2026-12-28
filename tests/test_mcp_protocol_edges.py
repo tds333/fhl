@@ -244,6 +244,7 @@ def test_mcp_socket_calls_result_text_and_open_client(tmp_path, monkeypatch):
             self.timeout = 0
 
         _ensure = mcp.PersistentClient._ensure
+        _answers = mcp.PersistentClient._answers
 
     monkeypatch.setattr(mcp, "_sock_call", lambda *a, **k: (_ for _ in ()).throw(mcp.McpError("stale")))
     monkeypatch.setattr(mcp.subprocess, "Popen", lambda *a, **k: calls.append(a))

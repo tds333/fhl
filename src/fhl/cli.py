@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fhl.runtime import auth, providers
 lazy from fhl import bundled, safepath
@@ -607,19 +607,51 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if ok and rc == 0 else 1
 
 
+def startup_select(title: str, rows: list[tuple[str, str]], **options: Any) -> int | None:
+    """A picker shown before the session's own screen exists, in the colours of the terminal it is drawn on."""
+    from fhl import style, tui
+    from fhl.terminal_theme import TerminalTheme
+
+    setting = fhl_config.load_settings().get("theme")
+    if setting in style.PALETTES or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return tui.select(title, rows, style=style.pt_style(style.PALETTES[style.detect(setting)]), **options)
+    from prompt_toolkit.input import create_input
+    from prompt_toolkit.output import create_output
+    from prompt_toolkit.styles import DynamicStyle
+
+    def changed(name: str) -> None:
+        style.terminal_background = name
+        tui.redraw_questions()
+
+    pt_input, pt_output = create_input(), create_output()
+    theme = TerminalTheme(pt_input, pt_output, changed)
+    try:
+        with pt_input.raw_mode():
+            theme.set_auto(True)
+            theme.refresh()
+            return tui.select(
+                title,
+                rows,
+                style=DynamicStyle(lambda: cast(Any, style.pt_style(style.PALETTES[style.detect(setting)]))),
+                input=pt_input,
+                output=pt_output,
+                **options,
+            )
+    finally:
+        theme.close()
+
+
 def ask_trust(cwd: Path) -> bool | None:
     """The first time in a folder: whether the person trusts what is in it. None when they backed out."""
-    from fhl import session, style, tui
+    from fhl import session
 
-    palette = style.PALETTES[style.detect(fhl_config.load_settings().get("theme"))]
     rows = [
         ("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
         ("No", "its AGENTS.md and project skills are left out"),
     ]
-    pick = tui.select(
+    pick = startup_select(
         "Do you trust the files in this folder?",
         rows,
-        style=style.pt_style(palette),
         filterable=False,
         subtitle=f"{session.project_key(cwd)}\n Either way, commands run with your permissions: fhl "
         "has no sandbox. Use a container for code you do not trust.",
@@ -628,6 +660,13 @@ def ask_trust(cwd: Path) -> bool | None:
         return None
     session.set_trust(cwd, pick == 0)
     return pick == 0
+
+
+def startup_error(problem: str, code: str, as_json: bool) -> int:
+    print(problem, file=sys.stderr)
+    if as_json:
+        print(json.dumps({"type": "result", "status": "error", "error_code": code, "summary": problem}), flush=True)
+    return 2
 
 
 def run_print(
@@ -649,17 +688,21 @@ def run_print(
     if task.strip() == "-":
         task = sys.stdin.read()
     if not task.strip():
-        print(
+        return startup_error(
             "No task: give it after `fhl run`, or use `fhl run -` and write it to standard input.",
-            file=sys.stderr,
+            "empty_task",
+            as_json,
         )
-        return 2
     d: Path | None = None
     if resume:
-        d = session.find(resume)
-        if d is None:
-            print(f"No single session matches {resume!r} (see `fhl sessions --all`).", file=sys.stderr)
-            return 2
+        matches = session.matching_sessions(resume)
+        if len(matches) != 1:
+            return startup_error(
+                f"No single session matches {resume!r} (see `fhl sessions --all`).",
+                "session_not_unique" if matches else "session_not_found",
+                as_json,
+            )
+        d = matches[0]
     elif cont or resume is not None:
         found = session.for_cwd(cwd, interactive_only=False)
         if found:
@@ -698,10 +741,7 @@ def run_print(
 
             shutil.rmtree(d, ignore_errors=True)
             shutil.rmtree(calltrace.trace_dir(d), ignore_errors=True)
-            print(problem, file=sys.stderr)
-            if as_json:  # a script reading the events still gets its result line
-                print(json.dumps({"type": "result", "status": "error", "summary": problem}), flush=True)
-            return 2
+            return startup_error(problem, "credentials", as_json)
         # a skill by name (/init and /review are bundled skills) is sent as the note it stands for
         task = commands.expand(cwd, task.strip(), project=trusted, taken=ui.COMMANDS, cfg=agent.cfg) or task.strip()
         (d / "task.md").write_text(
@@ -767,12 +807,9 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
         return None
     if latest:
         return found[0]["path"]
-    from fhl import style, tui, ui
+    from fhl import ui
 
-    palette = style.PALETTES[style.detect(fhl_config.load_settings().get("theme"))]
-    pick = tui.select(
-        "Resume a session", ui.session_rows(found), style=style.pt_style(palette), subtitle="Esc starts a new session"
-    )
+    pick = startup_select("Resume a session", ui.session_rows(found), subtitle="Esc starts a new session")
     return found[pick]["path"] if pick is not None else None
 
 
@@ -800,9 +837,8 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
                 f"Ignored for a resumed session: {', '.join('--' + k.replace('_', '-') for k in bound)}.",
                 file=sys.stderr,
             )
-        for key, value in overrides.items():  # model and effort apply to it, without becoming defaults
-            if key not in bound:
-                app.agent.cfg[key] = value
+        # model and effort apply to it, without becoming defaults
+        session.apply_run_overrides(app.agent.cfg, {k: v for k, v in overrides.items() if k not in bound})
     return app.run()
 
 
@@ -989,8 +1025,12 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     known = mcp.servers(settings)
     action = args.action or "list"
     if action == "list":
+        from fhl import mcp_oauth
+
         for name, spec in known.items():
             tag = " (persistent)" if spec.get("persistent") else ""
+            if spec.get("url") and mcp_oauth.entry(name, str(spec["url"])):
+                tag += " (signed in)"
             print(f"{name}  {mcp.describe(spec)}{tag}")
         if not known:
             print(
@@ -1031,8 +1071,16 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         if args.server not in raw:
             print(f"No MCP server is called {args.server!r}.", file=sys.stderr)
             return 1
+        from fhl import mcp_oauth
+
         fhl_config.save_setting("mcp_servers", {k: v for k, v in raw.items() if k != args.server})
+        mcp_oauth.forget(args.server)
         print(f"Removed {args.server}.")
+        return 0
+    if action == "logout":
+        from fhl import mcp_oauth
+
+        print(f"Signed out of {args.server}." if mcp_oauth.forget(args.server) else f"Not signed in to {args.server}.")
         return 0
     spec = known.get(args.server)
     if spec is None:
@@ -1044,6 +1092,28 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return 2
     if action == "_daemon":
         return mcp.serve_daemon(args.server, spec)
+    if action == "login":
+        from fhl import mcp_oauth
+
+        if not spec.get("url") or "_acp_socket" in spec:
+            print(f"{args.server} is not reached over HTTP, so there is nothing to sign in to.", file=sys.stderr)
+            return 2
+        if any(str(k).lower() == "authorization" for k in spec.get("headers") or {}):
+            print(
+                f"{args.server} has an Authorization header in config.json, which is used instead of a sign-in.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            done = mcp_oauth.login(
+                args.server, spec, open_browser=not args.no_browser, port=args.port, timeout=args.timeout
+            )
+        except (mcp_oauth.OAuthError, mcp.McpError) as exc:
+            print(f"{args.server}: {exc}", file=sys.stderr)
+            return 1
+        left = "; it is renewed by itself" if done["refreshable"] else "; sign in again when it stops working"
+        print(f"Signed in to {args.server}{left}.\n`fhl mcp tools {args.server}` checks that it answers.")
+        return 0
     try:
         if action == "call":
             text = sys.stdin.read() if args.arguments == "-" else args.arguments
@@ -1399,8 +1469,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--effort",
         dest="session_effort",
-        choices=["none", "low", "medium", "high", "xhigh", "max"],
-        help="reasoning effort for this session, among those the model takes (none: thinking off)",
+        choices=["none", "low", "medium", "high", "xhigh", "max", "persistent"],
+        help="reasoning effort for this session (none: thinking off; persistent: up to 24h, potentially higher "
+        "cost, on supported models only)",
     )
     parser.add_argument(
         "--provider",
@@ -1497,6 +1568,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument("argv", nargs="*", metavar="COMMAND", help="after `--`: the command that starts the server")
     m.add_parser("remove", help="remove a server").add_argument("server", metavar="NAME")
+    lg = m.add_parser("login", help="sign in to a server that asks for OAuth; the token is kept and renewed")
+    lg.add_argument("server", metavar="NAME")
+    lg.add_argument("--no-browser", action="store_true", help="print the sign-in link instead of opening a browser")
+    lg.add_argument("--port", type=int, default=0, help="local port for the browser to come back to (default: any)")
+    lg.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for the sign-in (default 300)")
+    m.add_parser("logout", help="forget a server's sign-in").add_argument("server", metavar="NAME")
     d_mcp = m.add_parser("_daemon", help=argparse.SUPPRESS)
     d_mcp.add_argument("server", metavar="NAME")
     t = m.add_parser("tools", help="a server's tools; with a tool's name, its description and input schema")
@@ -1563,9 +1640,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--effort",
         dest="session_effort",
-        choices=["none", "low", "medium", "high", "xhigh", "max"],
+        choices=["none", "low", "medium", "high", "xhigh", "max", "persistent"],
         default=argparse.SUPPRESS,
-        help="reasoning effort for this session, among those the model takes (none: thinking off)",
+        help="reasoning effort for this session (none: thinking off; persistent: up to 24h, potentially higher "
+        "cost, on supported models only)",
     )
     p.add_argument(
         "--provider",
@@ -1601,11 +1679,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("give the task once")
         args.task = args.run_task
         args.command = None
+    json_run = getattr(args, "task", None) is not None and getattr(args, "json", False) and not args.command
     try:
         fhl_config.read_settings()
     except fhl_config.SettingsError as exc:  # going on would mean the defaults, and writing over the file
-        print(exc, file=sys.stderr)
-        return 2
+        return startup_error(str(exc), "invalid_settings", json_run)
     if args.command:
         return int(args.func(args))
     cwd = Path.cwd()
@@ -1621,25 +1699,24 @@ def main(argv: list[str] | None = None) -> int:
         if v
     }
     if args.provider == "openai-chat" and not (args.api_base and args.session_model):
-        print(
+        return startup_error(
             "--provider openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
             "--model <model id> --api-key-env OPENROUTER_API_KEY).",
-            file=sys.stderr,
+            "invalid_request",
+            json_run,
         )
-        return 2
     if args.session_effort and not (args.cont or args.resume is not None):
         probe = fhl_config.new_config(
             cwd, interactive=False, overrides={k: v for k, v in overrides.items() if k != "reasoning_effort"}
         )
         offered = fhl_config.model_efforts(probe)
         if args.session_effort not in offered:
-            print(
+            problem = (
                 f"{probe.get('model')} takes the reasoning effort {', '.join(offered)}."
                 if offered
-                else f"The reasoning effort of {probe.get('model')} cannot be set.",
-                file=sys.stderr,
+                else f"The reasoning effort of {probe.get('model')} cannot be set."
             )
-            return 2
+            return startup_error(problem, "invalid_request", json_run)
     if getattr(args, "task", None) is not None:
         return run_print(
             args.task, cwd, overrides, getattr(args, "json", False), cont=args.cont, resume=args.resume, fork=args.fork

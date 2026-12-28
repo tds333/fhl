@@ -1,11 +1,8 @@
 """Focused branch coverage for small self-contained helpers across several modules."""
 
 import json
-import select
 import sys
-import termios
 import time
-import tty
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,42 +22,12 @@ PNG = (
 # ---- style ---------------------------------------------------------------------------------------------------------- #
 
 
-def test_ask_background_and_detect(monkeypatch):
-    writes = []
-    monkeypatch.setattr(style.sys, "stdin", SimpleNamespace(isatty=lambda: True, fileno=lambda: 0))
-    monkeypatch.setattr(
-        style.sys,
-        "stdout",
-        SimpleNamespace(isatty=lambda: True, write=writes.append, flush=lambda: None),
-    )
-    monkeypatch.setattr(termios, "tcgetattr", lambda fd: ["old"])
-    monkeypatch.setattr(termios, "tcsetattr", lambda *args: None)
-    monkeypatch.setattr(tty, "setcbreak", lambda fd: None)
-
-    replies = iter([b"\x1b]11;rgb:ffff/ffff/ffff\x07"])
-    monkeypatch.setattr(select, "select", lambda *a: ([0], [], []))
-    monkeypatch.setattr(style.os, "read", lambda fd, n: next(replies))
-    assert style.ask_background(1) == "light"
-
-    replies = iter([b"\x1b]11;rgb:0000/0000/0000\x1b\\"])
-    assert style.ask_background(1) == "dark"
-
-    replies = iter([b"not a colour\x07"])
-    monkeypatch.setattr(select, "select", lambda *a: ([0], [], []))
-    assert style.ask_background(1) is None
-
-    monkeypatch.setattr(select, "select", lambda *a: ([], [], []))
-    assert style.ask_background(0.01) is None
-
-    monkeypatch.setattr(termios, "tcgetattr", lambda fd: (_ for _ in ()).throw(OSError("no tty")))
-    assert style.ask_background(1) is None
-
-    style._asked.clear()
-    monkeypatch.setattr(style, "ask_background", lambda: "light")
+def test_detect_and_background_reply(monkeypatch):
+    assert style.background_theme("rgb:ffff/ffff/ffff") == "light"
+    monkeypatch.setattr(style, "terminal_background", "light")
     assert style.detect("auto") == "light"
 
-    style._asked.clear()
-    monkeypatch.setattr(style, "ask_background", lambda: None)
+    monkeypatch.setattr(style, "terminal_background", None)
     monkeypatch.setenv("COLORFGBG", "0;15")
     assert style.detect() == "light"
     monkeypatch.setenv("COLORFGBG", "0;0")
@@ -68,9 +35,6 @@ def test_ask_background_and_detect(monkeypatch):
     monkeypatch.setenv("COLORFGBG", "not-a-number")
     assert style.detect() == "dark"
     assert style.detect("dark") == "dark"
-
-
-# ---- commands ------------------------------------------------------------------------------------------------------- #
 
 
 def test_commands_expand_empty_and_prose_code(tmp_path, monkeypatch):
@@ -279,7 +243,7 @@ def test_export_html_handles_missing_and_relative_paths(tmp_path, monkeypatch):
     html = export.export_html(d)
     assert "<html" in html
     assert export._img(Path("/does-not-exist")) == ""
-    monkeypatch.setattr(export, "timeline", lambda path: [{"kind": "shared", "text": "shared"}])
+    monkeypatch.setattr(export, "timeline", lambda path, **kwargs: [{"kind": "shared", "text": "shared"}])
     assert "shared output" in export.export_html(d)
 
 
@@ -553,21 +517,6 @@ def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(config.modelmetadata, "service_key", lambda api, fallback="": "svc")
     assert config.sync_catalog("https://catalog") >= 1
-
-
-def test_ask_background_returns_none_when_reading_fails(monkeypatch):
-    monkeypatch.setattr(style.sys, "stdin", SimpleNamespace(isatty=lambda: True, fileno=lambda: 0))
-    monkeypatch.setattr(
-        style.sys,
-        "stdout",
-        SimpleNamespace(isatty=lambda: True, write=lambda text: None, flush=lambda: None),
-    )
-    monkeypatch.setattr(termios, "tcgetattr", lambda fd: ["old"])
-    monkeypatch.setattr(termios, "tcsetattr", lambda *args: None)
-    monkeypatch.setattr(tty, "setcbreak", lambda fd: None)
-    monkeypatch.setattr(select, "select", lambda *a: ([0], [], []))
-    monkeypatch.setattr(style.os, "read", lambda fd, n: (_ for _ in ()).throw(OSError("gone")))
-    assert style.ask_background(1) is None
 
 
 def test_config_model_changes_with_explicit_window_and_invalid_services(monkeypatch):

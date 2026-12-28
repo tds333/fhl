@@ -100,7 +100,7 @@ def test_snapshot_git_error_paths(tmp_path, monkeypatch):
     snap._has_commit("x")
 
     snap._git = lambda *args: "gone\0big/\0"
-    assert snap._leave_out_large() == ["big/"]
+    assert snap._skipped_paths(False, None) == ["big/"]
 
     snap = make_snap(tmp_path / "e")
     monkeypatch.setattr(snapshots.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stderr=b"bad"))
@@ -219,7 +219,7 @@ def test_undo_restore_require_end_and_clear_dir(tmp_path):
         snap.undo(require_end=True)
 
     snap.entries = list
-    with pytest.raises(snapshots.SnapshotError, match="no recorded turn end"):
+    with pytest.raises(snapshots.SnapshotError, match="no longer in this session"):
         snap.restore_to("missing", require_end=True)
 
     target = snap.workdir / "folder"
