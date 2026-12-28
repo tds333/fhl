@@ -301,11 +301,16 @@ is off when the working directory is your home directory.
 | `~/.cache/fhl/models.json` | cached model lists and catalog metadata, grouped by service |
 
 At terminal start, when the catalog copy is more than a day old, fhl refreshes model prices and limits in the
-background. A failed attempt waits an hour. `fhl models --sync` does it immediately; `model_catalog_url: null`
-turns both off.
+background from `https://models.dev/api.json` by default. A failed attempt waits an hour. `fhl models --sync`
+does it immediately; `model_catalog_url: null` turns both off.
+
+When the cached model list is more than a day old and you have a ChatGPT login, fhl also refreshes it from
+`<api_base>/models` (by default `https://api.openai.com/v1/models`). The model picker may also fetch a list
+in the background from the configured provider or gateway.
 
 At the start of an interactive terminal session, at most once a day, fhl asks PyPI in the background whether a
-newer release exists. If so, the next session opens with a line naming `fhl update`. Nothing is installed
+newer release exists, using `https://pypi.org/pypi/fhl/json`. If so, the next session opens with a line
+naming `fhl update`. Nothing is installed
 automatically. Headless runs and source checkouts never check; `"update_check": false` or
 `FHL_NO_UPDATE_CHECK=1` turns it off.
 

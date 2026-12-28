@@ -42,7 +42,7 @@ boundary around fhl, and inside it every decision is the model's.
   servers you add, the only external requests are:
   - at most once a day when a terminal session starts (hourly after a failed attempt), and when you run `fhl models --sync`, fhl reads
     `model_catalog_url` (default `https://models.dev/api.json`; set it to `null` in `config.json` to disable);
-  - interactive terminal sessions ask PyPI at most once a day whether a newer release exists (set
+  - interactive terminal sessions ask `https://pypi.org/pypi/fhl/json` at most once a day whether a newer release exists (set
     `update_check` to `false` or `FHL_NO_UPDATE_CHECK=1` to disable); headless runs never check;
 - **Safety refusals stop the turn.** When a provider's safety classifier stops a response, nothing from that response
   is kept or run, and the request is not retried on another model.
