@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 - 2026-12-28
 
 ### Changed
 
@@ -26,7 +26,9 @@
 - `fhl login` without a service now lists the available sign-ins, services and custom-server flags instead of
   starting the ChatGPT sign-in; use `fhl login chatgpt` for the ChatGPT sign-in.
 - OpenCode Zen now uses `OPENCODE_API_KEY`, the same key as OpenCode Go; new logins no longer create
-  `OPENCODE_ZEN_API_KEY`, and the separate key-copy step is gone.
+  `OPENCODE_ZEN_API_KEY`, and the separate key-copy step is gone. If you used only
+  `OPENCODE_ZEN_API_KEY`, rename the environment variable to `OPENCODE_API_KEY` or run `fhl login opencode-zen`
+  to save your key again.
 
 ## 0.10.0 - 2026-12-28
 

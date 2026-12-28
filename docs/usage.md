@@ -30,8 +30,9 @@ fhl gc               # reclaim disk space under the data home (--days 30, --dry-
 fhl update           # upgrade with whichever tool installed fhl
 ```
 
-New sessions use OpenCode Go when `OPENCODE_API_KEY` is available in the environment or saved with
-`fhl login opencode-go`; otherwise they fall back to OpenCode Zen with the free `deepseek-v4.1-flash` default model.
+If you haven’t configured a default connection, new sessions use OpenCode Go when `OPENCODE_API_KEY` is
+available in the environment or saved by `fhl login`. Without that key, they fall back to OpenCode Zen
+with the free `deepseek-v4.1-flash` model.
 Both OpenCode services use `OPENCODE_API_KEY`. ChatGPT and OpenAI remain available: with no sign-in, OpenAI
 Responses uses the OpenAI API key `OPENAI_API_KEY` or the one saved with `fhl login openai`. With no usable credential, an interactive session
 opens on the choices (continue with ChatGPT, paste an OpenAI or an Anthropic API key, or set up a local server or
@@ -53,15 +54,15 @@ selects the protocol, not a saved connection.
 | Anthropic | `anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
 | Other Chat Completions services | `openai-chat` | `fhl login --api-base <url> --api-key-env <VAR>` or the variable itself |
 
-For a custom server or gateway, run `fhl login --api-base <url> --api-format <format> --model <id>` (and
-`--api-key-env <VAR>` when it needs a key, `--name NAME` to name the connection), or pick "Local server or gateway"
-in `/login` for Ollama, LM Studio, or another server, where it also asks for the connection name. Either way the
-connection is saved in `config.json`.
+For a custom server or gateway, run `fhl login --api-base <url> --api-format <format> --model <id> --api-key-env <VAR>`.
+You can omit `--api-key-env` only for `localhost`, `127.0.0.1` or `::1`. Use `--name NAME` to name the connection.
+Alternatively, choose "Local server or gateway" in `/login` for Ollama, LM Studio or another server and enter
+the connection name when prompted. Both methods save the connection in `config.json`.
 
 OpenCode Go uses `https://opencode.ai/inference/go/openai/v1` and OpenCode Zen uses
 `https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata. Both use `OPENCODE_API_KEY`,
 and each is kept as its own connection so a session uses whichever one you choose; signing in to the second reuses
-the saved key. New sessions default to Go when that key is available, otherwise to Zen with `deepseek-v4.1-flash`.
+the saved key.
 Subscription usage limits stay in OpenCode Console.
 
 Built-in API-key presets are also available through `fhl login <service>` (listed by `fhl login`):
