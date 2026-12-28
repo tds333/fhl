@@ -862,7 +862,7 @@ def test_the_model_picker_shows_cached_display_names_and_picks_the_id(tmp_path, 
         drv.send("/model\r")
         wait_until(lambda: drv.app.agent.cfg["model"] == "hy4-flash", what="the picked model")
         assert rows["Model"] == [
-            ("deepseek-v4.1-flash", "in $0.15  read $0.003  write $0.15  out $0.6"),
+            ("deepseek-v4.1-flash", "0.15$ / 0.60$"),
             ("hy4-flash (Hy4.1 flash)", ""),
         ]
         drv.quit()

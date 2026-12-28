@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+from decimal import ROUND_CEILING, Decimal
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -3181,7 +3182,7 @@ class Interactive:
                             known_names.append(name)
                     subtitle = "Used for this session and new ones · type a name the list does not have to use it"
                     if prices:
-                        subtitle += "\nStandard USD / 1M tokens · read/write = cache"
+                        subtitle += "\nStandard USD / 1M tokens"
                     pick = self.select(
                         "Model",
                         rows,
@@ -4125,12 +4126,14 @@ def list_models(cfg: dict[str, Any]) -> list[str]:
 
 def standard_prices(models: list[str], *, api_base: str | None = None) -> dict[str, list[str]]:
     """Reference prices, not a connection's negotiated rate; read the synced catalog once per picker."""
-    fields = ("input", "cached_input", "cache_write", "output")
+    fields = ("input", "output")
 
     def amount(value: Any) -> str:
         if type(value) not in (float, int) or not 0 <= value < 1e300:
             return "—"
-        return f"${value * 1e6:.6g}"
+        # Decimal on the printed float avoids binary noise turning an exact cent into the next one.
+        cents = (Decimal(str(value)) * 100_000_000).to_integral_value(rounding=ROUND_CEILING)
+        return f"{cents / 100:.2f}$"
 
     result = {}
     for model in models:
@@ -4143,8 +4146,8 @@ def standard_prices(models: list[str], *, api_base: str | None = None) -> dict[s
 def price_hint(prices: list[str] | None) -> str:
     if not prices:
         return ""
-    inp, read, write, out = prices
-    return f"in {inp}  read {read}  write {write}  out {out}"
+    inp, out = prices
+    return f"{inp} / {out}"
 
 
 def effort_label(effort: Any, offered: list[str]) -> str:
