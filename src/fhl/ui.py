@@ -88,7 +88,7 @@ COMMAND_GROUPS = [
     (
         "Model",
         {
-            "/provider": "switch connections or add a built-in preset (API format, address and model)",
+            "/provider": "switch connection provider",
             "/model": "switch the model",
             "/effort": "reasoning effort, among those the model takes",
             "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
