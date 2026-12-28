@@ -63,7 +63,7 @@ def test_read_secret_remote_sign_in_and_tty_login_key(monkeypatch, capsys):
     monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": preset})
     args.deployment = "dep"
     assert cli.login_key(args, "OpenAI", providers.CHAT, "GW") == 0
-    assert "--provider" in capsys.readouterr().out
+    assert "--api-format" in capsys.readouterr().out
 
     # Non-tty shared key reads stdin.
     monkeypatch.setattr(cli.sys, "stdin", io.StringIO("from-pipe\n"))
@@ -462,6 +462,7 @@ def test_pick_session_and_run_interactive(monkeypatch, tmp_path, capsys):
     assert cli.run_interactive(tmp_path, args, {"provider": "x", "model": "m"}) == 3
     out = capsys.readouterr()
     assert "Forked" in out.err and "Ignored for a resumed" in out.err
+    assert "--api-format" in out.err and "--provider" not in out.err
 
     # Trust prompt backed out; then trusted creation.
     monkeypatch.setattr(cli, "pick_session", lambda *a: None)
@@ -632,7 +633,7 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert "unrecognized arguments: two" in capsys.readouterr().err
 
     # openai-chat needs address and model.
-    assert cli.main(["--provider", "openai-chat"]) == 2
+    assert cli.main(["--api-format", "openai-chat"]) == 2
     assert "needs --api-base and --model" in capsys.readouterr().err
 
     # Effort validation.
@@ -1038,7 +1039,7 @@ def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(ui_module, "run_headless", headless)
     assert cli.run_print("hello", tmp_path, {"provider": "x", "model": "m"}, resume="r") == 0
     err = capsys.readouterr().err
-    assert "--provider" in err and "Ignored for a resumed session" in err
+    assert "--api-format" in err and "Ignored for a resumed session" in err
     assert seen[0]["overrides"] == {"model": "m"}
 
     branch = tmp_path / "branched"
@@ -1233,3 +1234,64 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
         cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
     )
     assert "failed: boom" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("option", ["--api-format"])
+@pytest.mark.parametrize("prefix", [[], ["run", "task"], ["check"]])
+def test_api_format_option_reaches_command(option, prefix, monkeypatch, isolated_home):
+    seen = []
+    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.provider) or 0)
+    monkeypatch.setattr(cli, "cmd_check", lambda args: seen.append(args.provider) or 0)
+    if prefix == ["check"]:
+        assert cli.main(prefix + [option, "anthropic"]) == 0
+        assert seen == ["anthropic"]
+    else:
+        assert cli.main(prefix + [option, "openai-chat"]) == 2
+
+
+def test_api_format_before_first_message_is_not_mistaken_for_message():
+    args = ["--api-format", "anthropic", "hello"]
+    assert cli.first_message(args, {"run"}) == (["--api-format", "anthropic"], "hello")
+
+
+@pytest.mark.parametrize("prefix", [[], ["run", "task"], ["models"], ["check"]])
+def test_old_provider_option_is_rejected(prefix, isolated_home):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(prefix + ["--provider", "anthropic"])
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (["--api-format", "anthropic", "models"], "anthropic"),
+        (["models"], None),
+    ],
+)
+def test_models_api_format_option_placement(args, expected, monkeypatch, isolated_home):
+    seen = []
+    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.provider) or 0)
+    assert cli.main(args) == 0
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--api-format", "anthropic"],
+        ["--api-format", "anthropic", "run", "task"],
+        ["run", "task", "--api-format", "anthropic"],
+    ],
+)
+def test_api_format_reaches_session_dispatch(argv, monkeypatch, isolated_home):
+    seen = []
+    monkeypatch.setattr(cli, "run_interactive", lambda cwd, args, overrides: seen.append(overrides) or 0)
+    monkeypatch.setattr(cli, "run_print", lambda task, cwd, overrides, *a, **k: seen.append(overrides) or 0)
+    assert cli.main(argv) == 0
+    assert seen == [{"provider": "anthropic"}]
+
+
+def test_models_rejects_subcommand_api_format(isolated_home):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["models", "--api-format", "anthropic"])
+    assert exc.value.code == 2

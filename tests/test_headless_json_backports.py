@@ -89,7 +89,7 @@ def test_headless_interrupt_finishes_the_json_stream(tmp_path, monkeypatch, caps
 
 
 def test_headless_missing_api_base_finishes_with_a_typed_result(capsys):
-    assert cli.main(["--provider", "openai-chat", "run", "task", "--json"]) == 2
+    assert cli.main(["--api-format", "openai-chat", "run", "task", "--json"]) == 2
     assert json.loads(capsys.readouterr().out)["error_code"] == "invalid_request"
 
 
@@ -97,7 +97,7 @@ def test_headless_login_hint_does_not_echo_custom_configuration(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     name = "EXAMPLE_UNCONFIGURED_NAME"
     monkeypatch.delenv(name, raising=False)
-    assert cli.main(["--provider", "anthropic", "--api-key-env", name, "run", "hi", "--json"]) == 2
+    assert cli.main(["--api-format", "anthropic", "--api-key-env", name, "run", "hi", "--json"]) == 2
     out, err = capsys.readouterr()
     assert name not in err and name not in out
     assert "fhl login anthropic" in err

@@ -52,7 +52,7 @@ def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(t
     assert cli.main(["run", "say hi"]) == 2
     err = capsys.readouterr().err
     assert "fhl login " in err and "fhl login openai" in err and "fhl login anthropic" in err
-    assert cli.main(["--provider", "anthropic", "run", "say hi"]) == 2
+    assert cli.main(["--api-format", "anthropic", "run", "say hi"]) == 2
     assert "fhl login anthropic" in capsys.readouterr().err
     assert not list(session.sessions_dir().iterdir())  # no session is left behind
 

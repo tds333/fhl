@@ -233,7 +233,7 @@ def login_key(args: argparse.Namespace, label: str, provider: str | None, name: 
     if other_default:
         extra = fhl_config.service_settings(args.service or "", places, model)
         flags = (
-            f"--provider {provider}"
+            f"--api-format {provider}"
             + (f" --api-base {extra['api_base']} --api-key-env {name}" if extra.get("api_base") else "")
             + (f" --model {extra['model']}" if preset.get("deployment") else "")
         )
@@ -388,7 +388,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_models(args: argparse.Namespace) -> int:
-    """The models of the provider new sessions use (or --provider), with whatever credential a session would."""
+    """The models of the provider new sessions use (or --api-format), with whatever credential a session would."""
     from fhl import connections
 
     if getattr(args, "sync", False):
@@ -718,7 +718,7 @@ def run_print(
     if d is not None:
         bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
         if bound:  # a session keeps the API it was started with
-            flags = ", ".join("--" + k.replace("_", "-") for k in bound)
+            flags = ", ".join("--api-format" if k == "provider" else "--" + k.replace("_", "-") for k in bound)
             print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
         rc, summary = ui.run_headless(
             d,
@@ -754,7 +754,7 @@ def run_print(
     return rc
 
 
-VALUE_OPTIONS = {"--model", "--effort", "--provider", "--api-base", "--api-key-env"}
+VALUE_OPTIONS = {"--model", "--effort", "--api-format", "--api-base", "--api-key-env"}
 
 
 def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str | None]:
@@ -833,10 +833,8 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
     if resumed:
         bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
         if bound:  # the transcript is in the session's provider format
-            print(
-                f"Ignored for a resumed session: {', '.join('--' + k.replace('_', '-') for k in bound)}.",
-                file=sys.stderr,
-            )
+            flags = ", ".join("--api-format" if k == "provider" else "--" + k.replace("_", "-") for k in bound)
+            print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
         # model and effort apply to it, without becoming defaults
         session.apply_run_overrides(app.agent.cfg, {k: v for k, v in overrides.items() if k not in bound})
     return app.run()
@@ -1474,12 +1472,15 @@ def main(argv: list[str] | None = None) -> int:
         "cost, on supported models only)",
     )
     parser.add_argument(
-        "--provider",
+        "--api-format",
+        dest="provider",
         choices=list(providers.PROVIDERS),
         help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
         "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
     )
-    parser.add_argument("--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat")
+    parser.add_argument(
+        "--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --api-format openai-chat"
+    )
     parser.add_argument("--api-key-env", help="environment variable that holds the API key")
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser(
@@ -1514,7 +1515,6 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
     p = sub.add_parser("models", help="list the models you can use, or sync pricing/context windows")
-    p.add_argument("--provider", choices=list(providers.PROVIDERS), help="default: the provider of new sessions")
     p.add_argument(
         "--sync",
         action="store_true",
@@ -1646,7 +1646,8 @@ def main(argv: list[str] | None = None) -> int:
         "cost, on supported models only)",
     )
     p.add_argument(
-        "--provider",
+        "--api-format",
+        dest="provider",
         choices=list(providers.PROVIDERS),
         default=argparse.SUPPRESS,
         help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
@@ -1655,7 +1656,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--api-base",
         default=argparse.SUPPRESS,
-        help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat",
+        help="API base URL, e.g. https://openrouter.ai/api/v1 for --api-format openai-chat",
     )
     p.add_argument(
         "--api-key-env",
@@ -1664,7 +1665,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
     p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
-    p.add_argument("--provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
+    p.add_argument("--api-format", dest="provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
     p.add_argument("--api-base", default=argparse.SUPPRESS, help="API base URL")
     p.add_argument("--api-key-env", default=argparse.SUPPRESS, help="environment variable holding the API key")
     p.add_argument("--model", help=f"model slug (default: preset model, or {CHECK_MODEL} on ChatGPT)")
@@ -1700,7 +1701,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     if args.provider == "openai-chat" and not (args.api_base and args.session_model):
         return startup_error(
-            "--provider openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
+            "--api-format openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
             "--model <model id> --api-key-env OPENROUTER_API_KEY).",
             "invalid_request",
             json_run,

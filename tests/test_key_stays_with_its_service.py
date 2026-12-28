@@ -222,7 +222,7 @@ def test_invalid_selected_key_is_not_echoed(tmp_path, monkeypatch, capsys):
     try:
         result = cli.main(
             [
-                "--provider",
+                "--api-format",
                 "openai-chat",
                 "--model",
                 "fake",

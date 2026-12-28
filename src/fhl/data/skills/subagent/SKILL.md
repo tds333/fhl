@@ -38,7 +38,7 @@ Do quick lookups, and anything that leans on what was said in this conversation,
 - The child's activity is on stderr, which your bash tool also shows you. Redirect stderr to a log file or
   `/dev/null` when you only want the result.
 - `--model` and `--effort` pick the child's model and reasoning effort: a cheap, fast one for search and
-  mechanics, a strong one for design or review. `--provider`, `--api-base`, `--api-key-env` also exist.
+  mechanics, a strong one for design or review. `--api-format`, `--api-base`, `--api-key-env` also exist.
 - `--json` prints one JSON object per line on stdout (activity included): `tool_start`, `tool_end`, `text`, ...,
   then `result` with `status`, `summary`, `session`, `model`, `usage`. With `--json` there is no final stderr
   status line. Startup failures (empty task, unmatched resume) print no JSON; a missing-credentials `result` has

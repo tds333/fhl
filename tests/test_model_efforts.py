@@ -164,7 +164,7 @@ def test_mistral_medium_2604_cli_accepts_documented_efforts(tmp_path, monkeypatc
     assert (
         cli.main(
             [
-                "--provider",
+                "--api-format",
                 "openai-chat",
                 "--api-base",
                 "https://api.mistral.ai/v1",
@@ -191,7 +191,7 @@ def test_mistral_medium_2604_cli_rejects_unsupported_efforts(tmp_path, monkeypat
     assert (
         cli.main(
             [
-                "--provider",
+                "--api-format",
                 "openai-chat",
                 "--api-base",
                 "https://api.mistral.ai/v1",

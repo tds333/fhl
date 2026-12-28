@@ -49,7 +49,7 @@ docker build -t fhl .
 docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl
 ```
 
-Use `-e ANTHROPIC_API_KEY` and `--provider anthropic` for Claude, or the variable your gateway uses.
+Use `-e ANTHROPIC_API_KEY` and `--api-format anthropic` for Claude, or the variable your gateway uses.
 
 **With ChatGPT:** the sign-in returns to a port on 127.0.0.1, which the browser on your machine cannot reach inside a
 container. Sign in on your machine into a fhl home kept only for the container, and mount that:

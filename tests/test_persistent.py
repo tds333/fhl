@@ -38,7 +38,7 @@ def test_picker_and_cli_limit_persistent_to_native_connections(tmp_path, monkeyp
         "run_print",
         lambda task, cwd, overrides, *a, **kw: int(overrides["reasoning_effort"] != "persistent"),
     )
-    args = ["--provider", providers.RESPONSES, "--model", MODEL, "--effort", "persistent", "run", "verify"]
+    args = ["--api-format", providers.RESPONSES, "--model", MODEL, "--effort", "persistent", "run", "verify"]
     assert cli.main(args) == 0
     monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
     assert "persistent" not in fhl_config.model_efforts(cfg)

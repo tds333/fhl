@@ -3721,7 +3721,7 @@ class Interactive:
                 f"Use {label} for new sessions?",
                 [
                     ("Yes", f"new sessions use {label} and its models"),
-                    ("No", f"keep the provider you have; `fhl --provider {provider}` uses this key"),
+                    ("No", f"keep the provider you have; `fhl --api-format {provider}` uses this key"),
                 ],
                 filterable=False,
             )

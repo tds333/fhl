@@ -14,9 +14,9 @@ fhl run "..." --json  # headless with one JSON event per line on stdout
 fhl run -c "and now the tests"   # headless: the next message of the last session here (--resume ID for another)
 git diff | fhl run -  # headless: the task is read from standard input
 fhl check            # a few small live requests that confirm the sign-in works end to end
-fhl --provider anthropic        # Claude through the Anthropic API (ANTHROPIC_API_KEY)
-fhl --provider openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
-fhl models           # the models you can use (--provider for another provider's, --sync to refresh catalog)
+fhl --api-format anthropic        # Claude through the Anthropic API (ANTHROPIC_API_KEY)
+fhl --api-format openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
+fhl models           # the models you can use (--sync to refresh catalog)
 fhl skills           # the skills a session here is told about (`--sync` copies the bundled ones)
 fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio), remove (see below)
 fhl sessions         # list (--all), `sessions export <id> [-o page.html]`, `sessions rm <id>`
@@ -42,8 +42,8 @@ local server) and sends nothing until one is there; a pasted key is typed unseen
 | OpenCode Go (default when its key is available) | none after `fhl login opencode-go` | `OPENCODE_API_KEY` |
 | OpenCode Zen (fallback default, free DeepSeek model) | none after `fhl login opencode-zen` | `OPENCODE_ZEN_API_KEY` |
 | OpenAI Responses | none | `fhl login` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
-| Anthropic Messages | `--provider anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
-| OpenAI-compatible Chat Completions | `--provider openai-chat --api-base <url> --api-key-env <VAR>` | the variable you name, or `fhl login --key-env <VAR>` |
+| Anthropic Messages | `--api-format anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
+| OpenAI-compatible Chat Completions | `--api-format openai-chat --api-base <url> --api-key-env <VAR>` | the variable you name, or `fhl login --key-env <VAR>` |
 
 OpenCode Go uses `https://opencode.ai/inference/go/openai/v1` and OpenCode Zen uses
 `https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata.

@@ -28,7 +28,7 @@ replaced by defaults and never written over.
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `provider` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API of new sessions; `--provider` overrides it for one |
+| `provider` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API of new sessions; `--api-format` overrides it for one |
 | `model` | a model name | `deepseek-v4.1-flash` for the default OpenCode services, `gpt-6.1-sol` for OpenAI Responses, or `claude-opus-5-5` with `anthropic` | written by `/model`; `--model` overrides it |
 | `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max`, `persistent` | `high` | `none` turns thinking off where the model allows it; `persistent` is the opt-in long-running mode; written by `/effort`; `--effort` overrides it |
 | `service_tier` | a tier name or `null` | none | `openai-responses` only: explicit processing tier; unset omits it |
@@ -54,7 +54,7 @@ replaced by defaults and never written over.
 | `mcp_servers` | `{"<name>": {...}}` | none | MCP servers, written by `fhl mcp add`: see [MCP servers](usage.md#mcp-servers) |
 
 `model`, `api_base`, `api_key_env`, `auth`, `request_extra` and `service_tier` belong to the `provider` in the same
-file; a session started with another `--provider` does not take them.
+file; a session started with another `--api-format` does not take them.
 
 ### Responses processing tier
 

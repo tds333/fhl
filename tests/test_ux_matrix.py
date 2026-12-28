@@ -102,13 +102,13 @@ def test_trace_finds_headless_session_in_cwd_and_check_keeps_toplevel_flags(
         assert "verified" in out.lower() or "ok" in out.lower() or "request" in out.lower()
     finally:
         srv.close()
-    # Top-level `--provider` / `--api-base` before `check` must not be overwritten by subparser defaults.
+    # Top-level `--api-format` / `--api-base` before `check` must not be overwritten by subparser defaults.
     monkeypatch.setenv("CUSTOM_CHECK_KEY", "sk-test")
     srv2 = FakeResponses([[say("ok")]])
     try:
         rc2 = cli.main(
             [
-                "--provider",
+                "--api-format",
                 "openai-responses",
                 "--api-base",
                 srv2.url,
