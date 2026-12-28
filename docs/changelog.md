@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Breaking:** Replace `--provider` with `--api-format` in commands and scripts. It selects the API protocol, not the service provider.
+- **Breaking:** `fhl login` and `fhl logout` now use `--api-key-env` instead of `--key-env`, matching the main CLI option.
+- Renamed the `provider` key to `api_format` in settings, saved connections and sessions. Existing files still work
+  and use the new key when saved.
+- Clarified the distinction between providers, connections and API formats in the documentation and command help.
+
 ## 0.10.0 - 2026-12-28
 
 ### Added

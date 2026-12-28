@@ -243,8 +243,10 @@ or status-line format is changed by this setting.
 ### Credentials
 
 A key is looked up by the name in `api_key_env`: first in the environment, then among the keys saved with
-`fhl login openai`, `fhl login anthropic` or `fhl login --api-key-env NAME`. A saved key sits in
-`auth.json`, which only your account can read; a key in the environment is passed on to every command the model
+`fhl login openai`, `fhl login anthropic` or `fhl login --api-key-env NAME`. To remove the saved key, run
+`fhl logout --api-key-env NAME`. This does not unset the environment variable.
+
+A saved key sits in `auth.json`, which only your account can read; a key in the environment is passed on to every command the model
 runs (unless `shell_environment_policy` leaves it out). `fhl status` shows which credentials are there without showing them.
 
 `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are sent only to OpenAI's and Anthropic's own addresses. With an `api_base`
