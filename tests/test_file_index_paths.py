@@ -17,3 +17,33 @@ def test_git_file_completion_preserves_the_actual_filename(tmp_path, name, track
     index = FileIndex(tmp_path)
     assert index.list() == [name]
     assert index.matches(".py") == [name]
+
+
+def test_explicit_parent_and_absolute_paths_browse_the_requested_directory(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "local.txt").write_text("")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "nested.txt").write_text("")
+    (tmp_path / "other.txt").write_text("")
+    index = FileIndex(project)
+
+    assert index.matches("../") == ["../outside/", "../project/", "../other.txt"]
+    assert index.matches("../out") == ["../outside/"]
+    assert index.matches("../outside/") == ["../outside/nested.txt"]
+    assert index.matches(f"{tmp_path}/out") == [f"{tmp_path}/outside/"]
+    assert index.matches("../missing/") == []
+    assert index.matches("../", 1) == ["../outside/"]
+    assert index.matches("local") == ["local.txt"]
+
+
+def test_explicit_paths_include_empty_directories_and_hidden_entries_when_requested(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    (tmp_path / "empty").mkdir()
+    (tmp_path / ".hidden").write_text("")
+    index = FileIndex(project)
+
+    assert "../empty/" in index.matches("../")
+    assert "../.hidden" not in index.matches("../")
+    assert index.matches("../.h") == ["../.hidden"]

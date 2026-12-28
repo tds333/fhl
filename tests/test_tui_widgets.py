@@ -557,3 +557,40 @@ def test_mid_message_menu_offers_an_available_skill_even_when_its_name_is_a_path
     area.files = None
     assert [m[0] for m in area._suggest("see /tmp")] == ["/tmp"]
     assert [m[0] for m in area._suggest("see /de")] == ["/deploy"]
+
+
+def test_at_completion_browses_explicit_paths_and_keeps_folders_open(tmp_path):
+    from fhl.inputs import FileIndex
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "note.txt").write_text("")
+    area: Any = object.__new__(tui.InputArea)
+    area.files = FileIndex(project)
+
+    assert area._suggest("see @../out") == [("@../outside/", "../outside/", "folder")]
+    assert area._suggest("see @../outside/") == [("@../outside/note.txt ", "../outside/note.txt", "")]
+    assert area._suggest(f"see @{tmp_path}/out") == [(f"@{tmp_path}/outside/", f"{tmp_path}/outside/", "folder")]
+
+
+def test_selecting_parent_path_folder_continues_completion(tmp_path):
+    from prompt_toolkit.buffer import Buffer
+
+    from fhl.inputs import FileIndex
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "nested.txt").write_text("")
+    area: Any = object.__new__(tui.InputArea)
+    area.files = FileIndex(project)
+    area.commands = {}
+    area.menu_closed = False
+    area.buffer = Buffer(on_text_changed=lambda _: area._text_changed())
+    area.buffer.insert_text("see @../out")
+    assert area.menu[0][0] == "@../outside/"
+    area._accept_menu()
+    assert area.buffer.text == "see @../outside/"
+    assert area.menu_visible()
+    assert area.menu[0][0] == "@../outside/nested.txt "

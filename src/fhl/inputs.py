@@ -215,6 +215,8 @@ class FileIndex:
         return found[:MAX_FILES]
 
     def matches(self, query: str, limit: int = 30) -> builtins.list[str]:
+        if query.startswith(("/", "../")):
+            return [label for _, label, _ in shell_paths(query, self.root, limit)]
         q = query.lower()
 
         def rank(path: str) -> int | None:
