@@ -45,7 +45,7 @@ def test_a_newer_release_is_named_with_the_command_that_installs_it(publish):
     assert updates.notice() == f"fhl {NEWER} is available: fhl update"
 
 
-@pytest.mark.parametrize("version", [updates.__version__, "0.0.1", "999.0.0rc1", "999.0\x1b[31m", "", None, 999])
+@pytest.mark.parametrize("version", ["0.1.0", "0.0.1", "999.0.0rc1", "999.0\x1b[31m", "", None, 999])
 def test_a_release_that_is_not_newer_or_not_a_plain_version_is_not_offered(publish, version):
     publish(version)
     assert check()
