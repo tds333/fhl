@@ -582,9 +582,9 @@ def place_problem(place: str, value: str) -> str | None:
 
 
 def service_settings(service: str, places: dict[str, str] | None = None, model: str | None = None) -> dict[str, Any]:
-    """What a key service sets besides its provider: its address (with *places* filled in), the variable its key is
-    saved under and its model (*model*, an Azure deployment's name, else the preset's). Nothing for the two whose
-    provider is the service. ValueError when a place is missing or malformed."""
+    """What a service sets besides its API format: its address (with *places* filled in), the variable its key is
+    saved under and its model (*model*, an Azure deployment's name, else the preset's). Nothing for services that use
+    the default API address. ValueError when a place is missing or malformed."""
     preset = SERVICES.get(service) or {}
     if not preset.get("api_base"):
         return {}
@@ -654,7 +654,7 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
     prov = providers.get(name)
     mode = str(cfg.get("auth") or "auto")
     base = str(cfg.get("api_base") or prov.api_base).rstrip("/")
-    env = str(providers.key_env(cfg, prov) or "")
+    env = str(providers.api_key_env(cfg, prov) or "")
     service = service_of(name, base)
     spec = SERVICES.get(service or "") or {}
     if mode != "none" and spec.get("api_key_env"):
@@ -1075,5 +1075,7 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     if config.get("reasoning_effort") != "persistent":
         config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
     # Last, once the address is settled: the provider's own key only goes to the provider's own address.
-    config["api_key_env"] = providers.key_env(config, providers.get(config.get("api_format") or default_api_format()))
+    config["api_key_env"] = providers.api_key_env(
+        config, providers.get(config.get("api_format") or default_api_format())
+    )
     return config

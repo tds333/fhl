@@ -97,17 +97,21 @@ def test_a_session_saved_by_an_older_version_without_a_key_name_does_not_fall_ba
     assert "authorization" not in srv.headers[0]
 
 
-@pytest.mark.parametrize("name, key_env", [("openai-responses", "OPENAI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")])
-def test_the_providers_own_address_keeps_its_own_key(tmp_path, name, key_env):
+@pytest.mark.parametrize(
+    "name, api_key_env", [("openai-responses", "OPENAI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")]
+)
+def test_the_providers_own_address_keeps_its_own_key(tmp_path, name, api_key_env):
     prov = providers.get(name)
     for cfg in ({}, {"api_base": prov.api_base}, {"api_base": prov.api_base + "/"}):
-        assert providers.key_env(cfg, prov) == key_env
-    assert providers.key_env({"api_base": "https://gateway.example/v1"}, prov) is None
+        assert providers.api_key_env(cfg, prov) == api_key_env
+    assert providers.api_key_env({"api_base": "https://gateway.example/v1"}, prov) is None
     assert (
-        providers.key_env({"api_base": "https://gateway.example/v1", "api_key_env": "GATEWAY_KEY"}, prov)
+        providers.api_key_env({"api_base": "https://gateway.example/v1", "api_key_env": "GATEWAY_KEY"}, prov)
         == "GATEWAY_KEY"
     )
-    assert fhl_config.new_config(tmp_path, interactive=True, overrides={"api_format": name})["api_key_env"] == key_env
+    assert (
+        fhl_config.new_config(tmp_path, interactive=True, overrides={"api_format": name})["api_key_env"] == api_key_env
+    )
     assert (
         fhl_config.new_config(
             tmp_path, interactive=True, overrides={"api_format": name, "api_base": "https://gateway.example/v1"}
@@ -118,8 +122,8 @@ def test_the_providers_own_address_keeps_its_own_key(tmp_path, name, key_env):
 
 def test_chat_completions_has_no_address_of_its_own_so_no_key_of_its_own():
     chat = providers.get(providers.CHAT)
-    assert providers.key_env({"api_base": "https://api.openai.com/v1"}, chat) is None
-    assert providers.key_env({}, chat) is None
+    assert providers.api_key_env({"api_base": "https://api.openai.com/v1"}, chat) is None
+    assert providers.api_key_env({}, chat) is None
 
 
 def test_a_rejected_request_that_carried_no_key_says_how_to_name_one(tmp_path, keys):

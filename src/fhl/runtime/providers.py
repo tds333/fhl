@@ -1834,7 +1834,7 @@ class Anthropic:
 
     def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
         if not token:
-            env = key_env(agent.cfg, self)
+            env = api_key_env(agent.cfg, self)
             need = f"set {env}" if env else 'name the variable that holds the key for this address ("api_key_env")'
             raise HTTPStatusError(401, json.dumps({"error": {"type": "authentication_error", "message": need}}))
         url = anthropic.messages_url(str(agent.cfg.get("api_base") or self.api_base))
@@ -2201,7 +2201,7 @@ def get(name: str | None) -> Any:
         raise ValueError(f"unknown API format {name!r}; choose one of {', '.join(API_FORMATS)}") from None
 
 
-def key_env(cfg: dict[str, Any], provider: Any) -> str | None:
+def api_key_env(cfg: dict[str, Any], provider: Any) -> str | None:
     """The variable that holds the API key of a session with this config. One the config names is used as named. The
     provider's own (OPENAI_API_KEY, ANTHROPIC_API_KEY) stands in only at the provider's own address: that key is
     that service's, and an address set for another service must name the key it is to be sent."""

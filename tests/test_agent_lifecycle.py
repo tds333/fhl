@@ -138,7 +138,7 @@ def test_load_config_and_sync_variants(tmp_path, monkeypatch):
 
 
 def test_failure_text_large_rate_limit_and_detail(tmp_path, monkeypatch):
-    monkeypatch.setattr(agent._providers, "key_env", lambda cfg, prov: "KEY")
+    monkeypatch.setattr(agent._providers, "api_key_env", lambda cfg, prov: "KEY")
     obj = bare_agent(cfg={"api_base": "https://host.example/v1", "model": "m"}, meta={"auth": "api_key"})
     obj.provider = SimpleNamespace(name=providers.RESPONSES)
     exc = cast(Any, SimpleNamespace(status=413, body="too large", code=None, retried_s=0))

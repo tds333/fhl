@@ -309,7 +309,7 @@ def context_share(agent: Agent) -> float | None:
     return min(1.0, used / window) if window and used else None
 
 
-def provider_text(cfg: dict[str, Any]) -> str:
+def connection_text(cfg: dict[str, Any]) -> str:
     """How a connection is named for the person: its built-in service, host, or API format."""
     name = str(cfg.get("api_format") or "openai-responses")
     try:
@@ -1576,8 +1576,8 @@ class Renderer:
 
 # ----------------------------------------------------------------------------------------------------------------- #
 def said_item(api_format: str, text: str) -> dict[str, Any] | None:
-    """What the model had written of a reply when it was stopped, as an item of its transcript in *provider*'s
-    format (None for one this does not know): the model reads on from there, as the person saw it."""
+    """Keep the interrupted reply in the transcript's *api_format* so the model sees what the person saw.
+    Return None for an unknown format."""
     if api_format == providers.RESPONSES:
         return {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}
     if api_format == providers.CHAT:
@@ -2112,13 +2112,13 @@ class Interactive:
 
     def print_banner(self, c: Console) -> None:
         """The logo's f with the name and the slogan beside it, then what this session is: the model and the
-        sign-in, and the folder. Where the row is too short the sign-in goes first, then the provider: the model is
+        sign-in, and the folder. Where the row is too short the sign-in goes first, then the connection: the model is
         what a glance is for. A long folder keeps its end, which is what tells it apart."""
         cfg, plan = self.agent.cfg, plan_text(self.agent).split(" · Manage")[0].removeprefix("Using ")
         drawn = not c.options.ascii_only and c.width >= brand.WIDTH + 24  # the f needs braille, and some room
         room = c.width - (brand.WIDTH + 5 if drawn else 2) - 1
         parts = [str(cfg.get("model")), str(cfg.get("reasoning_effort"))]
-        extra = [provider_text(cfg), plan]
+        extra = [connection_text(cfg), plan]
         while extra and tui.get_cwidth(" · ".join(parts + extra)) > room:
             extra.pop()
         about = Text(" · ".join(parts + extra), style="dim")
@@ -3128,7 +3128,7 @@ class Interactive:
         window = cfg.get("context_window")
         used = m["last_context_tokens"]
         cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
-        grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {provider_text(cfg)}")
+        grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {connection_text(cfg)}")
         grid.add_row("Account", plan_text(self.agent))
         grid.add_row("Credentials", " · ".join(self.credentials()) or Text("none: /login", style="warn"))
         grid.add_row("Context", f"{used:,} tokens" + (f" of {window:,} ({100 * used / window:.0f}%)" if window else ""))
@@ -3422,7 +3422,7 @@ class Interactive:
 
     def choose_provider(self, arg: str = "") -> None:
         """Switch this session and new sessions to another saved connection, or save and switch to a built-in
-        preset (its provider, address, key and model)."""
+        preset (its API format, address, key and model)."""
         data = connections.overview()
         items, active = data["items"], data["active"]
         presets = [
@@ -3737,7 +3737,7 @@ class Interactive:
 
     def adopt_credentials(self) -> bool:
         """After a sign-in: can this session use it? One that has not said anything yet and was made for another
-        provider gives way to a session for the provider new sessions now use, in the same folder."""
+        connection gives way to a session using the new default connection in the same folder."""
         if fhl_config.credentials_problem(self.agent.cfg) is None:
             return True
         if self.agent.items or self.busy:

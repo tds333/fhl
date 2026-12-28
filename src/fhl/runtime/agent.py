@@ -1071,7 +1071,7 @@ class Agent:
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(_sessionconfig.normalize(data))
         if not data.get("api_key_env"):
-            # Not DEFAULT_CONFIG's OPENAI_API_KEY for a config that names none: key_env() decides, by the address.
+            # Not DEFAULT_CONFIG's OPENAI_API_KEY for a config that names none: api_key_env() decides, by the address.
             cfg["api_key_env"] = None
         self.cfg = cfg
 
@@ -1350,7 +1350,7 @@ class Agent:
         if plan_signs(self.cfg):
             return _auth.Store().access_token(force_refresh), "chatgpt"
         if mode in ("auto", "api_key"):
-            key = _providers.request_key(_providers.key_env(self.cfg, self.provider))
+            key = _providers.request_key(_providers.api_key_env(self.cfg, self.provider))
             if key:
                 return key, "api_key"
         return None, "none"
@@ -1511,7 +1511,7 @@ class Agent:
         # a sentence ends with a full stop, unless it ends with a link, which the stop would break when clicked
         detail = detail if detail.endswith((".", "!", "?")) or re.search(r"https?://\S+$", detail) else detail + "."
         chatgpt = self.meta.get("auth") == "chatgpt"
-        env = _providers.key_env(self.cfg, self.provider)
+        env = _providers.api_key_env(self.cfg, self.provider)
         retried = f", still after retrying for {exc.retried_s:.0f}s" if exc.retried_s else ""
         status = exc.status
         if status == 0:

@@ -57,7 +57,7 @@ def identity(config: dict) -> tuple:
     mode = config.get("auth") or "auto"
     if mode == "auto" and (name != providers.RESPONSES or base != prov.api_base.rstrip("/")):
         mode = "api_key"
-    return (name, base, providers.key_env(config, prov) or "", mode, config.get("gateway"))
+    return (name, base, providers.api_key_env(config, prov) or "", mode, config.get("gateway"))
 
 
 def materialize(settings: dict) -> dict:
@@ -117,7 +117,7 @@ def switch_api_format(settings: dict, name: str, extra: dict) -> tuple[dict, lis
 def credential(config: dict) -> dict:
     prov = providers.get(config.get("api_format") or providers.RESPONSES)
     mode = config.get("auth") or "auto"
-    env = (config.get("gateway") or {}).get("api_key_env") or providers.key_env(config, prov) or ""
+    env = (config.get("gateway") or {}).get("api_key_env") or providers.api_key_env(config, prov) or ""
     source = ""
     if mode == "none":
         source = "none"
@@ -249,9 +249,9 @@ def validate_advanced(values: dict) -> None:
                 and all(isinstance(k, str) and isinstance(v, str) for k, v in accounts.items()),
                 "Gateway accounts must map model prefixes to account names.",
             )
-            key_env = value.get("api_key_env", "OPENAI_API_KEY")
+            api_key_env = value.get("api_key_env", "OPENAI_API_KEY")
             require(
-                isinstance(key_env, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env),
+                isinstance(api_key_env, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", api_key_env),
                 "Choose the environment variable containing the gateway key.",
             )
         elif key == "api_format":
@@ -470,7 +470,7 @@ def mutate(request: dict) -> dict:
             )
             if key or request.get("remove_key"):
                 env = (config.get("gateway") or {}).get("api_key_env")
-                env = env or providers.key_env(config, providers.get(config["api_format"]))
+                env = env or providers.api_key_env(config, providers.get(config["api_format"]))
                 # never under the provider's own name for another address: that would replace the provider's key
                 require(env, "Name the environment variable that holds the key for this address.")
                 assert isinstance(env, str)
@@ -549,7 +549,7 @@ def picker_config(cid: str | None, cwd: Path) -> dict:
     prov = providers.get(config.get("api_format") or fhl_config.default_api_format())
     cfg.update(api_format=prov.name, api_base=prov.api_base, api_key_env=None, auth="auto", gateway=None)
     cfg.update(config)
-    cfg["api_key_env"] = providers.key_env(cfg, prov)  # the provider's own key only at the provider's own address
+    cfg["api_key_env"] = providers.api_key_env(cfg, prov)  # the provider's own key only at the provider's own address
     # A profile without an explicit model runs the provider's default (new_config sets it); current answers it.
     cfg.setdefault("model", fhl_config.DEFAULT_MODELS.get(prov.name))
     gw = config.get("gateway")
@@ -615,7 +615,7 @@ def discovery_error(exc: Exception) -> tuple[str, str]:
 
 
 def preset(service: str) -> dict[str, Any]:
-    """The settings that pick *service* out of the others on its provider."""
+    """Settings that distinguish *service* from others using the same API format."""
     if service == "chatgpt":
         return {"auth": "auto"}
     if service == "openai":

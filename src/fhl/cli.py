@@ -127,8 +127,8 @@ def read_secret(prompt: str) -> str:
 
 def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
     """What `login`/`logout` act on when it is an API key: (label, API format or None, variable name)."""
-    if args.key_env:
-        return args.key_env, None, args.key_env
+    if args.api_key_env:
+        return args.api_key_env, None, args.api_key_env
     return KEY_SERVICES.get(args.service)
 
 
@@ -144,7 +144,7 @@ def save_key(
 ) -> tuple[list[str], bool]:
     """Save an API key under *name* in auth.json (nowhere else) and, when it is the only credential there is or
     *default* is set, make its API format (and service preset) the one new sessions use. Returns what to tell the
-    person, and whether another provider/service is still the default."""
+    person, and whether another connection is still the default."""
     store = auth.Store()
     others = store.has_login() or any(providers.api_key(v[2]) for v in KEY_SERVICES.values())
     store.set_api_key(name, key)
@@ -186,7 +186,7 @@ def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
     """The places the service's address leaves open, from the flags or typed at a terminal; None (said why) when one
     is missing or malformed."""
     places: dict[str, str] = {}
-    for place, offered in ({} if args.key_env else fhl_config.service_places(args.service)).items():
+    for place, offered in ({} if args.api_key_env else fhl_config.service_places(args.service)).items():
         places[place] = (getattr(args, place, None) or read_line(f"{label} {place}", offered)).strip()
         problem = fhl_config.place_problem(place, places[place])
         if problem:
@@ -196,7 +196,7 @@ def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
 
 
 def login_key(args: argparse.Namespace, label: str, api_format: str | None, name: str) -> int:
-    preset = {} if args.key_env else fhl_config.SERVICES.get(args.service) or {}
+    preset = {} if args.api_key_env else fhl_config.SERVICES.get(args.service) or {}
     model = None
     try:
         places = ask_places(args, label)
@@ -388,7 +388,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_models(args: argparse.Namespace) -> int:
-    """The models of the provider new sessions use (or --api-format), with whatever credential a session would."""
+    """The models available through the default connection (or --api-format), with whatever credential a session would."""
     from fhl import connections
 
     if getattr(args, "sync", False):
@@ -417,7 +417,7 @@ def cmd_models(args: argparse.Namespace) -> int:
         mine = (settings.get("api_format") or providers.RESPONSES) == name  # api_base and the key variable are its own
         base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
         env = str(
-            providers.key_env(
+            providers.api_key_env(
                 {
                     "api_base": base,
                     "api_key_env": (gw or {}).get("api_key_env") or (mine and settings.get("api_key_env")),
@@ -832,7 +832,7 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
     app = ui.Interactive(d, cwd, first=getattr(args, "first", None), overrides=overrides)
     if resumed:
         bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
-        if bound:  # the transcript is in the session's provider format
+        if bound:  # the transcript uses the session’s API format
             flags = ", ".join("--" + k.replace("_", "-") for k in bound)
             print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
         # model and effort apply to it, without becoming defaults
@@ -1496,7 +1496,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--api-key-env",
-        dest="key_env",
         metavar="NAME",
         help="save a key under this variable's name instead, for a gateway "
         'or another service that config.json names with "api_key_env"',
@@ -1511,9 +1510,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_login)
     p = sub.add_parser("logout", help="revoke and remove the ChatGPT sign-in, or remove a saved API key")
     p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES])
-    p.add_argument(
-        "--api-key-env", dest="key_env", metavar="NAME", help="remove the key saved under this variable's name"
-    )
+    p.add_argument("--api-key-env", metavar="NAME", help="remove the key saved under this variable's name")
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the default connection, sign-in and available API keys").set_defaults(
         func=cmd_status

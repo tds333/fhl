@@ -218,7 +218,7 @@ def test_the_footer_omits_the_provider_and_status_names_the_service(tmp_path):
     )
     head, _level, _tail = app.footer_parts()
     assert head == "some-model · high"
-    assert ui.provider_text(app.agent.cfg) == "OpenCode Go"
+    assert ui.connection_text(app.agent.cfg) == "OpenCode Go"
 
 
 def test_the_activity_light_stays_put_when_the_word_changes():

@@ -65,7 +65,7 @@ def test_label_credential_and_validate_defaults(tmp_path, monkeypatch, store):
     assert connections.credential({"api_format": providers.CHAT, "api_key_env": env})["source"] == "saved"
 
     monkeypatch.setattr(connections.fhl_config, "service_of", lambda name, base: "openai")
-    monkeypatch.setattr(connections.providers, "key_env", lambda cfg, prov: "OPENAI_API_KEY")
+    monkeypatch.setattr(connections.providers, "api_key_env", lambda cfg, prov: "OPENAI_API_KEY")
     monkeypatch.setattr(
         connections.fhl_config, "SERVICES", {"openai": {"label": "OpenAI", "api_key_env": "OPENAI_API_KEY"}}
     )

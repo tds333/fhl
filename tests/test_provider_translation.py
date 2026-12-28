@@ -219,11 +219,12 @@ def test_anthropic_cache_points_sendable_and_pricing(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         providers.get("unknown")
 
-    monkeypatch.setattr(providers, "key_env", providers.key_env)
-    assert providers.key_env({"api_key_env": "X"}, SimpleNamespace(api_base="https://a", api_key_env="Y")) == "X"
-    assert providers.key_env({}, SimpleNamespace(api_base="https://a", api_key_env="Y")) == "Y"
+    monkeypatch.setattr(providers, "api_key_env", providers.api_key_env)
+    assert providers.api_key_env({"api_key_env": "X"}, SimpleNamespace(api_base="https://a", api_key_env="Y")) == "X"
+    assert providers.api_key_env({}, SimpleNamespace(api_base="https://a", api_key_env="Y")) == "Y"
     assert (
-        providers.key_env({"api_base": "https://other"}, SimpleNamespace(api_base="https://a", api_key_env="Y")) is None
+        providers.api_key_env({"api_base": "https://other"}, SimpleNamespace(api_base="https://a", api_key_env="Y"))
+        is None
     )
 
     monkeypatch.delenv("X", raising=False)

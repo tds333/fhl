@@ -41,7 +41,7 @@ def test_read_secret_remote_sign_in_and_tty_login_key(monkeypatch, capsys):
     message = cli.remote_sign_in()
     assert message is not None and "Forward that port" in message
 
-    args = ns(key_env="GW", service="openai", default=False, deployment=None, region=None, resource=None)
+    args = ns(api_key_env="GW", service="openai", default=False, deployment=None, region=None, resource=None)
     monkeypatch.setattr(cli, "ask_places", lambda a, l: (_ for _ in ()).throw(KeyboardInterrupt()))
     assert cli.login_key(args, "OpenAI", None, "GW") == 1
     monkeypatch.setattr(cli, "ask_places", lambda a, l: {})
@@ -69,11 +69,13 @@ def test_read_secret_remote_sign_in_and_tty_login_key(monkeypatch, capsys):
     monkeypatch.setattr(cli.sys, "stdin", io.StringIO("from-pipe\n"))
     monkeypatch.setattr(cli.fhl_config, "shared_key", lambda service: ("Other", "OTHER_KEY", "existing"))
     monkeypatch.setattr(cli, "save_key", lambda *a, **k: (["saved"], False))
-    assert cli.login_key(ns(key_env="", service="openai", default=False, deployment=None), "OpenAI", None, "GW") == 0
+    assert (
+        cli.login_key(ns(api_key_env="", service="openai", default=False, deployment=None), "OpenAI", None, "GW") == 0
+    )
 
 
 def test_cmd_login_and_logout_paths(monkeypatch, capsys):
-    args = ns(service="openai", key_env=None, new_account=False, port=0, no_browser=False, default=False)
+    args = ns(service="openai", api_key_env=None, new_account=False, port=0, no_browser=False, default=False)
     monkeypatch.setattr(cli, "key_target", lambda a: ("OpenAI", providers.RESPONSES, "OPENAI_API_KEY"))
     monkeypatch.setattr(cli, "login_key", lambda *a: 7)
     assert cli.cmd_login(args) == 7
@@ -110,13 +112,13 @@ def test_cmd_login_and_logout_paths(monkeypatch, capsys):
 
     monkeypatch.setattr(cli.auth, "Store", Store)
     monkeypatch.setattr(cli, "key_target", lambda a: ("OpenAI", None, "OPENAI_API_KEY"))
-    assert cli.cmd_logout(ns(service="openai", key_env=None)) == 0
+    assert cli.cmd_logout(ns(service="openai", api_key_env=None)) == 0
     assert "Removed" in capsys.readouterr().out
-    assert cli.cmd_logout(ns(service="openai", key_env=None)) == 0
+    assert cli.cmd_logout(ns(service="openai", api_key_env=None)) == 0
     assert "No OpenAI API key" in capsys.readouterr().out
 
     monkeypatch.setattr(cli, "key_target", lambda a: None)
-    assert cli.cmd_logout(ns(service="chatgpt", key_env=None)) == 0
+    assert cli.cmd_logout(ns(service="chatgpt", api_key_env=None)) == 0
     assert "Not signed in" in capsys.readouterr().out
 
     class ActiveStore(Store):
@@ -125,14 +127,14 @@ def test_cmd_login_and_logout_paths(monkeypatch, capsys):
 
     monkeypatch.setattr(cli.auth, "Store", ActiveStore)
     monkeypatch.setattr(cli.auth, "logout", lambda store: True)
-    assert cli.cmd_logout(ns(service="chatgpt", key_env=None)) == 0
+    assert cli.cmd_logout(ns(service="chatgpt", api_key_env=None)) == 0
     assert "revoked" in capsys.readouterr().out
     monkeypatch.setattr(cli.auth, "logout", lambda store: False)
-    assert cli.cmd_logout(ns(service="chatgpt", key_env=None)) == 0
+    assert cli.cmd_logout(ns(service="chatgpt", api_key_env=None)) == 0
     assert "could not be confirmed" in capsys.readouterr().out
 
 
-def test_new_session_provider_variants(monkeypatch):
+def test_new_session_connection_variants(monkeypatch):
     monkeypatch.setattr(cli.providers, "API_FORMAT_NAMES", {providers.CHAT: "Chat"})
     monkeypatch.setattr(cli.fhl_config, "DEFAULT_MODEL", "m")
     monkeypatch.setattr(cli.fhl_config, "gateway_route", lambda model, gw: {"api_format": providers.CHAT})
@@ -231,7 +233,7 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
     )
     monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"api_format": providers.RESPONSES}})
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example"))
-    monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: cfg.get("api_key_env") or "OPENAI_API_KEY")
+    monkeypatch.setattr(cli.providers, "api_key_env", lambda cfg, prov: cfg.get("api_key_env") or "OPENAI_API_KEY")
     monkeypatch.setattr(cli.auth, "cache_home", lambda: Path("/tmp/cache"))
 
     monkeypatch.setattr(cli.fhl_config, "sync_catalog", lambda **k: 3)
@@ -281,7 +283,7 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base=""))
     settings = {"api_format": "custom", "api_base": ""}
     monkeypatch.setattr(cli.fhl_config, "load_settings", lambda: settings)
-    monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: "X")
+    monkeypatch.setattr(cli.providers, "api_key_env", lambda cfg, prov: "X")
     assert cli.cmd_models(ns(sync=False, api_format="custom")) == 1
     assert "API format has no default address" in capsys.readouterr().err
 
@@ -295,7 +297,7 @@ def test_cmd_models_signin_failure_and_anthropic(monkeypatch, capsys):
     )
     monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"api_format": providers.RESPONSES}})
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base="https://api"))
-    monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: "KEY")
+    monkeypatch.setattr(cli.providers, "api_key_env", lambda cfg, prov: "KEY")
     monkeypatch.setattr(
         cli.auth,
         "Store",
@@ -896,7 +898,7 @@ def test_reasoning_round_trip_reports_missing_encrypted_reasoning(monkeypatch):
 
 
 def test_cmd_login_first_sign_in_without_plan_usage_still_prints_plan_line(monkeypatch, capsys):
-    args = ns(service="chatgpt", key_env=None, new_account=False, port=0, no_browser=False, default=False)
+    args = ns(service="chatgpt", api_key_env=None, new_account=False, port=0, no_browser=False, default=False)
     monkeypatch.setattr(cli, "key_target", lambda a: None)
     monkeypatch.setattr(cli, "remote_sign_in", lambda port: None)
     monkeypatch.setattr(cli.auth, "login", lambda *a, **k: ({"subject": "u", "plan_usage": True}, False))
@@ -1068,7 +1070,7 @@ def test_parse_mcp_non_add_action_and_returns_full_parse():
     assert parsed.action == "tools" and parsed.server == "one"
 
 
-def test_run_interactive_resumed_model_override_without_bound_provider(tmp_path, monkeypatch, capsys):
+def test_run_interactive_resumed_model_override_without_bound_api_format(tmp_path, monkeypatch, capsys):
     from fhl import ui
 
     class App:

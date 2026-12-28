@@ -26,16 +26,16 @@ def make_renderer(tmp_path, live=False):
 
 def test_ui_pure_helpers_provider_plan_user_and_said(monkeypatch):
     monkeypatch.setattr(ui.providers, "get", lambda name: (_ for _ in ()).throw(ValueError("bad")))
-    assert ui.provider_text({"api_format": "unknown"}) == "unknown"
+    assert ui.connection_text({"api_format": "unknown"}) == "unknown"
 
     monkeypatch.setattr(ui.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example/v1"))
     monkeypatch.setattr(ui.fhl_config, "service_of", lambda name, base: "openai")
     monkeypatch.setattr(ui.fhl_config, "SERVICES", {"openai": {"label": "OpenAI"}})
-    assert ui.provider_text({"api_format": providers.RESPONSES}) == "OpenAI"
+    assert ui.connection_text({"api_format": providers.RESPONSES}) == "OpenAI"
 
     monkeypatch.setattr(ui.fhl_config, "service_of", lambda name, base: "")
-    assert "host.example" in ui.provider_text({"api_format": providers.CHAT, "api_base": "https://host.example/v1"})
-    assert ui.provider_text({"api_format": providers.CHAT}) == ui.providers.API_FORMAT_NAMES[providers.CHAT]
+    assert "host.example" in ui.connection_text({"api_format": providers.CHAT, "api_base": "https://host.example/v1"})
+    assert ui.connection_text({"api_format": providers.CHAT}) == ui.providers.API_FORMAT_NAMES[providers.CHAT]
 
     assert ui.user_item_text(None) == ""
     assert ui.user_item_text({"role": "assistant", "content": "x"}) == ""

@@ -431,7 +431,7 @@ def test_config_save_session_setting_guards(monkeypatch):
 def test_config_credentials_problem_messages(monkeypatch):
     monkeypatch.setattr(config.providers, "api_key", lambda env: "")
     monkeypatch.setattr(config.auth.Store, "has_login", lambda self: False)
-    monkeypatch.setattr(config.providers, "key_env", lambda cfg, prov: "ANTHROPIC_API_KEY")
+    monkeypatch.setattr(config.providers, "api_key_env", lambda cfg, prov: "ANTHROPIC_API_KEY")
     monkeypatch.setattr(config, "service_of", lambda name, base: "")
     monkeypatch.setattr(config.providers, "get", lambda name: SimpleNamespace(api_base="https://api.anthropic.com"))
     monkeypatch.setattr(config.providers, "CHAT", providers.CHAT)
