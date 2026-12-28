@@ -373,7 +373,7 @@ def plan_text(agent: Agent) -> str:
     if api_format == "openai-chat":
         return f"{agent.cfg.get('api_base') or 'set api_base'} · {key_text(env) or 'no API key'}"
     kind = agent.meta.get("auth") or ""
-    if kind == "chatgpt" or (not kind and plan_signs(agent.cfg)):
+    if plan_signs(agent.cfg):
         return f"Using ChatGPT plan · Manage usage: {auth.USAGE_URL}"
     if key_text(env):
         return f"Using {key_text(env)}{via}"
@@ -3095,20 +3095,23 @@ class Interactive:
 
         self.renderer.info(Deferred(build))
 
-    def credentials(self) -> list[str]:
-        """Every credential fhl could use, by name only: the sign-in, and keys saved or in the environment;
-        the one this session signs with is marked."""
+    def credentials(self, *, active_only: bool = False) -> list[str]:
+        """List credentials by name, optionally limited to the one signing this session."""
         store = auth.Store()
         acct = store.active()
         found = []
-        chatgpt = self.agent.meta.get("auth") == "chatgpt" or plan_signs(self.agent.cfg)
+        chatgpt = plan_signs(self.agent.cfg)
         env = str(self.agent.cfg.get("api_key_env") or "")
-        if acct and acct.get("refresh_token"):
+        if (chatgpt or not active_only) and acct and acct.get("refresh_token"):
             found.append(
                 f"ChatGPT sign-in ({acct.get('email') or acct.get('subject')})"
                 + ("" if acct.get("plan_usage") else ", plan usage not enabled")
                 + (" (in use)" * chatgpt)
             )
+        if active_only:
+            if not chatgpt and self.agent.cfg.get("auth") != "none" and (key := key_text(env)):
+                found.append(f"{key} (in use)")
+            return found
         saved = store.api_keys()
         for name in sorted({v[2] for v in cli.KEY_SERVICES.values()} | set(saved)):
             used = " (in use)" if name == env and not chatgpt else ""
@@ -3130,7 +3133,9 @@ class Interactive:
         cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
         grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {connection_text(cfg)}")
         grid.add_row("Account", plan_text(self.agent))
-        grid.add_row("Credentials", " · ".join(self.credentials()) or Text("none: /login", style="warn"))
+        grid.add_row(
+            "Credentials", " · ".join(self.credentials(active_only=True)) or Text("none: /login", style="warn")
+        )
         grid.add_row("Context", f"{used:,} tokens" + (f" of {window:,} ({100 * used / window:.0f}%)" if window else ""))
         grid.add_row(
             "This session",

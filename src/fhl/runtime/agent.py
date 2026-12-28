@@ -1113,6 +1113,7 @@ class Agent:
         self._request_gzip_off = False
         self._request_gzip_ok = False
         self.meta.pop("request_gzip_off", None)
+        self.meta.pop("auth", None)
         self.edited_pending = False
         self._edit_tail = []
         if before:

@@ -938,6 +938,41 @@ def test_every_command_is_in_a_help_group_and_in_the_usage_document(tmp_path):
         assert "F1" in "\n".join(keys)
 
 
+def test_status_only_shows_chatgpt_when_signed_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "present")
+    d = session.create(tmp_path, interactive=True, overrides={"api_format": "openai-responses", "auth": "chatgpt"})
+    app = ui.Interactive(d, tmp_path, pt_output=DummyOutput(), console=Console(file=io.StringIO(), width=120))
+    monkeypatch.setattr(
+        auth.Store, "active", lambda self: {"refresh_token": True, "plan_usage": True, "subject": "user"}
+    )
+    app.agent.meta["auth"] = "chatgpt"
+    app.status()
+    out = cast(io.StringIO, app.c.file).getvalue()
+    assert "ChatGPT sign-in (user) (in use)" in out
+    assert "OPENCODE_API_KEY" not in out
+
+
+def test_status_after_switching_from_chatgpt_to_opencode_uses_the_new_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "present")
+    d = session.create(tmp_path, interactive=True, overrides={"api_format": "openai-responses", "auth": "chatgpt"})
+    app = ui.Interactive(d, tmp_path, pt_output=DummyOutput(), console=Console(file=io.StringIO(), width=120))
+    app.agent.meta["auth"] = "chatgpt"
+    monkeypatch.setattr(
+        auth.Store, "active", lambda self: {"refresh_token": True, "plan_usage": True, "subject": "user"}
+    )
+    app.agent.switch_api(
+        "deepseek-v4.1-flash",
+        providers.CHAT,
+        api_base="https://opencode.ai/zen/v1",
+        api_key_env="OPENCODE_API_KEY",
+        auth="api_key",
+    )
+    app.status()
+    out = cast(io.StringIO, app.c.file).getvalue()
+    assert "OPENCODE_API_KEY in the environment (in use)" in out
+    assert "ChatGPT sign-in" not in out
+
+
 def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-from-the-environment")
@@ -946,11 +981,16 @@ def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path
     skill = tmp_path / "home" / ".agents" / "skills" / "release"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: release\ndescription: Cut a release\n---\n")
-    d = session.create(tmp_path, interactive=True)
+    d = session.create(
+        tmp_path,
+        interactive=True,
+        overrides={"api_format": "openai-responses", "auth": "api_key", "api_key_env": "OPENAI_API_KEY"},
+    )
     app = ui.Interactive(d, tmp_path, pt_output=DummyOutput(), console=Console(file=io.StringIO(), width=120))
     app.status()
     out = cast(io.StringIO, app.c.file).getvalue()
-    assert "Credentials    ANTHROPIC_API_KEY saved · OPENAI_API_KEY in the environment" in out
+    assert "Credentials    OPENAI_API_KEY in the environment (in use)" in out
+    assert "ANTHROPIC_API_KEY" not in out
     assert "Sandbox" not in out
     assert (
         "Extras         2 MCP servers (/mcp) · 5 skills (/skills)" in out
