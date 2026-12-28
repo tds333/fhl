@@ -53,18 +53,19 @@ def test_login_opencode_go_saves_key_and_uses_chat_preset(tmp_path, monkeypatch,
     assert fhl_config.credentials_problem(cfg) is None
 
 
-def test_login_opencode_go_keeps_existing_default_unless_default_flag_is_passed(monkeypatch, capsys):
+def test_login_opencode_go_creates_and_updates_its_connection(monkeypatch, capsys):
     auth.Store().set_api_key("OPENAI_API_KEY", "sk-openai-existing")
     fhl_config.set_default_api_format(providers.RESPONSES)
     assert login(monkeypatch, "opencode-go") == 0
     out = capsys.readouterr().out
-    assert "fhl login opencode-go --default" in out
-    assert fhl_config.load_settings().get("api_format", providers.RESPONSES) == providers.RESPONSES
-    assert login(monkeypatch, "opencode-go", "--default") == 0
+    assert "New sessions use OpenCode Go" in out
     assert fhl_config.load_settings()["api_format"] == providers.CHAT
     assert fhl_config.load_settings()["api_base"] == BASE
     assert fhl_config.load_settings()["api_key_env"] == "OPENCODE_API_KEY"
     assert fhl_config.load_settings()["model"] == "deepseek-v4.1-flash"
+    assert login(monkeypatch, "opencode-go", "--default") == 0
+    profiles = [p for p in fhl_config.load_settings()["connections"].values() if p["name"] == "OpenCode Go"]
+    assert len(profiles) == 1
 
 
 def test_opencode_go_is_listed_as_a_branded_service_preset():

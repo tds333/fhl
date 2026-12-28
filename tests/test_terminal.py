@@ -684,7 +684,7 @@ def test_a_first_start_without_credentials_offers_the_ways_to_sign_in_and_takes_
     cfg = drv.app.agent.cfg  # the session that had no key gave way to one that has
     assert cfg["api_format"] == "anthropic" and fhl_config.credentials_problem(cfg) is None
     assert cfg["project_instructions"] is False  # an untrusted folder stays untrusted
-    assert drv.app.dir != first and not first.exists()
+    assert drv.app.dir == first and first.exists()
     drv.quit()
     for f in isolated_home.rglob("*"):  # the key is in auth.json and nowhere else
         if f.is_file() and f.name != "auth.json":
@@ -706,7 +706,7 @@ def test_a_first_start_can_pick_a_service_like_deepseek_and_the_session_uses_it(
     cfg = drv.app.agent.cfg  # no second question: it was picked by name
     assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
     assert cfg["model"] == fhl_config.SERVICES["deepseek"]["model"] and fhl_config.credentials_problem(cfg) is None
-    assert "This session now uses" in drv.out and "sk-deepseek-never-shown" not in drv.out
+    assert "Connection: DeepSeek" in drv.out and "sk-deepseek-never-shown" not in drv.out
     drv.quit()
 
 
@@ -724,7 +724,7 @@ def test_a_first_start_can_pick_aimlapi_and_the_session_uses_it(tmp_path, isolat
     cfg = drv.app.agent.cfg
     assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://api.aimlapi.com/v1"
     assert cfg["model"] == fhl_config.SERVICES["aimlapi"]["model"] and fhl_config.credentials_problem(cfg) is None
-    assert "This session now uses" in drv.out and "aimlapi-key-never-shown" not in drv.out
+    assert "Connection: AI/ML API" in drv.out and "aimlapi-key-never-shown" not in drv.out
     drv.quit()
 
 
@@ -742,11 +742,11 @@ def test_a_first_start_can_pick_opencode_go_and_the_session_uses_it(tmp_path, is
     cfg = drv.app.agent.cfg
     assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/inference/go/openai/v1"
     assert cfg["model"] == fhl_config.SERVICES["opencode-go"]["model"] and fhl_config.credentials_problem(cfg) is None
-    assert "This session now uses" in drv.out and "opencode-go-key-never-shown" not in drv.out
+    assert "Connection: OpenCode Go" in drv.out and "opencode-go-key-never-shown" not in drv.out
     drv.quit()
 
 
-def test_a_first_start_can_copy_the_opencode_go_key_for_opencode_zen(tmp_path, isolated_home, monkeypatch):
+def test_a_first_start_reuses_the_opencode_key_for_opencode_zen(tmp_path, isolated_home, monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
     from fhl.runtime import auth
@@ -755,19 +755,18 @@ def test_a_first_start_can_copy_the_opencode_go_key_for_opencode_zen(tmp_path, i
     work.mkdir()
     drv = Session(session.create(work, interactive=True), work)
     drv.asked("Set up fhl")
-    auth.Store().set_api_key("OPENCODE_API_KEY", "opencode-go-key-never-shown")
+    auth.Store().set_api_key("OPENCODE_API_KEY", "opencode-key-never-shown")
     drv.send("opencode zen\r")
     drv.asked("Use the OpenCode Go key for OpenCode Zen?")
     drv.send("\r")
     drv.back()
-    assert providers.api_key("OPENCODE_ZEN_API_KEY") == "opencode-go-key-never-shown"
-    assert providers.api_key("OPENCODE_API_KEY") == "opencode-go-key-never-shown"
+    assert providers.api_key("OPENCODE_API_KEY") == "opencode-key-never-shown"
     cfg = drv.app.agent.cfg
     assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/zen/v1"
-    assert cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
+    assert cfg["api_key_env"] == "OPENCODE_API_KEY"
     assert cfg["model"] == fhl_config.SERVICES["opencode-zen"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "New sessions use OpenCode Zen." in drv.out
-    assert "opencode-go-key-never-shown" not in drv.out
+    assert "opencode-key-never-shown" not in drv.out
     drv.quit()
 
 
@@ -850,6 +849,8 @@ def test_login_lists_the_ways_and_esc_leaves_everything_as_it_was(tmp_path, isol
     drv.send("/login\r")
     drv.asked("Set up fhl")
     drv.send("gateway\r")
+    drv.asked("Local server or gateway")
+    drv.send("\x1b[B\x1b[B\x1b[B\r")
     drv.back()
     said(drv, "docs/gateway.md")
     drv.send("/login\r")
@@ -863,7 +864,7 @@ def test_login_lists_the_ways_and_esc_leaves_everything_as_it_was(tmp_path, isol
     drv.quit()
 
 
-def test_a_second_key_asks_before_it_changes_the_provider_of_new_sessions(tmp_path, monkeypatch):
+def test_a_second_key_creates_a_connection_for_new_sessions(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     auth.Store().set_api_key("OPENCODE_API_KEY", "sk-opencode")
     drv = Session(session.create(tmp_path, interactive=True), tmp_path)
@@ -873,37 +874,39 @@ def test_a_second_key_asks_before_it_changes_the_provider_of_new_sessions(tmp_pa
     drv.send("anthropic\r")
     drv.asked("Anthropic API key")
     drv.send("sk-ant-second\r")
-    drv.asked("Use Anthropic for new sessions?")
-    drv.send("\x1b[B\r")  # No
     drv.back()
-    assert providers.api_key("ANTHROPIC_API_KEY") == "sk-ant-second" and "api_format" not in fhl_config.load_settings()
-    assert drv.app.agent.cfg["api_format"] == "openai-chat"
-    assert drv.app.agent.cfg["api_key_env"] == "OPENCODE_API_KEY"
+    said(drv, "New sessions use Anthropic")
+    assert providers.api_key("ANTHROPIC_API_KEY") == "sk-ant-second"
+    assert drv.app.agent.cfg["api_format"] == "anthropic"
+    settings = fhl_config.load_settings()
+    assert set(settings["connections"]) == {"anthropic"}
+    assert settings["connections"]["anthropic"]["name"] == "Anthropic"
+    assert auth.Store().api_keys()["OPENCODE_API_KEY"] == "sk-opencode"
     drv.quit()
 
 
 def test_logout_removes_the_one_credential_or_asks_which(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     store = auth.Store()
-    store.set_api_key("OPENCODE_ZEN_API_KEY", "sk-zen")
+    store.set_api_key("OPENCODE_API_KEY", "sk-oc")
     store.set_api_key("ANTHROPIC_API_KEY", "sk-ant")
     drv = Session(session.create(tmp_path, interactive=True), tmp_path)
     drv.back()
     drv.send("/logout\r")
-    drv.asked("Remove which credential?")
+    drv.asked("Remove which?")
     drv.send("\r")  # the first: the Anthropic key
     drv.back()
     said(drv, "Removed the saved Anthropic API key.")
-    assert store.api_keys() == {"OPENCODE_ZEN_API_KEY": "sk-zen"}
+    assert store.api_keys() == {"OPENCODE_API_KEY": "sk-oc"}
     drv.send("/logout\r")  # one left: no question
-    said(drv, "Removed the saved OpenCode Zen API key.")
+    said(drv, "Removed the saved OpenCode Go API key.")
     said(drv, "This session has nothing to sign requests with now: /login.")
     assert store.api_keys() == {}
     drv.send("/logout\r")
-    said(drv, "Nothing to remove: no ChatGPT sign-in and no saved API key.")
+    said(drv, "Nothing to remove: no saved connection, no ChatGPT sign-in and no saved API key.")
     drv.back()
     drv.quit()
-    assert "sk-zen" not in drv.out and "sk-ant" not in drv.out
+    assert "sk-oc" not in drv.out and "sk-ant" not in drv.out
 
 
 # ---- commands ---------------------------------------------------------------------------------------------------- #

@@ -57,7 +57,7 @@ def test_status_falls_back_to_the_service_or_host_without_a_profile(capsys):
         {
             "api_format": providers.CHAT,
             "api_base": "https://opencode.ai/zen/v1",
-            "api_key_env": "OPENCODE_ZEN_API_KEY",
+            "api_key_env": "OPENCODE_API_KEY",
             "model": "claude-sonnet-5-5",
         }
     )

@@ -56,7 +56,7 @@ container. Sign in on your machine into a fhl home kept only for the container, 
 
 ```bash
 FHL_CONFIG_HOME=~/.fhl-container/config FHL_DATA_HOME=~/.fhl-container/data \
-FHL_CACHE_HOME=~/.fhl-container/cache fhl login
+FHL_CACHE_HOME=~/.fhl-container/cache fhl login chatgpt
 docker run --rm -it -v "$PWD":/work -v ~/.fhl-container:/fhl-home fhl
 ```
 

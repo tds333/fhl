@@ -88,7 +88,7 @@ COMMAND_GROUPS = [
     (
         "Model",
         {
-            "/provider": "switch connection provider",
+            "/provider": "switch saved connections",
             "/model": "switch the model",
             "/effort": "reasoning effort, among those the model takes",
             "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
@@ -98,7 +98,7 @@ COMMAND_GROUPS = [
         "Setup",
         {
             "/login": "pick a provider to sign in to or save its API key",
-            "/logout": "remove the ChatGPT sign-in or a saved API key",
+            "/logout": "remove a saved connection and its unused API key, or the ChatGPT sign-in",
             "/mcp": "your MCP servers and their tools",
             "/skills": "the skills a new session here is told about",
             "/theme": "dark or light colours, or auto (the terminal's)",
@@ -3407,7 +3407,7 @@ class Interactive:
         elif cmd == "/login":
             self.login()
         elif cmd == "/logout":
-            self.logout()
+            self.logout(arg)
         elif cmd == "/mcp":
             self.mcp(arg)
         elif cmd == "/diff":
@@ -3421,105 +3421,67 @@ class Interactive:
         return {k: self.agent.cfg.get(k) for k in PERMISSION_KEYS if k in self.agent.cfg}
 
     def choose_provider(self, arg: str = "") -> None:
-        """Switch this session and new sessions to another saved connection, or save and switch to a built-in
-        preset (its API format, address, key and model)."""
+        """Switch this session and new sessions to another saved connection."""
         data = connections.overview()
         items, active = data["items"], data["active"]
-        presets = [
-            p
-            for p in data.get("presets") or []
-            if not p.get("deployment")
-            and "{" not in (p["config"].get("api_base") or "")
-            and connections.credential(p["config"])["source"] in ("sign-in", "saved", "environment")
-        ]
-        if presets:
-            saved = []
-            for p in items:
-                api_format, base, env, mode, gateway = connections.identity(p["config"])
-                # An automatic connection already using this credential covers its explicit preset.
-                source = p.get("credential", {}).get("source")
-                if mode == "auto" and source == "sign-in":
-                    mode = "chatgpt"
-                elif mode == "auto" and source in ("saved", "environment"):
-                    mode = "api_key"
-                saved.append((api_format, base, env, mode, gateway))
-            presets = [p for p in presets if connections.identity(p["config"]) not in saved]
-            saved_names = {p["name"].casefold() for p in items}
-            for i, p in enumerate(presets):
-                if p["name"].casefold() in saved_names:
-                    kind = "API key" if p["config"].get("auth") == "api_key" else "built-in"
-                    presets[i] = {**p, "name": f"{p['name']} ({kind})"}
-        if not items and not presets:
-            self.say("No saved connections yet: /login adds a service, or add one in config.json.", "dim")
+        if not items:
+            self.say("No saved connections yet: /login creates one for a provider.", "dim")
             return
 
-        def describe(p: dict[str, Any], preset: bool = False) -> str:
+        def describe(p: dict[str, Any]) -> str:
             config = p["config"]
             api_format = config.get("api_format") or fhl_config.default_api_format()
             model = config.get("model") or fhl_config.DEFAULT_MODELS.get(api_format) or ""
-            base = config.get("api_base") or providers.get(api_format).api_base
+            base = (
+                (config.get("gateway") or {}).get("api_base")
+                or config.get("api_base")
+                or providers.get(api_format).api_base
+            )
             detail = " · ".join(part for part in (model, base) if part)
-            if p["id"] == active and not preset:
+            if p["id"] == active:
                 detail += " · current"
-            if preset:
-                detail += " · built-in"
             return detail
 
-        saved_entries = [(p, False) for p in items]
-        preset_entries = [(p, True) for p in presets]
-        entries = saved_entries + preset_entries
         if arg:
-            matches = []
-            for candidates in (saved_entries, preset_entries):
-                matches = (
-                    [entry for entry in candidates if entry[0]["id"] == arg]
-                    or [entry for entry in candidates if entry[0]["name"] == arg]
-                    or [entry for entry in candidates if entry[0]["name"].casefold() == arg.casefold()]
-                )
-                if matches:
-                    break
+            matches = (
+                [p for p in items if p["id"] == arg]
+                or [p for p in items if p["name"] == arg]
+                or [p for p in items if p["name"].casefold() == arg.casefold()]
+            )
             if not matches:
-                names = ", ".join(repr(p["name"]) for p, _ in entries)
+                names = ", ".join(repr(p["name"]) for p in items)
                 self.say(
-                    f"No connection named {arg!r}. Available: {names}. Use /login to set up other services.", "err"
+                    f"No connection named {arg!r}. Available: {names}. Use /login to add a provider connection.", "err"
                 )
                 return
             if len(matches) > 1:
                 self.say(
                     f"More than one connection matches {arg!r}; use its ID: "
-                    + ", ".join(f"{p['id']} ({p['name']})" for p, _ in matches),
+                    + ", ".join(f"{p['id']} ({p['name']})" for p in matches),
                     "err",
                 )
                 return
-            item, preset = matches[0]
+            item = matches[0]
         else:
             pick = self.select(
                 "Connection",
-                [(p["name"], describe(p, is_preset)) for p, is_preset in entries],
+                [(p["name"], describe(p)) for p in items],
                 initial=next((i for i, p in enumerate(items) if p["id"] == active), 0),
                 subtitle="New sessions use it, and this conversation switches with it",
             )
             if pick is None:
                 return
-            item, preset = entries[pick]
+            item = items[pick]
         try:
-            if preset:
-                cid = str(
-                    connections.mutate(
-                        {
-                            "operation": "save",
-                            "name": item["name"],
-                            "config": item["config"],
-                            "default": True,
-                        }
-                    )["id"]
-                )
-            else:
-                cid = item["id"]
-                connections.mutate({"operation": "activate", "id": cid})
+            cid = item["id"]
+            connections.mutate({"operation": "activate", "id": cid})
         except connections.ConnectionRequestError as exc:
             self.say(str(exc), "err")
             return
+        self.use_connection(cid, item["name"])
+
+    def use_connection(self, cid: str, name: str) -> None:
+        """Bring this conversation, its session file and new sessions in step with the active connection *cid*."""
         target = fhl_config.new_config(self.cwd, interactive=True)
         old_api_format, new_api_format = (
             self.agent.provider.name,
@@ -3530,7 +3492,7 @@ class Interactive:
             try:  # e.g. GPT -> Claude: the transcript changes format
                 self.agent.switch_api(str(target.get("model") or ""), new_api_format)
             except ValueError as exc:
-                self.say(f"{exc}: new sessions now use {item['name']}.", "err")
+                self.say(f"{exc}: new sessions now use {name}.", "err")
                 return
             if had_items:
                 self.say(
@@ -3557,7 +3519,7 @@ class Interactive:
             if key in self.overrides:
                 self.overrides[key] = target[key]
         self.renderer.server = urlparse_host(self.agent.cfg.get("api_base"))
-        self.say(f"Connection: {item['name']} · {self.agent.cfg.get('model')}")
+        self.say(f"Connection: {name} · {self.agent.cfg.get('model')}")
         if not connections.credential(self.agent.cfg)["ready"]:
             self.say("No credentials for this connection yet: /login, or set its key variable.", "warn")
 
@@ -3589,20 +3551,175 @@ class Interactive:
             ready = self.adopt_credentials()
         elif pick == len(services):
             self.login_chatgpt()
-            if missing and auth.Store().has_login():
-                fhl_config.set_default_api_format(providers.RESPONSES)
             ready = self.adopt_credentials()
         else:
-            self.say(
-                "A gateway (LiteLLM, OpenRouter) or a local server (Ollama, vLLM) is named in "
-                f'{short_path(fhl_config.settings_path())}: "api_base" and "api_format", or "gateway" for one '
-                "that serves several model families. `fhl login --api-key-env NAME` saves its key.\n"
-                f"How to: docs/gateway.md · {GATEWAY_DOC}"
-            )
-            ready = not missing
+            self.login_server()
+            ready = self.adopt_credentials()
         if missing and not ready:
             self.say("Nothing to sign requests with yet: /login brings the choices back.", "warn")
         return ready
+
+    def login_server(self) -> None:
+        """Set up a local server or gateway, saving it as a connection in config.json."""
+        pick = self.select(
+            "Local server or gateway",
+            [
+                ("Ollama (local)", "http://localhost:11434/v1 · no API key"),
+                ("LM Studio (local)", "http://localhost:1234/v1 · no API key"),
+                ("Another server", "ask for the address, API format or gateway, key and model"),
+                ("Show setup docs", f"docs/gateway.md · {GATEWAY_DOC}"),
+            ],
+            filterable=False,
+            subtitle="Saved as a connection in config.json; /provider switches between connections",
+        )
+        if pick is None:
+            return
+        if pick in (0, 1):
+            name, base = (
+                ("Ollama (local)", "http://localhost:11434/v1")
+                if pick == 0
+                else ("LM Studio (local)", "http://localhost:1234/v1")
+            )
+            model = self.ask(
+                "Model name", "The model this server serves", default=fhl_config.DEFAULT_MODELS.get(providers.CHAT, "")
+            )
+            if not model or not model.strip():
+                return
+            self.save_server(
+                name,
+                {
+                    "api_format": providers.CHAT,
+                    "api_base": base,
+                    "auth": "none",
+                    "model": model.strip(),
+                },
+            )
+            return
+        if pick == 2:
+            self.login_custom_server()
+            return
+        self.say(
+            "A gateway (LiteLLM, OpenRouter) or a local server (Ollama, vLLM) is named in "
+            f'{short_path(fhl_config.settings_path())}: "api_base" and "api_format", or "gateway" for one '
+            f"that serves several model families.\nHow to: docs/gateway.md · {GATEWAY_DOC}"
+        )
+
+    def login_custom_server(self) -> None:
+        """Ask what a server provides and save the connection, including its API key when one is needed."""
+        from urllib.parse import urlsplit
+
+        kind = self.select(
+            "What does the server serve?",
+            [
+                ("One API format", "Chat Completions, Responses or Anthropic Messages at one address"),
+                ("Gateway (several API formats)", "LiteLLM-style: the model name picks the API format, one key"),
+            ],
+            filterable=False,
+        )
+        if kind is None:
+            return
+        address = self.ask("Server address", "e.g. http://localhost:11434/v1 or https://gateway.example/v1")
+        if not address or not address.strip():
+            return
+        try:
+            base = connections.endpoint(address.strip())
+        except connections.ConnectionRequestError as exc:
+            self.say(str(exc), "err")
+            return
+        parsed = urlsplit(base)
+        default_name = f"{parsed.hostname}:{parsed.port}" if parsed.port else str(parsed.hostname or base)
+        chosen = self.ask(
+            "Connection name", "Shown in /provider; used as its key in config.json when valid", default=default_name
+        )
+        if chosen is None:
+            return
+        name = chosen.strip() or default_name
+        loopback = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+        api_format: str | None = None
+        if kind == 0:
+            formats = (providers.CHAT, providers.RESPONSES, providers.ANTHROPIC)
+            pick = self.select(
+                "API format",
+                [(fmt, providers.API_FORMAT_NAMES.get(fmt, fmt)) for fmt in formats],
+            )
+            if pick is None:
+                return
+            api_format = formats[pick]
+        env = ""
+        if api_format == providers.ANTHROPIC:
+            needs_key = 1
+        else:
+            needs_key = self.select(
+                "Does it need an API key?",
+                [("No API key", "a local or unauthenticated server"), ("API key", "saved under a variable name")],
+                initial=1 if not loopback else 0,
+                filterable=False,
+            )
+            if needs_key is None:
+                return
+        key = None
+        if needs_key:
+            env = self.ask(
+                "Key variable name",
+                "The variable the key is saved under, e.g. GATEWAY_API_KEY",
+                default="GATEWAY_API_KEY",
+            )
+            if not env or not env.strip():
+                return
+            env = env.strip()
+            try:
+                connections.validate_advanced({"api_key_env": env})
+            except connections.ConnectionRequestError as exc:
+                self.say(str(exc), "err")
+                return
+            key = self.secret(
+                f"{name} API key",
+                f"Saved in {short_path(auth.Store().path)}; it is never shown or put in config.json.",
+            )
+            if key is None:
+                return
+            if not key and providers.api_key(env):
+                if (
+                    self.select(f"Use {env} for {base}?", [("Cancel", ""), ("Use existing key", env)], filterable=False)
+                    != 1
+                ):
+                    return
+            elif not key:
+                self.say("No key given; nothing was saved.", "dim")
+                return
+        model = self.ask(
+            "Model name",
+            "The model this server serves",
+            default=fhl_config.DEFAULT_MODELS.get(api_format or providers.RESPONSES, ""),
+        )
+        if not model or not model.strip():
+            return
+        config: dict[str, Any] = {"model": model.strip()}
+        if kind == 1:
+            config["gateway"] = {"api_base": base, **({"api_key_env": env} if env else {})}
+        else:
+            assert api_format is not None
+            config.update({"api_format": api_format, "api_base": base})
+            if needs_key:
+                config.update({"auth": "api_key", "api_key_env": env})
+            else:
+                config["auth"] = "none"
+        self.save_server(name, config, (env, key) if key else None)
+
+    def save_server(self, name: str, config: dict[str, Any], key: tuple[str, str] | None = None) -> None:
+        """Save *config* as connection *name* and switch to it; *key* (variable, value) goes to auth.json."""
+        from fhl import connections as conn
+
+        try:
+            result = conn.mutate(
+                {"operation": "save", "name": name, "config": config, "default": True}, custom_login=True
+            )
+        except conn.ConnectionRequestError as exc:
+            self.say(str(exc), "err")
+            return
+        if key is not None:
+            auth.Store().set_api_key(key[0], key[1])
+        self.use_connection(str(result["id"]), name)
 
     def login_chatgpt(self) -> None:
         store = auth.Store()
@@ -3645,6 +3762,10 @@ class Interactive:
                 f"usage. Manage usage: {auth.USAGE_URL}",
                 "bold",
             )
+        fhl_config.set_default_api_format(providers.RESPONSES, {"auth": "chatgpt"}, connection_name="ChatGPT sign-in")
+        active = fhl_config.read_settings().get("active_connection")
+        if active:
+            self.use_connection(str(active), "ChatGPT sign-in")
 
     def ask_places(self, service: str, label: str) -> dict[str, str] | None:
         """What the service's address leaves open (a region, a resource); None when the person stops or gives one
@@ -3707,7 +3828,7 @@ class Interactive:
         if not key:
             self.say("No key given; nothing was saved.", "dim")
             return
-        said, other_default = cli.save_key(
+        said, _ = cli.save_key(
             label, api_format, name, key, default=default, service=service, places=places, model=model
         )
         del key
@@ -3716,24 +3837,10 @@ class Interactive:
             self.say(line, "dim")
         if os.environ.get(name):
             self.say(f"{name} is set in the environment and comes first; the saved key is used when it is not.", "dim")
-        if (
-            other_default
-            and self.select(
-                f"Use {label} for new sessions?",
-                [
-                    ("Yes", f"new sessions use {label} and its models"),
-                    ("No", f"keep the current connection; `fhl --api-format {api_format}` uses this key"),
-                ],
-                filterable=False,
-            )
-            == 0
-        ):
-            dropped = fhl_config.set_default_api_format(
-                str(api_format), fhl_config.service_settings(service, places, model)
-            )
-            where = short_path(fhl_config.settings_path())
-            gone = f" (removed the previous connection's {', '.join(dropped)} from {where})" if dropped else ""
-            self.say(f"New sessions use {label}{gone}.", "dim")
+        if api_format is not None:
+            active = fhl_config.read_settings().get("active_connection")
+            if active:
+                self.use_connection(str(active), label)
 
     def adopt_credentials(self) -> bool:
         """After a sign-in: can this session use it? One that has not said anything yet and was made for another
@@ -3752,54 +3859,115 @@ class Interactive:
             self.say(f"This session now uses {cfg.get('model')} ({cfg.get('api_format')}).", "dim")
         return usable
 
-    def logout(self) -> None:
-        """Remove a credential: the one there is, or the one picked when there are several."""
+    def logout(self, target: str = "") -> None:
+        """Remove a saved connection (with its API key when no other connection uses it), a saved key, or the
+        ChatGPT sign-in."""
         store = auth.Store()
         acct = store.active()
-        found: list[tuple[str, str, str]] = []  # (what to remove, label, detail)
-        if acct and acct.get("refresh_token"):
-            found.append(("chatgpt", "ChatGPT sign-in", str(acct.get("email") or "")))
+        profiles = fhl_config.load_settings().get("connections")
+        profiles = profiles if isinstance(profiles, dict) else {}
+        if target:
+            matches = connections.matches(profiles, target)
+            if len(matches) != 1:
+                self.say(
+                    f"More than one connection matches {target!r}; use its ID."
+                    if matches
+                    else f"No saved connection named {target!r}.",
+                    "err",
+                )
+                return
+            self.remove_connection(matches[0])
+            return
+        entries: list[tuple[str, str, str, str]] = []  # (kind, id, label, detail)
+        referenced: set[str] = set()
+        has_sign_in_connection = False
+        for cid, profile in profiles.items():
+            if not isinstance(profile, dict) or not isinstance(profile.get("config"), dict):
+                continue
+            config = profile["config"]
+            label = str(profile.get("name") or cid)
+            envs = connections.key_references_for(config)
+            referenced.update(envs)
+            if connections.uses_sign_in(config):
+                has_sign_in_connection = True
+                detail = "ChatGPT sign-in"
+            else:
+                detail = f"uses {', '.join(envs)}" if envs else "no API key"
+            entries.append(("connection", cid, label, detail))
+        if acct and acct.get("refresh_token") and not has_sign_in_connection:
+            entries.append(("chatgpt", "chatgpt", "ChatGPT sign-in", str(acct.get("email") or "")))
         for name in sorted(store.api_keys()):
+            if name in referenced:
+                continue
             service = next((v[0] for v in cli.KEY_SERVICES.values() if v[2] == name), None)
-            found.append((name, f"{service} API key" if service else f"API key {name}", f"saved as {name}"))
-        if not found:
+            entries.append(("key", name, f"{service} API key" if service else f"API key {name}", f"saved as {name}"))
+        if not entries:
             self.say(
-                "Nothing to remove: no ChatGPT sign-in and no saved API key."
+                "Nothing to remove: no saved connection, no ChatGPT sign-in and no saved API key."
                 + (" A key in the environment is not fhl's to remove." if self.credentials() else ""),
                 "dim",
             )
             return
-        chosen = found
-        if len(found) > 1:
-            rows = [(label, detail) for _, label, detail in found]
-            rows.append(("All of them", "the sign-in and every saved key"))
+        chosen = entries
+        if len(entries) > 1:
+            rows = [(label, detail) for _, _, label, detail in entries]
+            rows.append(("All of them", "every saved connection, the sign-in and unreferenced keys"))
             pick = self.select(
-                "Remove which credential?",
+                "Remove which?",
                 rows,
                 filterable=False,
-                subtitle="It is removed from auth.json; a key in the environment is not touched.",
+                subtitle="A connection takes its key with it only when no other connection uses the key",
             )
             if pick is None:
                 return
-            chosen = found if pick == len(found) else [found[pick]]
-        for what, label, _ in chosen:
-            if what == "chatgpt":
-                done, revoked = self.wait("Revoking the ChatGPT sign-in", lambda: auth.logout(store))
-                self.say(
-                    "Signed out of ChatGPT."
-                    if done and revoked
-                    else "Signed out of ChatGPT here; revocation was not confirmed."
-                    if done
-                    else "Still revoking the ChatGPT sign-in in the background."
-                )
+            chosen = entries if pick == len(entries) else [entries[pick]]
+        for kind, ident, label, _ in chosen:
+            if kind == "connection":
+                self.remove_connection(ident)
+            elif kind == "chatgpt":
+                self.revoke_chatgpt(store)
             else:
-                store.set_api_key(what, None)
-                self.say(
-                    f"Removed the saved {label}."
-                    + (f" {what} is still set in the environment and stays in use." if os.environ.get(what) else "")
-                )
+                self.remove_key(store, ident, label)
         if fhl_config.credentials_problem(self.agent.cfg):
             self.say("This session has nothing to sign requests with now: /login.", "warn")
+
+    def remove_connection(self, cid: str) -> None:
+        """Remove saved connection *cid*; its ChatGPT sign-in or unused API key goes with it."""
+        profiles = fhl_config.load_settings().get("connections")
+        profile = profiles.get(cid) if isinstance(profiles, dict) else None
+        if not isinstance(profile, dict):
+            return
+        config = profile.get("config") if isinstance(profile.get("config"), dict) else {}
+        name = str(profile.get("name") or cid)
+        envs = connections.key_references_for(config)
+        sign_in = connections.uses_sign_in(config)
+        connections.remove(cid)
+        self.say(f"Removed connection {name}.")
+        if sign_in and not connections.sign_in_referenced():
+            self.revoke_chatgpt(auth.Store())
+        for env in envs:
+            used_by = connections.key_references(env)
+            if used_by:
+                self.say(f"Kept the saved {env} API key: still used by {', '.join(used_by)}.")
+            else:
+                self.remove_key(auth.Store(), env, env)
+
+    def remove_key(self, store: Any, env: str, label: str) -> None:
+        store.set_api_key(env, None)
+        self.say(
+            f"Removed the saved {label}."
+            + (f" {env} is still set in the environment and stays in use." if os.environ.get(env) else "")
+        )
+
+    def revoke_chatgpt(self, store: Any) -> None:
+        done, revoked = self.wait("Revoking the ChatGPT sign-in", lambda: auth.logout(store))
+        self.say(
+            "Signed out of ChatGPT."
+            if done and revoked
+            else "Signed out of ChatGPT here; revocation was not confirmed."
+            if done
+            else "Still revoking the ChatGPT sign-in in the background."
+        )
 
     # ---- /mcp, /diff, /copy ---------------------------------------------------------------------------------------- #
     def mcp(self, arg: str = "") -> None:

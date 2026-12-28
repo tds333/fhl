@@ -30,7 +30,7 @@ KEY_SERVICES = {
     "openrouter": ("OpenRouter", providers.CHAT, "OPENROUTER_API_KEY"),
     "aimlapi": ("AI/ML API", providers.CHAT, "AIMLAPI_API_KEY"),
     "opencode-go": ("OpenCode Go", providers.CHAT, "OPENCODE_API_KEY"),
-    "opencode-zen": ("OpenCode Zen", providers.CHAT, "OPENCODE_ZEN_API_KEY"),
+    "opencode-zen": ("OpenCode Zen", providers.CHAT, "OPENCODE_API_KEY"),
     "gemini": ("Google Gemini", providers.CHAT, "GEMINI_API_KEY"),
     "deepseek": ("DeepSeek", providers.CHAT, "DEEPSEEK_API_KEY"),
     "kimi": ("Moonshot Kimi", providers.CHAT, "MOONSHOT_API_KEY"),
@@ -142,11 +142,9 @@ def save_key(
     places: dict[str, str] | None = None,
     model: str | None = None,
 ) -> tuple[list[str], bool]:
-    """Save an API key under *name* in auth.json (nowhere else) and, when it is the only credential there is or
-    *default* is set, make its API format (and service preset) the one new sessions use. Returns what to tell the
-    person, and whether another connection is still the default."""
+    """Save an API key under *name* in auth.json (nowhere else) and, for a service, create or update its saved
+    connection so it is the one new sessions use. Returns what to tell the person, and a legacy default flag."""
     store = auth.Store()
-    others = store.has_login() or any(providers.api_key(v[2]) for v in KEY_SERVICES.values())
     store.set_api_key(name, key)
     said = [
         (
@@ -157,21 +155,18 @@ def save_key(
     if api_format is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = fhl_config.service_settings(service or "", places, model)
-    settings = fhl_config.load_settings()
-    current = settings.get("api_format") or fhl_config.default_api_format()
-    same_service = current == api_format and all(settings.get(k) == v for k, v in extra.items() if k != "model")
-    if default or (not same_service and not others):  # the only credential there is: use it
-        dropped = fhl_config.set_default_api_format(api_format, extra)
-        said.append(
-            f"New sessions use {label}"
-            + (
-                f" (removed the previous connection's {', '.join(dropped)} from {fhl_config.settings_path()})."
-                if dropped
-                else "."
-            )
+    if service == "openai":
+        extra["auth"] = "api_key"
+    dropped = fhl_config.set_default_api_format(api_format, extra, connection_name=label)
+    said.append(
+        f"New sessions use {label}"
+        + (
+            f" (removed the previous connection's {', '.join(dropped)} from {fhl_config.settings_path()})."
+            if dropped
+            else "."
         )
-        return said, False
-    return said, not same_service
+    )
+    return said, False
 
 
 def read_line(prompt: str, offered: str = "") -> str:
@@ -257,7 +252,78 @@ def remote_sign_in(port: int = auth.DEFAULT_PORT) -> str | None:
     return None
 
 
+def login_custom(args: argparse.Namespace) -> int:
+    """Create or update a saved connection for a custom server or gateway from --api-format / --api-base."""
+    from urllib.parse import urlsplit
+
+    from fhl import connections
+
+    api_format = getattr(args, "api_format", None) or providers.CHAT
+    api_base = getattr(args, "api_base", None)
+    if not api_base:
+        print("--api-base is required for a custom server or gateway.", file=sys.stderr)
+        return 1
+    try:
+        base = connections.endpoint(api_base)
+    except connections.ConnectionRequestError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    parsed = urlsplit(base)
+    default_name = f"{parsed.hostname}:{parsed.port}" if parsed.port else str(parsed.hostname or base)
+    chosen_name = getattr(args, "name", None)
+    name = chosen_name.strip() if isinstance(chosen_name, str) and chosen_name.strip() else default_name
+    loopback = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+    env = getattr(args, "api_key_env", None)
+    if not env and not loopback:
+        print("Use --api-key-env NAME for a remote server or gateway.", file=sys.stderr)
+        return 1
+    key = ""
+    if env:
+        try:
+            key = read_secret(f"{name} API key (not shown): ")
+        except EOFError, KeyboardInterrupt:
+            print()
+            return 1
+        if not key and not providers.api_key(env):
+            print("No key given; nothing was saved.", file=sys.stderr)
+            return 1
+    config = {
+        "api_format": api_format,
+        "api_base": base,
+        "model": getattr(args, "model", None) or fhl_config.DEFAULT_MODELS.get(api_format),
+        **({"auth": "none"} if not env else {"api_key_env": env, "auth": "api_key"}),
+    }
+    try:
+        connections.mutate({"operation": "save", "name": name, "config": config, "default": True}, custom_login=True)
+    except connections.ConnectionRequestError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if env and key:
+        auth.Store().set_api_key(env, key)
+    print(f"Connection {name} saved; new sessions use it.")
+    return 0
+
+
+def login_list() -> int:
+    print("Choose how to sign in (`fhl login <service>`; an API key is asked for, never an argument):")
+    print(f"  {'chatgpt':<15} ChatGPT sign-in (your ChatGPT plan; opens the browser)")
+    for name, (label, _api_format, env) in KEY_SERVICES.items():
+        print(f"  {name:<15} {label} (saved as {env})")
+    print(
+        "Custom server or gateway: fhl login --api-base URL --api-format FORMAT --model ID [--name NAME] [--api-key-env NAME]"
+    )
+    print("Key for a connection in config.json: fhl login --api-key-env NAME")
+    return 0
+
+
 def cmd_login(args: argparse.Namespace) -> int:
+    if getattr(args, "api_base", None) or getattr(args, "api_format", None):
+        if getattr(args, "service", None):
+            print("Choose either a service preset or --api-format/--api-base.", file=sys.stderr)
+            return 1
+        return login_custom(args)
+    if not getattr(args, "service", None) and not getattr(args, "api_key_env", None):
+        return login_list()
     target = key_target(args)
     if target:
         return login_key(args, *target)
@@ -279,7 +345,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     if not acct.get("plan_usage"):
         print(
             "Plan usage was not granted, so fhl cannot use your ChatGPT plan with this sign-in. Run "
-            "`fhl login` again and allow it, or use your own API key (`fhl login openai`)."
+            "`fhl login chatgpt` again and allow it, or use your own API key (`fhl login openai`)."
         )
         return 1
     if first:
@@ -289,21 +355,25 @@ def cmd_login(args: argparse.Namespace) -> int:
             f"your usage at {auth.USAGE_URL}\n"
         )
     print(plan_line())
-    if args.default:
-        fhl_config.set_default_api_format(providers.RESPONSES)
+    fhl_config.set_default_api_format(providers.RESPONSES, {"auth": "chatgpt"}, connection_name="ChatGPT sign-in")
     return 0
 
 
-def cmd_logout(args: argparse.Namespace) -> int:
-    store = auth.Store()
-    target = key_target(args)
-    if target:
+def logout_key(store: auth.Store, env: str, label: str) -> int:
+    from fhl import connections
+
+    used_by = connections.key_references(env)
+    if used_by:
         print(
-            f"Removed the saved {target[0]} API key."
-            if store.set_api_key(target[2], None)
-            else f"No {target[0]} API key is saved."
+            f"Kept the saved {env} API key: still used by {', '.join(used_by)}. "
+            "Remove those connections before removing the key."
         )
         return 0
+    print(f"Removed the saved {label} API key." if store.set_api_key(env, None) else f"No {label} API key is saved.")
+    return 0
+
+
+def logout_chatgpt(store: auth.Store) -> int:
     active = store.active()
     if not active or not active.get("refresh_token"):
         print("Not signed in.")
@@ -316,6 +386,96 @@ def cmd_logout(args: argparse.Namespace) -> int:
             "Settings > Security and login > Sign in with ChatGPT."
         )
     return 0
+
+
+def logout_connection(store: auth.Store, cid: str, profile: dict[str, Any]) -> int:
+    from fhl import connections
+
+    raw = profile.get("config")
+    config: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    name = str(profile.get("name") or cid)
+    envs = connections.key_references_for(config)
+    sign_in = connections.uses_sign_in(config)
+    connections.remove(cid)
+    print(f"Removed connection {name}.")
+    if sign_in and not connections.sign_in_referenced():
+        logout_chatgpt(store)
+    for env in envs:
+        used_by = connections.key_references(env)
+        if used_by:
+            print(f"Kept the saved {env} API key: still used by {', '.join(used_by)}.")
+        elif store.set_api_key(env, None):
+            print(f"Removed the saved {env} API key.")
+            if os.environ.get(env):
+                print(f"{env} is still set in the environment and stays in use.")
+    return 0
+
+
+def logout_list(store: auth.Store) -> int:
+    from fhl import connections
+
+    profiles = fhl_config.load_settings().get("connections")
+    profiles = profiles if isinstance(profiles, dict) else {}
+    entries: list[tuple[str, str, str]] = []
+    referenced: set[str] = set()
+    has_sign_in_connection = False
+    for cid, profile in profiles.items():
+        if not isinstance(profile, dict) or not isinstance(profile.get("config"), dict):
+            continue
+        config = profile["config"]
+        envs = connections.key_references_for(config)
+        referenced.update(envs)
+        sign_in = connections.uses_sign_in(config)
+        has_sign_in_connection = has_sign_in_connection or sign_in
+        detail = "ChatGPT sign-in" if sign_in else (f"uses {', '.join(envs)}" if envs else "no API key")
+        entries.append((cid, str(profile.get("name") or cid), detail))
+    active = store.active()
+    if active and active.get("refresh_token") and not has_sign_in_connection:
+        entries.append(("chatgpt", "ChatGPT sign-in", str(active.get("email") or "")))
+    orphan_keys = [name for name in sorted(store.api_keys()) if name not in referenced]
+    if not entries and not orphan_keys:
+        print("Nothing to remove: no saved connection, no ChatGPT sign-in and no saved API key.")
+        return 0
+    if entries:
+        print("Saved connections (remove one with `fhl logout <key or name>`):")
+        for cid, label, detail in entries:
+            print(f"  {cid}  {label}" + (f" · {detail}" if detail else ""))
+    if orphan_keys:
+        print("Saved API keys without a connection (`fhl logout --api-key-env NAME`):")
+        for name in orphan_keys:
+            print(f"  {name}")
+    return 0
+
+
+def cmd_logout(args: argparse.Namespace) -> int:
+    store = auth.Store()
+    if args.api_key_env:
+        return logout_key(store, args.api_key_env, args.api_key_env)
+    service = getattr(args, "service", None)
+    if not service:
+        return logout_list(store)
+    profiles = fhl_config.load_settings().get("connections")
+    profiles = profiles if isinstance(profiles, dict) else {}
+    from fhl import connections
+
+    matches = connections.matches(profiles, service)
+    if matches:
+        if len(matches) > 1:
+            print(
+                f"More than one connection matches {service!r}: "
+                + ", ".join(f"{cid} ({profiles[cid].get('name')})" for cid in matches),
+                file=sys.stderr,
+            )
+            return 1
+        return logout_connection(store, matches[0], profiles[matches[0]])
+    if service == "chatgpt" and not connections.sign_in_referenced():
+        return logout_chatgpt(store)
+    if service in KEY_SERVICES:
+        label, _api_format, env = KEY_SERVICES[service]
+        return logout_key(store, env, label)
+    names = ", ".join(sorted(profiles)) or "(none)"
+    print(f"No saved connection named {service!r}. Available connections: {names}.", file=sys.stderr)
+    return 1
 
 
 def new_session_connection(settings: dict[str, Any]) -> str:
@@ -368,12 +528,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         if acct.get("plan_usage"):
             print(plan_line())
         else:
-            print("Plan usage is not enabled for this sign-in; run `fhl login` again and allow it.")
+            print("Plan usage is not enabled for this sign-in; run `fhl login chatgpt` again and allow it.")
         left = float(acct.get("expires_at") or 0) - time.time()
         status = f"valid for {int(left // 60)} min" if left > 0 else "expired"
         print(f"Access token: {status} (refreshed automatically)")
     else:
-        print("Not signed in with ChatGPT (`fhl login`).")
+        print("Not signed in with ChatGPT (`fhl login chatgpt`).")
     saved = store.api_keys()
     names = sorted({v[2] for v in KEY_SERVICES.values()} | set(saved))
     found = [(n, "environment" if os.environ.get(n) else "saved") for n in names if os.environ.get(n) or n in saved]
@@ -1484,21 +1644,28 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser(
         "login",
-        help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
-        "`login openai`, `login anthropic`, or another service",
+        help="Sign in to ChatGPT (`login chatgpt`) or save an API key (`login <service>`); lists choices without one",
     )
     p.add_argument(
         "service",
         nargs="?",
-        default="chatgpt",
         choices=["chatgpt", *KEY_SERVICES],
-        help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key",
+        help="chatgpt signs in through the browser; openai, anthropic and other services ask for an API key; "
+        "omit to list the choices",
     )
+    p.add_argument(
+        "--api-format",
+        choices=list(providers.API_FORMATS),
+        help="API format of a custom server or gateway (with --api-base)",
+    )
+    p.add_argument("--api-base", help="address of a custom server or gateway, e.g. http://localhost:11434/v1")
+    p.add_argument("--model", help="starting model for a custom server or gateway")
+    p.add_argument("--name", help="connection name for a custom server or gateway; used as its key when valid")
     p.add_argument(
         "--api-key-env",
         metavar="NAME",
-        help="save a key under this variable's name instead, for a gateway "
-        'or another service that config.json names with "api_key_env"',
+        help="save a key under this variable's name, for a gateway or another service "
+        'that config.json names with "api_key_env"',
     )
     p.add_argument("--default", action="store_true", help="make this the default connection")
     p.add_argument("--region", help="the region of a regional service (bedrock: default AWS_REGION or us-east-1)")
@@ -1508,8 +1675,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=auth.DEFAULT_PORT, help="local callback port (default 1455)")
     p.add_argument("--no-browser", action="store_true", help="print the sign-in link instead of opening a browser")
     p.set_defaults(func=cmd_login)
-    p = sub.add_parser("logout", help="revoke and remove the ChatGPT sign-in, or remove a saved API key")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES])
+    p = sub.add_parser(
+        "logout",
+        help="remove a saved connection (and its unused key), sign out of ChatGPT, or list what can be removed",
+    )
+    p.add_argument("service", nargs="?", help="connection key or name to remove, or chatgpt to sign out")
     p.add_argument("--api-key-env", metavar="NAME", help="remove the key saved under this variable's name")
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the default connection, sign-in and available API keys").set_defaults(

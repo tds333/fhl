@@ -112,7 +112,7 @@ def test_provider_moves_the_session_to_another_api_format(tmp_path):
     drv.quit()
 
 
-def test_provider_picker_offers_built_in_presets_and_saves_the_pick(tmp_path, monkeypatch):
+def test_provider_picker_offers_only_saved_connections(tmp_path, monkeypatch):
     monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
     auth.Store().set_api_key("OPENCODE_API_KEY", "fixture-key")
     add(
@@ -129,22 +129,9 @@ def test_provider_picker_offers_built_in_presets_and_saves_the_pick(tmp_path, mo
     work.mkdir()
     drv = Session(session.create(work, interactive=True), work)
     drv.back()
-    drv.send("/provider\r")
-    drv.asked("Connection")
-    drv.send("ChatGPT sign-in\r")
-    wait_until(
-        lambda: drv.app.agent.cfg.get("api_format") == providers.RESPONSES and "Connection: ChatGPT sign-in" in drv.out,
-        what="the preset switch",
+    drv.send("/provider ChatGPT sign-in\r")
+    wait_until(lambda: "No connection named 'ChatGPT sign-in'" in drv.out, what="the unknown name")
+    assert any(
+        p["name"] == "OpenCode Go" for p in json.loads(fhl_config.settings_path().read_text())["connections"].values()
     )
-    drv.back()
-    cfg = drv.app.agent.cfg
-    assert cfg["api_format"] == providers.RESPONSES and cfg["auth"] == "chatgpt"
-    assert cfg["model"] == fhl_config.DEFAULT_MODELS[providers.RESPONSES]
-    assert not str(cfg.get("api_key_env") or "").startswith("FHL_CONNECTION_")
-    settings = fhl_config.load_settings()
-    active = settings["connections"][settings["active_connection"]]
-    assert active["name"] == "ChatGPT sign-in"
-    assert active["config"]["api_format"] == providers.RESPONSES and active["config"]["auth"] == "chatgpt"
-    assert "api_key_env" not in active["config"]
-    assert any(p["name"] == "OpenCode Go" for p in settings["connections"].values())
     drv.quit()

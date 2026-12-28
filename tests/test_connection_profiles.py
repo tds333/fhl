@@ -133,8 +133,6 @@ def test_mutate_validation_errors(tmp_path, monkeypatch, store):
         {"operation": "save", "name": ""},
         {"operation": "save", "name": "n", "key": " "},
         {"operation": "save", "name": "n", "key": "k", "remove_key": True},
-        {"operation": "save", "name": "n", "copy_key_from": 3},
-        {"operation": "save", "name": "n", "key": "k", "copy_key_from": "x"},
         {"operation": "models", "models": ["m"]},
         {"operation": "save", "id": "missing", "name": "n", "config": {"api_format": providers.CHAT, "model": "m"}},
     ):
@@ -233,20 +231,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
     data = json.loads(settings.read_text())
     assert data["model"] == "m" and data["connections"][work]["models"] == ["saved"]
 
-    # Copying a shared provider key and an OSError from write_settings are reported.
-    monkeypatch.setattr(connections.fhl_config, "SERVICES", {"source": {"api_key_env": "SRC_KEY", "label": "Source"}})
-    monkeypatch.setattr(connections.fhl_config, "SHARED_KEYS", {"source": "source"})
-    FakeStore.keys["SRC_KEY"] = "copied"
-    connections.mutate(
-        {
-            "operation": "save",
-            "name": "Copy",
-            "config": {"api_format": providers.CHAT, "model": "m", "api_key_env": "SRC_KEY"},
-            "copy_key_from": "source",
-            "api_key_env": "SRC_KEY",
-        }
-    )
-    assert FakeStore.keys["SRC_KEY"] == "copied"
+    # An OSError from write_settings is reported.
     monkeypatch.setattr(
         connections.fhl_config, "write_settings", lambda data: (_ for _ in ()).throw(OSError("read-only"))
     )
@@ -380,12 +365,10 @@ def test_chatgpt_sign_in_connection_gets_no_key_variable(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["chatgpt", "none"])
-@pytest.mark.parametrize("change", [{"key": "new"}, {"remove_key": True}, {"copy_key_from": "opencode-go"}])
+@pytest.mark.parametrize("change", [{"key": "new"}, {"remove_key": True}])
 def test_keyless_connections_cannot_change_saved_keys(mode, change, store):
     store.keys = {"OPENAI_API_KEY": "keep", "OPENCODE_API_KEY": "source"}
     config = {"api_format": providers.RESPONSES, "auth": mode}
-    if "copy_key_from" in change:
-        config["api_key_env"] = "OPENCODE_ZEN_API_KEY"
     with pytest.raises(connections.ConnectionRequestError, match="does not use an API key"):
         connections.mutate({"name": "Keyless", "config": config, **change})
     assert store.keys == {"OPENAI_API_KEY": "keep", "OPENCODE_API_KEY": "source"}

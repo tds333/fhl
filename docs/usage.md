@@ -3,8 +3,11 @@
 ## Commands
 
 ```bash
-fhl login            # Continue with ChatGPT: requests count toward your ChatGPT plan (Plus or Pro)
+fhl login            # list sign-in choices and services (removes nothing)
+fhl login chatgpt    # Continue with ChatGPT: requests count toward your ChatGPT plan (Plus or Pro)
 fhl login anthropic  # or save an API key instead (also: login openai); it is asked for, never an argument
+fhl logout           # list saved connections and keys that can be removed, without removing anything
+fhl logout kimi-cn   # remove a saved connection by key or name, and its API key when no other connection uses it
 fhl status           # the default connection and available credentials
 cd your/project
 fhl                  # interactive session in this directory
@@ -28,12 +31,13 @@ fhl update           # upgrade with whichever tool installed fhl
 ```
 
 New sessions use OpenCode Go when `OPENCODE_API_KEY` is available in the environment or saved with
-`fhl login opencode-go`; otherwise they fall back to OpenCode Zen with the free `deepseek-v4.1-flash` default model
-(`OPENCODE_ZEN_API_KEY`). ChatGPT and OpenAI remain available: with no sign-in, OpenAI Responses uses the OpenAI API
-key `OPENAI_API_KEY` or the one saved with `fhl login openai`. With no usable credential, an interactive session
-opens on the choices (continue with ChatGPT, paste an OpenAI or an Anthropic API key, or how to set up a gateway or a
-local server) and sends nothing until one is there; a pasted key is typed unseen and kept in
-`~/.config/fhl/auth.json` only. `/login` brings the same list back at any time.
+`fhl login opencode-go`; otherwise they fall back to OpenCode Zen with the free `deepseek-v4.1-flash` default model.
+Both OpenCode services use `OPENCODE_API_KEY`. ChatGPT and OpenAI remain available: with no sign-in, OpenAI
+Responses uses the OpenAI API key `OPENAI_API_KEY` or the one saved with `fhl login openai`. With no usable credential, an interactive session
+opens on the choices (continue with ChatGPT, paste an OpenAI or an Anthropic API key, or set up a local server or
+gateway) and sends nothing until one is there; a pasted key is typed unseen and kept in
+`~/.config/fhl/auth.json` only. `/login` brings the same list back at any time and saves the chosen server as a
+connection in `config.json`.
 
 ## Providers
 
@@ -44,26 +48,27 @@ selects the protocol, not a saved connection.
 | Provider or service | API format | Credentials |
 |---|---|---|
 | OpenCode Go (default when its key is available) | `openai-chat` | `fhl login opencode-go` or `OPENCODE_API_KEY` |
-| OpenCode Zen (fallback default, free DeepSeek model) | `openai-chat` | `fhl login opencode-zen` or `OPENCODE_ZEN_API_KEY` |
-| OpenAI | `openai-responses` | `fhl login` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
+| OpenCode Zen (fallback default, free DeepSeek model) | `openai-chat` | `fhl login opencode-zen` or `OPENCODE_API_KEY` |
+| OpenAI | `openai-responses` | `fhl login chatgpt` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
 | Anthropic | `anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
-| Other Chat Completions services | `openai-chat` | the variable named by `--api-key-env`, or `fhl login --api-key-env <VAR>` |
+| Other Chat Completions services | `openai-chat` | `fhl login --api-base <url> --api-key-env <VAR>` or the variable itself |
 
-For a custom Chat Completions connection, pass `--api-format openai-chat --api-base <url> --model <id>`
-and `--api-key-env <VAR>` if the service requires a key.
+For a custom server or gateway, run `fhl login --api-base <url> --api-format <format> --model <id>` (and
+`--api-key-env <VAR>` when it needs a key, `--name NAME` to name the connection), or pick "Local server or gateway"
+in `/login` for Ollama, LM Studio, or another server, where it also asks for the connection name. Either way the
+connection is saved in `config.json`.
 
 OpenCode Go uses `https://opencode.ai/inference/go/openai/v1` and OpenCode Zen uses
-`https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata.
-Go uses `OPENCODE_API_KEY` and Zen uses `OPENCODE_ZEN_API_KEY`, and each is kept as its own connection so a
-session uses whichever one you choose; signing in to Zen offers to copy an existing Go key instead of asking for
-it again. New sessions default to Go when that key is available, otherwise to Zen with `deepseek-v4.1-flash`.
+`https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata. Both use `OPENCODE_API_KEY`,
+and each is kept as its own connection so a session uses whichever one you choose; signing in to the second reuses
+the saved key. New sessions default to Go when that key is available, otherwise to Zen with `deepseek-v4.1-flash`.
 Subscription usage limits stay in OpenCode Console.
 
-Built-in API-key presets are also available through `fhl login <service>` (listed by `fhl login --help`):
+Built-in API-key presets are also available through `fhl login <service>` (listed by `fhl login`):
 `openrouter`, `aimlapi`, `gemini`, `deepseek`, `kimi` and `kimi-cn`, `qwen` and `qwen-cn`, `zai` and `zhipu`,
 `minimax` and `minimax-cn`, `xai`, `groq`, `mistral`, `bedrock` and `bedrock-openai`, and `azure` and
 `azure-claude`. A preset knows its provider, API address, key variable and starting model; it becomes the
-default for new sessions when it is the first credential or with `--default`. `--region`, `--resource` and
+default for new sessions when you log in. `--region`, `--resource` and
 `--deployment` fill in regional or Azure names.
 
 Claude subscriptions cannot be used; Claude models need an API key.
@@ -73,7 +78,7 @@ model; with lower-tier models (GPT-6 Sol, Claude Sonnet 5.5, DeepSeek V4.1 Flash
 first-party harness scoring higher.
 
 `"api_format": "anthropic"` in `~/.config/fhl/config.json` sets the default API format, and so does
-`fhl login anthropic --default`. The first credential you add decides it by itself. A saved key is kept in
+`fhl login anthropic`. A saved key is kept in
 `~/.config/fhl/auth.json`, which only your account can read; a key in the environment is passed on to commands.
 Every setting is in [config.md](config.md).
 
@@ -114,7 +119,7 @@ sharing.
 | Command | What it does |
 |---|---|
 | `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` shows standard prices and also takes a name it does not list |
-| `/provider` | arrow-key picker of saved connections and ready-to-use built-in presets with a sign-in or saved/environment key; uses the selected connection for this conversation and new sessions, saving a preset when picked (`/provider NAME` picks directly) |
+| `/provider` | arrow-key picker of saved connections from `config.json`; uses the selected connection for this conversation and new sessions (`/provider NAME` picks directly; `/login` adds a provider connection) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
 | `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |
@@ -130,8 +135,8 @@ sharing.
 | `/status`, `/usage` | model, provider, credentials, context, token use, MCP servers and skills |
 | `/new` (or `/clear`), `/rename` | start a fresh session (in the same folder, as trusted as this one), name this one |
 | `/mcp` | your MCP servers; pick one to list its tools (`/mcp NAME`) |
-| `/login` | pick a provider to sign in to or paste an API key (typed unseen) |
-| `/logout` | remove the ChatGPT sign-in or a saved key; asks which when there are several |
+| `/login` | pick a provider to sign in to or paste an API key (typed unseen), or set up a local server or gateway (asking for its name); creates or updates its connection in `config.json` |
+| `/logout` | use `/logout NAME` for one saved connection, or pick a saved connection, an unreferenced saved key, or the ChatGPT sign-in; removes the connection and deletes its API key only when no other connection uses it (asks which when there are several) |
 | `/help`, `/quit` (or `/exit`) | commands by group and the keys; leave |
 
 With `auto`, supported terminals notify fhl when their appearance changes. Other terminals are detected at

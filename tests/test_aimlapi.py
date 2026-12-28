@@ -34,7 +34,7 @@ def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default
     monkeypatch.setattr(
         auth, "login", lambda *a, **kw: seen.append(True) or ({"email": "u@example.com", "plan_usage": True}, True)
     )
-    assert cli.main(["login"]) == 0 and seen == [True]
+    assert cli.main(["login", "chatgpt"]) == 0 and seen == [True]
     capsys.readouterr()
     assert login(monkeypatch, "aimlapi") == 0
     out = capsys.readouterr().out
@@ -47,16 +47,17 @@ def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default
     assert fhl_config.credentials_problem(cfg) is None
 
 
-def test_login_aimlapi_keeps_existing_default_unless_default_flag_is_passed(monkeypatch, capsys):
+def test_login_aimlapi_creates_and_updates_its_connection(monkeypatch, capsys):
     auth.Store().set_api_key("OPENAI_API_KEY", "sk-openai-existing")
     fhl_config.set_default_api_format(providers.RESPONSES)
     assert login(monkeypatch, "aimlapi") == 0
     out = capsys.readouterr().out
-    assert "fhl login aimlapi --default" in out
-    assert fhl_config.load_settings().get("api_format", providers.RESPONSES) == providers.RESPONSES
-    assert login(monkeypatch, "aimlapi", "--default") == 0
+    assert "New sessions use AI/ML API" in out
     assert fhl_config.load_settings()["api_format"] == providers.CHAT
     assert fhl_config.load_settings()["api_base"] == "https://api.aimlapi.com/v1"
+    assert login(monkeypatch, "aimlapi", "--default") == 0
+    profiles = [p for p in fhl_config.load_settings()["connections"].values() if p["name"] == "AI/ML API"]
+    assert len(profiles) == 1
 
 
 def test_aimlapi_is_listed_next_to_openrouter_in_presets():

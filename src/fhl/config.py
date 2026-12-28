@@ -111,7 +111,7 @@ SERVICES: dict[str, dict[str, Any]] = {
     "opencode-zen": {
         "label": "OpenCode Zen",
         "api_format": providers.CHAT,
-        "api_key_env": "OPENCODE_ZEN_API_KEY",
+        "api_key_env": "OPENCODE_API_KEY",
         "api_base": "https://opencode.ai/zen/v1",
         "model": DEFAULT_FREE_MODEL,
     },
@@ -245,7 +245,6 @@ SERVICES: dict[str, dict[str, Any]] = {
 }
 
 # A service whose key can be copied from another service's key: {service: the service it may copy from}.
-SHARED_KEYS = {"opencode-zen": "opencode-go"}
 
 # What a preset's address leaves open ("{region}"), filled in at sign-in: the pattern a value must match, so that no
 # value can move the address to another host, and how one is described.
@@ -332,14 +331,21 @@ CACHE_SCHEMA = 2
 
 
 def shared_key(service: str) -> tuple[str, str, str] | None:
-    """(other label, other variable, key) when *service* may reuse another service's key; None when there is none."""
-    other = SHARED_KEYS.get(service)
-    spec = SERVICES.get(other or "")
-    if not spec:
+    """(other label, other variable, key) when another service reads the same api_key_env and has a key saved
+    (kimi and kimi-cn, opencode-go and opencode-zen); None when there is none."""
+    env = str((SERVICES.get(service) or {}).get("api_key_env") or "")
+    if not env:
         return None
-    env = str(spec.get("api_key_env") or "")
     key = str(auth.Store().api_keys().get(env) or os.environ.get(env) or "")
-    return (str(spec["label"]), env, key) if key else None
+    if not key:
+        return None
+    other = next(
+        (name for name, spec in SERVICES.items() if name != service and str(spec.get("api_key_env") or "") == env),
+        None,
+    )
+    if other is None:
+        return None
+    return (str(SERVICES[other].get("label") or other), env, key)
 
 
 class SettingsError(ValueError):
@@ -626,23 +632,27 @@ def service_of(api_format: str, api_base: str) -> str | None:
     """The preset an address belongs to, in whichever region it names; None for an address of the person's own."""
     base = str(api_base or "").rstrip("/")
     for name, spec in SERVICES.items():
-        own = str(spec.get("api_base") or providers.get(spec["api_format"]).api_base).rstrip("/")
+        if spec.get("api_format") != api_format:
+            continue
+        own = str(spec.get("api_base") or providers.get(api_format).api_base).rstrip("/")
         pattern = re.escape(own)
         for place, (allowed, _) in PLACES.items():
             pattern = pattern.replace(re.escape("{" + place + "}"), allowed.pattern)
-        if spec["api_format"] == api_format and re.fullmatch(pattern, base):
+        if re.fullmatch(pattern, base):
             return name
     return None
 
 
-def set_default_api_format(name: str, extra: dict[str, Any] | None = None) -> list[str]:
-    """Make *name* the API format for new sessions (with optional preset keys like api_base / api_key_env / model).
-    Prior connections are retained as profiles; removed active keys are returned for the CLI notice."""
+def set_default_api_format(
+    name: str, extra: dict[str, Any] | None = None, *, connection_name: str | None = None
+) -> list[str]:
+    """Make *name* the API format for new sessions (with optional preset keys like api_base / api_key_env / model),
+    creating or updating its saved connection. Prior connections are retained; removed active keys are returned."""
     from fhl import connections
 
     with _settings_lock():
         data = read_settings()
-        updated, dropped = connections.switch_api_format(data, name, extra or {})
+        updated, dropped = connections.switch_api_format(data, name, extra or {}, connection_name)
         write_settings(updated)
         return dropped
 
@@ -664,7 +674,7 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
             hint = env if env == spec["api_key_env"] else "the configured key variable"
             return (
                 f"No {spec['label']} API key. Save one with `fhl login {service}`, or set {hint}.\n"
-                "Other ways: `fhl login` (ChatGPT plan), `fhl login openai`, `fhl login anthropic`."
+                "Other ways: `fhl login chatgpt` (ChatGPT plan), `fhl login openai`, `fhl login anthropic`."
             )
     if mode == "none" or name == providers.CHAT:
         return None
@@ -681,11 +691,11 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
             "(Claude subscriptions cannot be used; Claude models need an API key.)"
         )
     if mode == "chatgpt":
-        return "Not signed in with ChatGPT. Run `fhl login`."
+        return "Not signed in with ChatGPT. Run `fhl login chatgpt`."
     hint = env if env == "OPENAI_API_KEY" else "the configured key variable"
     return (
         "Not signed in. One of these sets fhl up:\n"
-        "  fhl login             sign in with ChatGPT (uses your Plus or Pro plan)\n"
+        "  fhl login chatgpt     sign in with ChatGPT (uses your Plus or Pro plan)\n"
         f"  fhl login openai      save an OpenAI API key (or set {hint})\n"
         "  fhl login anthropic   save an Anthropic API key and use Claude models"
     )

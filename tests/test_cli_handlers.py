@@ -93,7 +93,7 @@ def test_cmd_login_and_logout_paths(monkeypatch, capsys):
     called = []
     monkeypatch.setattr(cli.auth, "login", lambda *a, **k: ({"subject": "u", "plan_usage": True}, True))
     monkeypatch.setattr(cli, "plan_line", lambda: "plan")
-    monkeypatch.setattr(cli.fhl_config, "set_default_api_format", lambda p: called.append(p))
+    monkeypatch.setattr(cli.fhl_config, "set_default_api_format", lambda p, *a, **k: called.append(p))
     args.default = True
     assert cli.cmd_login(args) == 0
     assert called == [providers.RESPONSES]

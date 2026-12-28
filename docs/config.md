@@ -56,6 +56,13 @@ replaced by defaults and never written over.
 In `config.json` and saved connections, fhl still reads the old `provider` key. If both keys are present,
 `api_format` wins. The next settings save writes only `api_format`.
 
+Saved connections live under `connections` in `config.json`. Their keys are readable: `fhl login kimi` saves
+`connections.kimi`, `fhl login kimi-cn` saves `connections.kimi-cn`. Custom servers use the connection name as the
+key when it is valid (`--name work` saves `connections.work`), and otherwise a slug of the name or address (for
+example `localhost-11434`). `fhl logout` without arguments lists saved connections, the ChatGPT
+sign-in and unreferenced keys without removing them; `fhl logout <key or name>` (or `/logout`) removes the chosen
+connection and deletes its API key only when no other saved connection still uses it.
+
 `model`, `api_base`, `api_key_env`, `auth`, `request_extra` and `service_tier` belong to the `api_format` in the same
 file; a session started with another `--api-format` does not take them.
 
@@ -244,7 +251,8 @@ or status-line format is changed by this setting.
 
 A key is looked up by the name in `api_key_env`: first in the environment, then among the keys saved with
 `fhl login openai`, `fhl login anthropic` or `fhl login --api-key-env NAME`. To remove the saved key, run
-`fhl logout --api-key-env NAME`. This does not unset the environment variable.
+`fhl logout --api-key-env NAME`. This does not unset the environment variable, and keeps the saved key while a
+saved connection still references it; remove those connections first, or use `fhl logout <key or name>`.
 
 A saved key sits in `auth.json`, which only your account can read; a key in the environment is passed on to every command the model
 runs (unless `shell_environment_policy` leaves it out). `fhl status` shows which credentials are there without showing them.

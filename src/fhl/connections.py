@@ -4,7 +4,6 @@ import json
 import os
 import re
 import urllib.error
-import uuid
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -49,6 +48,8 @@ def label(config: dict) -> str:
 
 
 def identity(config: dict) -> tuple:
+    if gateway := config.get("gateway"):
+        return (None, gateway.get("api_base"), gateway.get("api_key_env"), "api_key", gateway)
     if not config.get("api_format") and not config.get("api_base"):
         config = {**fhl_config.default_route(), **config}
     name = config.get("api_format") or fhl_config.default_api_format()
@@ -58,6 +59,44 @@ def identity(config: dict) -> tuple:
     if mode == "auto" and (name != providers.RESPONSES or base != prov.api_base.rstrip("/")):
         mode = "api_key"
     return (name, base, providers.api_key_env(config, prov) or "", mode, config.get("gateway"))
+
+
+def new_id(config: dict, name: str | None = None, taken: set[str] | None = None, *, custom: bool = False) -> str:
+    """A readable connection key, unique among *taken*: the built-in service's short name when the config is that
+    service (kimi, kimi-cn), else a slug of *name* or the address."""
+    used = taken or set()
+    key = None
+    if config.get("auth") == "chatgpt":
+        key = "chatgpt"
+    elif not custom and not config.get("gateway"):
+        api_format = str(config.get("api_format") or fhl_config.default_api_format())
+        prov = providers.get(api_format)
+        base = str(config.get("api_base") or prov.api_base)
+        found = fhl_config.service_of(api_format, base)
+        if found:
+            spec = fhl_config.SERVICES.get(found) or {}
+            env = providers.api_key_env(config, prov)
+            if not env or env == spec.get("api_key_env"):
+                key = found
+    if key is None:
+        source = name or (config.get("gateway") or {}).get("api_base") or config.get("api_base") or "connection"
+        text = str(source).strip()
+        key = (
+            text
+            if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", text)
+            else re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "connection"
+        )
+    candidate, n = key, 2
+    while candidate in used:
+        suffix = f"-{n}"
+        candidate = key[: 80 - len(suffix)] + suffix
+        n += 1
+    return candidate
+
+
+def isolated_key_env(cid: str) -> str:
+    """The auth.json variable that holds a connection's own key."""
+    return f"FHL_CONNECTION_{re.sub(r'[^A-Za-z0-9]', '_', cid).upper()}_API_KEY"
 
 
 def materialize(settings: dict) -> dict:
@@ -78,8 +117,9 @@ def materialize(settings: dict) -> dict:
     cid = data.get("active_connection")
     if not cid or cid not in profiles:
         require(len(profiles) < 100, "Choose an active connection in config.json before adding another.")
-        cid = "current" if "current" not in profiles else uuid.uuid4().hex[:12]
-        profiles[cid] = {"name": label(config_of(data)), "config": config_of(data)}
+        config = config_of(data)
+        cid = "current" if "current" not in profiles else new_id(config, label(config), set(profiles))
+        profiles[cid] = {"name": label(config), "config": config}
         data["active_connection"] = cid
     fhl_config.sync_connection(data)
     return data
@@ -94,27 +134,115 @@ def activate(data: dict, cid: str) -> None:
     for key in fhl_config.CONNECTION_SETTINGS:
         data.pop(key, None)
     data.update(deepcopy(data["connections"][cid]["config"]))
-    if not data.get("api_format") and not data.get("api_base"):
+    if not data.get("gateway") and not data.get("api_format") and not data.get("api_base"):
         data.update(fhl_config.default_route())
     data["active_connection"] = cid
 
 
-def switch_api_format(settings: dict, name: str, extra: dict) -> tuple[dict, list[str]]:
+def switch_api_format(
+    settings: dict, name: str, extra: dict, connection_name: str | None = None
+) -> tuple[dict, list[str]]:
     data = materialize(settings)
     config = {"api_format": name, **{k: v for k, v in extra.items() if v is not None}}
     changed = identity(config) != identity(config_of(data))
     dropped = [k for k in fhl_config.API_FORMAT_SETTINGS if k in data and k not in extra] if changed else []
     found = next((cid for cid, p in data["connections"].items() if identity(p["config"]) == identity(config)), None)
     if found:
+        profile = data["connections"][found]
+        profile["config"] = {**profile["config"], **config}
+        if connection_name:
+            profile["name"] = connection_name
+        if found == "current":
+            desired = new_id(config, connection_name or profile["name"], set(data["connections"]) - {found})
+            if desired != found:
+                data["connections"][desired] = data["connections"].pop(found)
+                if data.get("active_connection") == found:
+                    data["active_connection"] = desired
+                found = desired
         activate(data, found)
     else:
-        cid = uuid.uuid4().hex[:12]
-        data["connections"][cid] = {"name": label(config), "config": config}
+        placeholder = data["connections"].get("current")
+        if (
+            isinstance(placeholder, dict)
+            and not placeholder.get("config")
+            and data.get("active_connection") == "current"
+        ):
+            del data["connections"]["current"]
+        cid = new_id(config, connection_name, set(data["connections"]))
+        data["connections"][cid] = {"name": connection_name or label(config), "config": config}
         activate(data, cid)
     return data, dropped
 
 
+def remove(cid: str) -> bool:
+    """Delete saved connection *cid*. If it was active, another connection takes over or the flat settings clear."""
+    saved = fhl_config.read_settings().get("connections")
+    if not isinstance(saved, dict) or cid not in saved:
+        return False
+    with fhl_config._settings_lock():
+        data = materialize(fhl_config.read_settings())
+        profiles = data["connections"]
+        if cid not in profiles:
+            return False
+        if cid == data["active_connection"]:
+            others = [other for other in profiles if other != cid]
+            if others:
+                activate(data, others[0])
+            else:
+                for setting in fhl_config.CONNECTION_SETTINGS:
+                    data.pop(setting, None)
+                data.pop("active_connection", None)
+        del profiles[cid]
+        fhl_config.write_settings(data)
+        return True
+
+
+def matches(profiles: dict, target: str) -> list[str]:
+    if target in profiles:
+        return [target]
+    return [cid for cid, p in profiles.items() if p["name"] == target] or [
+        cid for cid, p in profiles.items() if p["name"].casefold() == target.casefold()
+    ]
+
+
+def uses_sign_in(config: dict) -> bool:
+    from fhl.runtime.agent import plan_signs
+
+    return not config.get("gateway") and plan_signs(config)
+
+
+def sign_in_referenced() -> bool:
+    return any(uses_sign_in(p["config"]) for p in fhl_config.read_settings().get("connections", {}).values())
+
+
+def key_references_for(config: dict) -> list[str]:
+    if gateway := config.get("gateway"):
+        env = gateway.get("api_key_env")
+    elif config.get("auth") == "none" or uses_sign_in(config):
+        return []
+    else:
+        prov = providers.get(config.get("api_format") or fhl_config.default_api_format())
+        env = providers.api_key_env(config, prov)
+    return [env] if env else []
+
+
+def key_references(env: str) -> list[str]:
+    """Names of saved connections whose configuration uses *env* for its API key."""
+    profiles = fhl_config.read_settings().get("connections")
+    if not isinstance(profiles, dict):
+        return []
+    found = []
+    for cid, profile in profiles.items():
+        if not isinstance(profile, dict) or not isinstance(profile.get("config"), dict):
+            continue
+        if env in key_references_for(profile["config"]):
+            found.append(str(profile.get("name") or cid))
+    return found
+
+
 def credential(config: dict) -> dict:
+    if gateway := config.get("gateway"):
+        config = fhl_config.gateway_route(config.get("model", ""), gateway)
     prov = providers.get(config.get("api_format") or providers.RESPONSES)
     mode = config.get("auth") or "auto"
     env = (config.get("gateway") or {}).get("api_key_env") or providers.api_key_env(config, prov) or ""
@@ -153,22 +281,11 @@ def service_preset(name: str, spec: dict) -> dict:
         **({"places": places, "address": spec["api_base"]} if places else {}),
         **({"deployment": True} if spec.get("deployment") else {}),
     }
-    related = fhl_config.SHARED_KEYS.get(name)
-    if related:
-        other = fhl_config.SERVICES.get(related) or {}
-        env = str(other.get("api_key_env") or "")
-        present = bool(env and (auth.Store().api_keys().get(env) or os.environ.get(env)))
-        result["key_copy"] = {
-            "service": related,
-            "name": other.get("label") or related,
-            "variable": env,
-            "present": present,
-        }
     return result
 
 
 def overview() -> dict:
-    data = materialize(fhl_config.read_settings())
+    data = fhl_config.read_settings()
     presets = [service_preset(name, spec) for name, spec in fhl_config.SERVICES.items()]
     items = [
         {
@@ -179,7 +296,7 @@ def overview() -> dict:
             "default_model": fhl_config.DEFAULT_MODELS.get(p["config"].get("api_format") or providers.RESPONSES),
             "models": p.get("models") if isinstance(p.get("models"), list) else None,
         }
-        for cid, p in data["connections"].items()
+        for cid, p in data.get("connections", {}).items()
     ]
     presets[:0] = [
         {
@@ -199,28 +316,29 @@ def overview() -> dict:
             "config": {"api_format": providers.CHAT, "api_base": "http://localhost:1234/v1", "auth": "none"},
         },
     ]
-    return {"active": data["active_connection"], "items": items, "presets": presets}
+    return {"active": data.get("active_connection"), "items": items, "presets": presets}
 
 
 def endpoint(value: Any) -> str:
     require(isinstance(value, str), "An endpoint must be a URL.")
     try:
         parsed = urlsplit(value)
-        require(
-            parsed.scheme in ("http", "https")
-            and parsed.hostname
-            and not parsed.username
-            and not parsed.password
-            and not parsed.query
-            and not parsed.fragment,
-            "Use an http(s) endpoint without credentials, query parameters or fragments.",
-        )
-        require(
-            parsed.scheme == "https" or parsed.hostname in ("127.0.0.1", "localhost", "::1"),
-            "Remote endpoints must use HTTPS. HTTP is allowed only on loopback.",
-        )
+        _ = parsed.port  # urlsplit defers port validation until access.
     except ValueError:
         raise ConnectionRequestError("Invalid endpoint URL.") from None
+    require(
+        parsed.scheme in ("http", "https")
+        and parsed.hostname
+        and not parsed.username
+        and not parsed.password
+        and not parsed.query
+        and not parsed.fragment,
+        "Use an http(s) endpoint without credentials, query parameters or fragments.",
+    )
+    require(
+        parsed.scheme == "https" or parsed.hostname in ("127.0.0.1", "localhost", "::1"),
+        "Remote endpoints must use HTTPS. HTTP is allowed only on loopback.",
+    )
     return value.rstrip("/")
 
 
@@ -317,15 +435,15 @@ def validate(config: Any) -> dict:
     require(len(json.dumps(config)) <= 100_000, "Connection is too large.")
     validate_advanced(config)
     config = {k: deepcopy(v) for k, v in config.items() if v is not None}
-    if not config.get("api_format"):
+    if not config.get("gateway") and not config.get("api_format"):
         config = {**fhl_config.default_route(), **config}
     require(
-        config.get("auth") != "none" or config["api_format"] != providers.ANTHROPIC,
+        config.get("auth") != "none" or config.get("api_format") != providers.ANTHROPIC,
         "Anthropic Messages currently requires an API key; use an API-key connection.",
     )
     if config.get("auth") == "chatgpt":
         require(
-            config["api_format"] == providers.RESPONSES
+            config.get("api_format") == providers.RESPONSES
             and not config.get("gateway")
             and (config.get("api_base") or "https://api.openai.com/v1").rstrip("/") == "https://api.openai.com/v1",
             "ChatGPT sign-in requires the official OpenAI Responses endpoint.",
@@ -382,7 +500,7 @@ def saved_models(cfg: dict) -> list[str] | None:
     return list(models)
 
 
-def mutate(request: dict) -> dict:
+def mutate(request: dict, *, custom_login: bool = False) -> dict:
     operation = request.get("operation", "save")
     require(operation in ("save", "activate", "delete", "models"), "Unknown connection operation.")
     for flag in ("default", "remove_key", "confirm"):
@@ -399,14 +517,8 @@ def mutate(request: dict) -> dict:
         require(key is None or isinstance(key, str) and 0 < len(key.strip()) <= 20000, "Invalid API key.")
         key = key if isinstance(key, str) else None
         require(not (key and request.get("remove_key")), "Choose either replacing or removing the key.")
-        copy_from = request.get("copy_key_from")
-        require(copy_from is None or isinstance(copy_from, str), "copy_key_from must be a service name.")
         require(
-            copy_from is None or not (key or request.get("remove_key")), "Choose either copying or replacing the key."
-        )
-        require(
-            config.get("auth") not in ("chatgpt", "none")
-            or not (key or request.get("remove_key") or copy_from is not None),
+            config.get("auth") not in ("chatgpt", "none") or not (key or request.get("remove_key")),
             "This connection does not use an API key.",
         )
     models = clean_models(request.get("models")) if operation == "models" else None
@@ -420,13 +532,26 @@ def mutate(request: dict) -> dict:
             require(cid in profiles, "Connection not found.", 404)
         if operation == "save":
             assert config is not None
+            if custom_login:
+                # Re-login updates the model, not another server with a similar name.
+                cid = next(
+                    (
+                        i
+                        for i, p in profiles.items()
+                        if p["name"] == name.strip() and identity(p["config"]) == identity(config)
+                    ),
+                    None,
+                )
+                if data["active_connection"] == "current" and not profiles["current"]["config"]:
+                    del profiles["current"]
             if cid == data["active_connection"] or request.get("default") is True:
                 require(
-                    config.get("model") or fhl_config.DEFAULT_MODELS.get(config["api_format"]),
+                    config.get("model")
+                    or fhl_config.DEFAULT_MODELS.get(config.get("api_format") or providers.RESPONSES),
                     "Choose a default model before using this connection for new conversations.",
                 )
             require(cid or len(profiles) < 100, "At most 100 connections may be saved.")
-            cid = cid or uuid.uuid4().hex[:12]
+            cid = cid or new_id(config, name, set(profiles), custom=custom_login)
             # Custom connections get isolated credentials unless the person explicitly shares a variable; a
             # sign-in or a server needing no key is not given one.
             if (
@@ -435,7 +560,7 @@ def mutate(request: dict) -> dict:
                 and cid != "current"
                 and config.get("auth") not in ("chatgpt", "none")
             ):
-                config["api_key_env"] = f"FHL_CONNECTION_{cid.upper()}_API_KEY"
+                config["api_key_env"] = isolated_key_env(cid)
             previous = profiles.get(cid)
             if previous is not None and config.get("auth") in ("chatgpt", "none"):
                 # A key isolated to this connection is no longer used once it stops taking an API key.
@@ -445,23 +570,8 @@ def mutate(request: dict) -> dict:
                     for other_cid, other in profiles.items()
                     if other_cid != cid
                 )
-                if old_env == f"FHL_CONNECTION_{cid.upper()}_API_KEY" and not used_by_others:
+                if old_env == isolated_key_env(cid) and not used_by_others:
                     auth.Store().set_api_key(old_env, None)
-            if copy_from is not None:
-                target = next(
-                    (
-                        n
-                        for n, other in fhl_config.SHARED_KEYS.items()
-                        if other == copy_from and fhl_config.SERVICES[n].get("api_key_env") == config.get("api_key_env")
-                    ),
-                    None,
-                )
-                require(target is not None, "That key cannot be copied to this connection.")
-                source = fhl_config.SERVICES[copy_from]
-                source_env = str(source.get("api_key_env") or "")
-                copied = auth.Store().api_keys().get(source_env) or os.environ.get(source_env) or ""
-                require(bool(copied), f"No {source.get('label') or copy_from} key is saved to copy.")
-                key = copied
             check_required = (
                 previous is None
                 or identity(previous["config"]) != identity(config)
@@ -470,7 +580,8 @@ def mutate(request: dict) -> dict:
             )
             if key or request.get("remove_key"):
                 env = (config.get("gateway") or {}).get("api_key_env")
-                env = env or providers.api_key_env(config, providers.get(config["api_format"]))
+                if not config.get("gateway"):
+                    env = providers.api_key_env(config, providers.get(config["api_format"]))
                 # never under the provider's own name for another address: that would replace the provider's key
                 require(env, "Name the environment variable that holds the key for this address.")
                 assert isinstance(env, str)

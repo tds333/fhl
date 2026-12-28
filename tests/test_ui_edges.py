@@ -1398,6 +1398,7 @@ def test_login_chatgpt_branch_variants_and_shared_key_rejected(tmp_path, monkeyp
     obj.say = lambda text, style_="": said.append(text)
     obj.wait = lambda label, work: (True, work())
     monkeypatch.setattr(ui.cli, "remote_sign_in", lambda: None)
+    monkeypatch.setattr(ui.Interactive, "use_connection", lambda *a, **k: None)
 
     def fake_login(store, notify, open_browser):
         notify("Open the link:\nhttps://example.com/login")

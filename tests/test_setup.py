@@ -106,8 +106,10 @@ def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypat
     finally:
         srv.close()
 
+    assert "openai" in fhl_config.load_settings()["connections"]
     assert cli.main(["logout", "openai"]) == 0 and "Removed" in capsys.readouterr().out
     assert auth.Store().api_keys() == {}
+    assert "openai" not in fhl_config.load_settings()["connections"]
 
 
 def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monkeypatch, capsys):
@@ -122,12 +124,14 @@ def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monk
     cfg = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
     assert cfg["api_format"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
 
-    monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))  # a second one changes nothing by itself
+    monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))  # a second login creates its own connection
     assert cli.main(["login", "openai"]) == 0
-    assert fhl_config.load_settings()["api_format"] == "anthropic" and "--default" in capsys.readouterr().out
-    monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))
-    assert cli.main(["login", "openai", "--default"]) == 0
-    assert fhl_config.load_settings()["api_format"] == "openai-responses"
+    assert "New sessions use OpenAI" in capsys.readouterr().out
+    settings = fhl_config.load_settings()
+    assert settings["api_format"] == "openai-responses"
+    assert settings["connections"]["current"]["config"]["model"] == "gpt-6-astra"
+    assert any(p["name"] == "Anthropic" for p in settings["connections"].values())
+    assert any(p["name"] == "OpenAI" for p in settings["connections"].values())
 
 
 def test_a_key_for_another_service_is_saved_under_the_name_config_json_uses(monkeypatch, capsys):
@@ -144,10 +148,10 @@ def test_a_message_without_credentials_is_kept_in_the_input_and_nothing_is_sent(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
-    auth.Store().set_api_key("OPENCODE_ZEN_API_KEY", "sk-about-to-go")  # so the session starts at the input
+    auth.Store().set_api_key("OPENCODE_API_KEY", "sk-about-to-go")  # so the session starts at the input
     d = session.create(tmp_path, interactive=True)
     drv = Driver(d, tmp_path)
-    auth.Store().set_api_key("OPENCODE_ZEN_API_KEY", None)
+    auth.Store().set_api_key("OPENCODE_API_KEY", None)
     drv.send("hello there\r")
     wait_until(lambda: drv.app.asking == "Set up fhl", what="the ways to sign in")
     drv.send("\x1b")  # not now
@@ -476,7 +480,7 @@ def test_signing_in_over_ssh_says_how_the_browser_gets_back_and_opens_none(monke
 
     monkeypatch.setattr(auth, "login", fake_login)
     monkeypatch.setenv("SSH_CONNECTION", "10.0.0.2 50000 10.0.0.3 22")
-    assert cli.main(["login"]) == 1
+    assert cli.main(["login", "chatgpt"]) == 1
     err = capsys.readouterr().err
     assert "ssh -L 1455:127.0.0.1:1455" in err
     opened = []

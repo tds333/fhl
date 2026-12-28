@@ -9,6 +9,24 @@
 - Renamed the `provider` key to `api_format` in settings, saved connections and sessions. Existing files still work
   and use the new key when saved.
 - Clarified the distinction between providers, connections and API formats in the documentation and command help.
+- `/provider` now lists only saved connections from `config.json`; `fhl login` and `/login` create or update the
+  connection for the chosen provider and switch to it.
+- Services that read the same `api_key_env` (such as `kimi` and `kimi-cn`) can share one saved API key.
+- `fhl logout` and `/logout` keep a saved API key while a saved connection still references it.
+- `/login` sets up Ollama, LM Studio, or another local server or gateway as a saved connection, asking for the
+  address, API format, model and API key variable instead of only pointing to the documentation.
+- `fhl login` accepts `--api-base`, `--api-format`, `--model` and `--name` to create a custom server or gateway
+  connection; `/login` asks for the connection name there.
+- New connections use readable keys in `config.json`: the service name (`kimi`, `kimi-cn`), the connection name
+  when it is a valid key (`--name work`), or a slug of the name or address for custom servers, instead of a random
+  identifier.
+- `fhl logout <connection>` accepts any saved connection key or name and removes it, deleting its API key only when
+  no other connection still uses it (same for `/logout`). `fhl logout` without an argument now lists what can be
+  removed instead of signing out of ChatGPT; use `fhl logout chatgpt` to sign out.
+- `fhl login` without a service now lists the available sign-ins, services and custom-server flags instead of
+  starting the ChatGPT sign-in; use `fhl login chatgpt` for the ChatGPT sign-in.
+- OpenCode Zen now uses `OPENCODE_API_KEY`, the same key as OpenCode Go; new logins no longer create
+  `OPENCODE_ZEN_API_KEY`, and the separate key-copy step is gone.
 
 ## 0.10.0 - 2026-12-28
 

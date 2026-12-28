@@ -58,7 +58,7 @@ def make_interactive(tmp_path, monkeypatch):
     obj.fork = lambda: calls.append(("fork",))
     obj.resume = lambda: calls.append(("resume",))
     obj.login = lambda: calls.append(("login",))
-    obj.logout = lambda: calls.append(("logout",))
+    obj.logout = lambda arg: calls.append(("logout", arg))
     obj.mcp = lambda arg: calls.append(("mcp", arg))
     obj.diff = lambda arg: calls.append(("diff", arg))
     obj.copy = lambda arg: calls.append(("copy", arg))
