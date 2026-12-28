@@ -5,7 +5,7 @@
 ```bash
 fhl login            # Continue with ChatGPT: requests count toward your ChatGPT plan (Plus or Pro)
 fhl login anthropic  # or save an API key instead (also: login openai); it is asked for, never an argument
-fhl status           # which credentials are there, and the provider new sessions use
+fhl status           # the default connection and available credentials
 cd your/project
 fhl                  # interactive session in this directory
 fhl -c               # continue the last session here (--resume to pick one)
@@ -37,13 +37,20 @@ local server) and sends nothing until one is there; a pasted key is typed unseen
 
 ## Providers
 
-| Provider | Flag | Credentials |
+A **provider** is a service that offers models. A **connection** specifies how to reach it, including the
+API format, address, credentials and model. Use `/provider` to switch connections. The `--api-format` flag
+selects the protocol, not a saved connection.
+
+| Provider or service | API format | Credentials |
 |---|---|---|
-| OpenCode Go (default when its key is available) | none after `fhl login opencode-go` | `OPENCODE_API_KEY` |
-| OpenCode Zen (fallback default, free DeepSeek model) | none after `fhl login opencode-zen` | `OPENCODE_ZEN_API_KEY` |
-| OpenAI Responses | none | `fhl login` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
-| Anthropic Messages | `--api-format anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
-| OpenAI-compatible Chat Completions | `--api-format openai-chat --api-base <url> --api-key-env <VAR>` | the variable you name, or `fhl login --api-key-env <VAR>` |
+| OpenCode Go (default when its key is available) | `openai-chat` | `fhl login opencode-go` or `OPENCODE_API_KEY` |
+| OpenCode Zen (fallback default, free DeepSeek model) | `openai-chat` | `fhl login opencode-zen` or `OPENCODE_ZEN_API_KEY` |
+| OpenAI | `openai-responses` | `fhl login` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
+| Anthropic | `anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
+| Other Chat Completions services | `openai-chat` | the variable named by `--api-key-env`, or `fhl login --api-key-env <VAR>` |
+
+For a custom Chat Completions connection, pass `--api-format openai-chat --api-base <url> --model <id>`
+and `--api-key-env <VAR>` if the service requires a key.
 
 OpenCode Go uses `https://opencode.ai/inference/go/openai/v1` and OpenCode Zen uses
 `https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata.
@@ -107,7 +114,7 @@ sharing.
 | Command | What it does |
 |---|---|
 | `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` shows standard prices and also takes a name it does not list |
-| `/provider` | arrow-key picker of saved connections and ready-to-use built-in presets with a sign-in or saved/environment key; switches this conversation and new sessions to its provider, address and model, saving a preset when picked (`/provider NAME` picks directly) |
+| `/provider` | arrow-key picker of saved connections and ready-to-use built-in presets with a sign-in or saved/environment key; uses the selected connection for this conversation and new sessions, saving a preset when picked (`/provider NAME` picks directly) |
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
 | `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |

@@ -39,7 +39,7 @@ def new_config(tmp_path):
 
 def test_default_sessions_fall_back_to_opencode_zen_with_a_free_deepseek_model(tmp_path):
     cfg = fhl_config.new_config(tmp_path, interactive=True)
-    assert cfg["provider"] == providers.CHAT
+    assert cfg["api_format"] == providers.CHAT
     assert cfg["api_base"] == BASE and cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
     assert cfg["model"] == "deepseek-v4.1-flash"
     assert "OpenCode Zen API key" in (fhl_config.credentials_problem(cfg) or "")
@@ -52,7 +52,7 @@ def test_login_opencode_zen_saves_key_and_uses_chat_preset(tmp_path, monkeypatch
     assert "New sessions use OpenCode Zen" in out and KEY not in out
     assert auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == KEY
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == providers.CHAT and cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
+    assert cfg["api_format"] == providers.CHAT and cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
     assert cfg["api_base"] == BASE and cfg["model"] == MODEL
     assert fhl_config.credentials_problem(cfg) is None
 
@@ -105,7 +105,7 @@ def test_opencode_zen_is_listed_as_a_branded_service_preset():
     preset = presets["opencode-zen"]
     assert preset["name"] == "OpenCode Zen"
     assert preset["config"] == {
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "OPENCODE_ZEN_API_KEY",
         "api_base": BASE,
         "model": MODEL,
@@ -124,13 +124,13 @@ def test_opencode_zen_is_listed_as_a_branded_service_preset():
     saved = connections.mutate({"name": "OpenCode Zen", "key": KEY, "default": True, "config": preset["config"]})
     assert saved["ok"] and auth.Store().api_keys()["OPENCODE_ZEN_API_KEY"] == KEY
     settings = fhl_config.load_settings()
-    assert settings["provider"] == providers.CHAT and settings["api_base"] == BASE
+    assert settings["api_format"] == providers.CHAT and settings["api_base"] == BASE
     assert settings["api_key_env"] == "OPENCODE_ZEN_API_KEY" and settings["model"] == MODEL
 
 
 def test_a_connection_can_copy_the_go_key_server_side(monkeypatch):
     auth.Store().set_api_key("OPENCODE_API_KEY", GO_KEY)
-    config = {**fhl_config.service_settings("opencode-zen"), "provider": providers.CHAT, "auth": "api_key"}
+    config = {**fhl_config.service_settings("opencode-zen"), "api_format": providers.CHAT, "auth": "api_key"}
     saved = connections.mutate({"name": "OpenCode Zen", "config": config, "copy_key_from": "opencode-go"})
     assert saved["ok"]
     assert auth.Store().api_keys() == {"OPENCODE_API_KEY": GO_KEY, "OPENCODE_ZEN_API_KEY": GO_KEY}

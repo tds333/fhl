@@ -134,7 +134,7 @@ def test_headless_errors_go_to_stderr_and_json_still_ends_with_a_result(tmp_path
     assert last["type"] == "result" and last["status"] == "error" and "OPENCODE_ZEN_API_KEY" in last["summary"]
     server, url = serve(failing(401, {"error": {"message": "bad key"}}, []))
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", url)
         fhl_config.save_setting("api_key_env", "OPENAI_API_KEY")  # named: another address is not sent it otherwise
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test")

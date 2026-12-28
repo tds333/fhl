@@ -88,7 +88,7 @@ COMMAND_GROUPS = [
     (
         "Model",
         {
-            "/provider": "switch the saved connection or add a ready built-in one: its provider, address and model",
+            "/provider": "switch connections or add a built-in preset (API format, address and model)",
             "/model": "switch the model",
             "/effort": "reasoning effort, among those the model takes",
             "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
@@ -311,7 +311,7 @@ def context_share(agent: Agent) -> float | None:
 
 def provider_text(cfg: dict[str, Any]) -> str:
     """How a connection is named for the person: its built-in service, host, or API format."""
-    name = str(cfg.get("provider") or "openai-responses")
+    name = str(cfg.get("api_format") or "openai-responses")
     try:
         prov = providers.get(name)
     except ValueError:
@@ -323,7 +323,7 @@ def provider_text(cfg: dict[str, Any]) -> str:
     own = str(prov.api_base or "").rstrip("/")
     if base and base != own:
         return urlparse_host(base)
-    return str(providers.FORMAT_NAMES.get(name, name))
+    return str(providers.API_FORMAT_NAMES.get(name, name))
 
 
 def footer_parts(agent: Agent) -> tuple[str, str]:
@@ -354,14 +354,14 @@ NAME_A_KEY = "--api-key-env names one"  # ends what plan_text says of another ad
 def plan_text(agent: Agent) -> str:
     """How this session signs its requests: which credential, and the service when it is not the provider's own
     (a gateway). Its words match /status's list of credentials, so the two never seem to disagree."""
-    provider = str(agent.cfg.get("provider") or "openai-responses")
+    api_format = str(agent.cfg.get("api_format") or "openai-responses")
     env = str(agent.cfg.get("api_key_env") or "")
     base = str(agent.cfg.get("api_base") or "").rstrip("/")
-    own = str(getattr(providers.get(provider), "api_base", "") or "").rstrip("/")
+    own = str(getattr(providers.get(api_format), "api_base", "") or "").rstrip("/")
     via = f" via {urlparse_host(base)}" if base and own and base != own else ""
     # The provider's own key is not sent to another address, so "set OPENAI_API_KEY" would not help there.
     unnamed = f"no API key{via}: {NAME_A_KEY}" if via and not env else ""
-    if provider == "anthropic":
+    if api_format == "anthropic":
         key = key_text(env)
         return (
             f"Anthropic API{via} · {key}"
@@ -370,7 +370,7 @@ def plan_text(agent: Agent) -> str:
             if unnamed
             else "Anthropic API · no key: fhl login anthropic"
         )
-    if provider == "openai-chat":
+    if api_format == "openai-chat":
         return f"{agent.cfg.get('api_base') or 'set api_base'} · {key_text(env) or 'no API key'}"
     kind = agent.meta.get("auth") or ""
     if kind == "chatgpt" or (not kind and plan_signs(agent.cfg)):
@@ -1575,14 +1575,14 @@ class Renderer:
 
 
 # ----------------------------------------------------------------------------------------------------------------- #
-def said_item(provider: str, text: str) -> dict[str, Any] | None:
+def said_item(api_format: str, text: str) -> dict[str, Any] | None:
     """What the model had written of a reply when it was stopped, as an item of its transcript in *provider*'s
     format (None for one this does not know): the model reads on from there, as the person saw it."""
-    if provider == providers.RESPONSES:
+    if api_format == providers.RESPONSES:
         return {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}
-    if provider == providers.CHAT:
+    if api_format == providers.CHAT:
         return {"role": "assistant", "content": text}
-    if provider == providers.ANTHROPIC:
+    if api_format == providers.ANTHROPIC:
         return {"role": "assistant", "content": [{"type": "text", "text": text}]}
     return None
 
@@ -2752,8 +2752,7 @@ class Interactive:
     # ---- commands --------------------------------------------------------------------------------------------------- #
     def set_session_config(self, key: str, value: Any) -> None:
         self.agent.cfg[key] = value
-        path = sessionconfig.path(self.dir)
-        cfg = json.loads(path.read_text(encoding="utf-8"))
+        cfg = sessionconfig.read(self.dir)
         cfg[key] = value
         fhl_config._atomic_write_json(sessionconfig.write_path(self.dir), cfg)
 
@@ -3195,7 +3194,7 @@ class Interactive:
                     arg = pick if isinstance(pick, str) else models[pick] if pick is not None else ""
                     if isinstance(pick, str):
                         self.model_cache.setdefault(
-                            (self.agent.cfg.get("provider"), self.agent.cfg.get("api_base")), []
+                            (self.agent.cfg.get("api_format"), self.agent.cfg.get("api_base")), []
                         ).append(pick)
                 else:
                     self.say("/model NAME switches to another model.", "dim")
@@ -3217,7 +3216,7 @@ class Interactive:
                     arg = close[pick] if pick is not None and pick < len(close) else arg if pick == len(close) else ""
             gw = self.agent.cfg.get("gateway")
             route = fhl_config.gateway_route(arg, gw) if arg and gw else None
-            if route and route["provider"] != self.agent.provider.name:
+            if route and route["api_format"] != self.agent.provider.name:
                 had_items = bool(self.agent.items)
                 try:  # e.g. GPT -> Claude: the transcript changes format
                     self.agent.switch_api(arg, **route)
@@ -3229,7 +3228,7 @@ class Interactive:
                         self.set_session_config(k, v)
                     if had_items:
                         self.say(
-                            f"Switched to the {providers.FORMAT_NAMES[route['provider']]} API; the transcript "
+                            f"Switched to the {providers.API_FORMAT_NAMES[route['api_format']]} API; the transcript "
                             "was converted and earlier reasoning left out.",
                             "dim",
                         )
@@ -3436,14 +3435,14 @@ class Interactive:
         if presets:
             saved = []
             for p in items:
-                provider, base, env, mode, gateway = connections.identity(p["config"])
+                api_format, base, env, mode, gateway = connections.identity(p["config"])
                 # An automatic connection already using this credential covers its explicit preset.
                 source = p.get("credential", {}).get("source")
                 if mode == "auto" and source == "sign-in":
                     mode = "chatgpt"
                 elif mode == "auto" and source in ("saved", "environment"):
                     mode = "api_key"
-                saved.append((provider, base, env, mode, gateway))
+                saved.append((api_format, base, env, mode, gateway))
             presets = [p for p in presets if connections.identity(p["config"]) not in saved]
             saved_names = {p["name"].casefold() for p in items}
             for i, p in enumerate(presets):
@@ -3456,9 +3455,9 @@ class Interactive:
 
         def describe(p: dict[str, Any], preset: bool = False) -> str:
             config = p["config"]
-            provider = config.get("provider") or fhl_config.default_provider()
-            model = config.get("model") or fhl_config.DEFAULT_MODELS.get(provider) or ""
-            base = config.get("api_base") or providers.get(provider).api_base
+            api_format = config.get("api_format") or fhl_config.default_api_format()
+            model = config.get("model") or fhl_config.DEFAULT_MODELS.get(api_format) or ""
+            base = config.get("api_base") or providers.get(api_format).api_base
             detail = " · ".join(part for part in (model, base) if part)
             if p["id"] == active and not preset:
                 detail += " · current"
@@ -3495,7 +3494,7 @@ class Interactive:
             item, preset = matches[0]
         else:
             pick = self.select(
-                "Provider",
+                "Connection",
                 [(p["name"], describe(p, is_preset)) for p, is_preset in entries],
                 initial=next((i for i, p in enumerate(items) if p["id"] == active), 0),
                 subtitle="New sessions use it, and this conversation switches with it",
@@ -3522,17 +3521,20 @@ class Interactive:
             self.say(str(exc), "err")
             return
         target = fhl_config.new_config(self.cwd, interactive=True)
-        old_provider, new_provider = self.agent.provider.name, target.get("provider") or fhl_config.default_provider()
+        old_api_format, new_api_format = (
+            self.agent.provider.name,
+            target.get("api_format") or fhl_config.default_api_format(),
+        )
         had_items = bool(self.agent.items)
-        if new_provider != old_provider:
+        if new_api_format != old_api_format:
             try:  # e.g. GPT -> Claude: the transcript changes format
-                self.agent.switch_api(str(target.get("model") or ""), new_provider)
+                self.agent.switch_api(str(target.get("model") or ""), new_api_format)
             except ValueError as exc:
                 self.say(f"{exc}: new sessions now use {item['name']}.", "err")
                 return
             if had_items:
                 self.say(
-                    f"Switched to the {providers.FORMAT_NAMES.get(new_provider, new_provider)} API; the "
+                    f"Switched to the {providers.API_FORMAT_NAMES.get(new_api_format, new_api_format)} API; the "
                     "transcript was converted and earlier reasoning left out.",
                     "dim",
                 )
@@ -3543,8 +3545,7 @@ class Interactive:
             if key in target:
                 self.agent.cfg[key] = target[key]
         self.agent.cfg["connection_id"] = cid
-        path = sessionconfig.path(self.dir)
-        cfg = json.loads(path.read_text(encoding="utf-8"))
+        cfg = sessionconfig.read(self.dir)
         for key in keys:
             cfg.pop(key, None)
         for key in keys:
@@ -3556,7 +3557,7 @@ class Interactive:
             if key in self.overrides:
                 self.overrides[key] = target[key]
         self.renderer.server = urlparse_host(self.agent.cfg.get("api_base"))
-        self.say(f"Provider: {item['name']} · {self.agent.cfg.get('model')}")
+        self.say(f"Connection: {item['name']} · {self.agent.cfg.get('model')}")
         if not connections.credential(self.agent.cfg)["ready"]:
             self.say("No credentials for this connection yet: /login, or set its key variable.", "warn")
 
@@ -3571,7 +3572,7 @@ class Interactive:
         for name in services:
             label = cli.KEY_SERVICES[name][0]
             spec = fhl_config.SERVICES.get(name) or {}
-            model = spec.get("model") or fhl_config.DEFAULT_MODELS.get(spec.get("provider") or "") or ""
+            model = spec.get("model") or fhl_config.DEFAULT_MODELS.get(spec.get("api_format") or "") or ""
             rows.append((label, str(model)))
         rows.append(("ChatGPT sign-in", "use your Plus or Pro plan; opens the browser"))
         rows.append(("A gateway or a local server", "LiteLLM, Ollama, vLLM: how to set one up"))
@@ -3589,7 +3590,7 @@ class Interactive:
         elif pick == len(services):
             self.login_chatgpt()
             if missing and auth.Store().has_login():
-                fhl_config.set_default_provider(providers.RESPONSES)
+                fhl_config.set_default_api_format(providers.RESPONSES)
             ready = self.adopt_credentials()
         else:
             self.say(
@@ -3668,7 +3669,7 @@ class Interactive:
         """Ask for an API key without showing it and save it in auth.json: it goes from the masked field to the
         store and is never printed, logged or put in the input's history. *default*: the service was picked by
         name, so new sessions use it without a second question."""
-        label, provider, name = cli.KEY_SERVICES[service]
+        label, api_format, name = cli.KEY_SERVICES[service]
         places = self.ask_places(service, label)
         if places is None:
             return
@@ -3707,7 +3708,7 @@ class Interactive:
             self.say("No key given; nothing was saved.", "dim")
             return
         said, other_default = cli.save_key(
-            label, provider, name, key, default=default, service=service, places=places, model=model
+            label, api_format, name, key, default=default, service=service, places=places, model=model
         )
         del key
         self.say(f"{label} API key saved in {where}.", "ok")
@@ -3721,17 +3722,17 @@ class Interactive:
                 f"Use {label} for new sessions?",
                 [
                     ("Yes", f"new sessions use {label} and its models"),
-                    ("No", f"keep the provider you have; `fhl --api-format {provider}` uses this key"),
+                    ("No", f"keep the current connection; `fhl --api-format {api_format}` uses this key"),
                 ],
                 filterable=False,
             )
             == 0
         ):
-            dropped = fhl_config.set_default_provider(
-                str(provider), fhl_config.service_settings(service, places, model)
+            dropped = fhl_config.set_default_api_format(
+                str(api_format), fhl_config.service_settings(service, places, model)
             )
             where = short_path(fhl_config.settings_path())
-            gone = f" (removed the previous provider's {', '.join(dropped)} from {where})" if dropped else ""
+            gone = f" (removed the previous connection's {', '.join(dropped)} from {where})" if dropped else ""
             self.say(f"New sessions use {label}{gone}.", "dim")
 
     def adopt_credentials(self) -> bool:
@@ -3743,12 +3744,12 @@ class Interactive:
             return False
         before = self.dir
         d = session.create(self.cwd, interactive=True, overrides=self.permissions())
-        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
+        cfg = sessionconfig.read(d)
         usable = fhl_config.credentials_problem(cfg) is None
         discard(before if usable else d)
         if usable:
             self.open(d)
-            self.say(f"This session now uses {cfg.get('model')} ({cfg.get('provider')}).", "dim")
+            self.say(f"This session now uses {cfg.get('model')} ({cfg.get('api_format')}).", "dim")
         return usable
 
     def logout(self) -> None:
@@ -4046,7 +4047,7 @@ class Interactive:
         saved = connections.saved_models(self.agent.cfg)
         if saved is not None:
             return list(saved)
-        key = (self.agent.cfg.get("provider"), self.agent.cfg.get("api_base"))
+        key = (self.agent.cfg.get("api_format"), self.agent.cfg.get("api_base"))
         if self.model_cache.get(key):
             return self.model_cache[key]
         if models_key(self.agent.cfg) in _models_seen:  # fetched at the start, in the background
@@ -4096,7 +4097,7 @@ def models_key(cfg: dict[str, Any]) -> tuple[str, ...]:
             json.dumps(gw, sort_keys=True),
         )
     return (
-        str(cfg.get("provider") or "openai-responses"),
+        str(cfg.get("api_format") or "openai-responses"),
         str(cfg.get("api_base") or ""),
         str(cfg.get("api_key_env") or ""),
         str(cfg.get("auth") or "auto"),
@@ -4193,7 +4194,7 @@ def warm_models(cfg: dict[str, Any]) -> None:
 
 
 def _fetch_models(cfg: dict[str, Any]) -> list[str]:
-    provider = str(cfg.get("provider") or "openai-responses")
+    api_format = str(cfg.get("api_format") or "openai-responses")
     gw = cfg.get("gateway")
     if gw:  # every model the gateway serves, whichever API it takes
         return [
@@ -4201,20 +4202,20 @@ def _fetch_models(cfg: dict[str, Any]) -> list[str]:
             for m in auth.list_models(providers.request_key(str(gw.get("api_key_env") or "")), str(gw["api_base"]))
         ]
     official = str(cfg.get("api_base") or "").rstrip("/") == providers.get(providers.RESPONSES).api_base
-    if provider == "openai-responses" and official and plan_signs(cfg):
+    if api_format == "openai-responses" and official and plan_signs(cfg):
         # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s leaves a
         # retired token behind and the next refresh signs the person out.
         token = auth.Store().access_token()
         models = fhl_config.refresh_models(token, cfg["api_base"], timeout=5)
         return [m["slug"] for m in models if m.get("visibility", "list") == "list" and m.get("slug")]
     key = None if cfg.get("auth") == "none" else providers.request_key(str(cfg.get("api_key_env") or ""))
-    if provider == "anthropic":
+    if api_format == "anthropic":
         if not key:
             raise connections.DiscoveryGuidance(
                 f"No Anthropic API key: `fhl login anthropic` saves one (or set ${cfg.get('api_key_env')})."
             )
-        return [m["slug"] for m in fhl_config.refresh_models(key, cfg["api_base"], provider, timeout=5)]
-    can_list = key or provider == "openai-chat" or cfg.get("auth") == "none"
+        return [m["slug"] for m in fhl_config.refresh_models(key, cfg["api_base"], api_format, timeout=5)]
+    can_list = key or api_format == "openai-chat" or cfg.get("auth") == "none"
     return [m["slug"] for m in auth.list_models(key, cfg["api_base"])] if can_list else []
 
 

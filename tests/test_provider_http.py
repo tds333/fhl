@@ -39,7 +39,7 @@ def test_provider_http_user_agent_passes_gateway_check(tmp_path, monkeypatch, pr
 
     monkeypatch.setattr(handler_class, "do_POST", check_user_agent)
     try:
-        h = make_session(tmp_path, srv.url + "/v1", provider=provider, stream=stream)
+        h = make_session(tmp_path, srv.url + "/v1", api_format=provider, stream=stream)
         assert runtime.Agent(h).run() == 0
     finally:
         srv.close()
@@ -116,7 +116,7 @@ def test_mistral_hosted_deepseek_passes_strict_schema_and_tool_round_trip(tmp_pa
         h = make_session(
             tmp_path,
             "https://api.mistral.ai/v1",
-            provider="openai-chat",
+            api_format="openai-chat",
             model="deepseek-v4-1-flash-1017",
             reasoning_effort=effort,
         )
@@ -407,7 +407,7 @@ def test_post_falls_back_to_plain_for_a_streaming_request_with_a_tracker(tmp_pat
 def test_request_gzip_off_survives_resume_and_resets_on_api_switch(tmp_path, post_capture):
     url, records, mode = post_capture
     mode["reject"] = (415, {"error": {"message": "Unsupported Media Type"}})
-    h = session.create(tmp_path / "session", interactive=True, overrides={"provider": providers.CHAT})
+    h = session.create(tmp_path / "session", interactive=True, overrides={"api_format": providers.CHAT})
     agent = runtime.Agent(h)
     agent.start()
     body = {"model": "fake", "text": "x" * 8192}
@@ -461,7 +461,7 @@ def test_gzip_fallback_needed(status, body, confirmed, expected):
 
 def test_request_gzip_ok_resets_on_api_switch(tmp_path, post_capture):
     url, _, _ = post_capture
-    h = session.create(tmp_path / "session", interactive=True, overrides={"provider": providers.CHAT})
+    h = session.create(tmp_path / "session", interactive=True, overrides={"api_format": providers.CHAT})
     agent = runtime.Agent(h)
     agent.start()
     body = {"model": "fake", "text": "x" * 8192}

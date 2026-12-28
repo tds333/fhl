@@ -181,14 +181,14 @@ def test_a_chatgpt_sign_in_is_never_sent_to_another_address_or_over_a_named_key(
 
     monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
     monkeypatch.setenv("FAKEKEY", "k")
-    resp = {"provider": "openai-responses", "auth": "auto"}
+    resp = {"api_format": "openai-responses", "auth": "auto"}
     assert agent_mod.plan_signs(resp)  # OpenAI's own address
     assert agent_mod.plan_signs({**resp, "api_base": "https://api.openai.com/v1/"})
     assert not agent_mod.plan_signs({**resp, "api_base": "http://127.0.0.1:18990/v1"})  # a gateway, a local server
     assert not agent_mod.plan_signs({**resp, "api_key_env": "FAKEKEY"})  # a key of its own, named
     assert not agent_mod.plan_signs({**resp, "auth": "api_key"})
     assert agent_mod.plan_signs({**resp, "auth": "chatgpt", "api_base": "http://127.0.0.1:1/v1"})  # asked for
-    assert not agent_mod.plan_signs({"provider": "anthropic", "auth": "auto"})
+    assert not agent_mod.plan_signs({"api_format": "anthropic", "auth": "auto"})
 
 
 def test_the_homes_are_private_to_their_owner_even_if_an_older_version_left_them_open(tmp_path, monkeypatch):

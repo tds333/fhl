@@ -38,7 +38,7 @@ def sent_images(body):
 def test_snapshot_is_stable_across_edits_restarts_and_same_name_reuse(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 3)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         path = tmp_path / "work" / "screen shot.png"
         path.write_bytes(PNG)
         a = Agent(h)
@@ -93,7 +93,7 @@ def test_missing_or_invalid_image_does_not_remove_valid_neighbors(tmp_path):
 def test_fork_and_provider_switch_replay_the_same_snapshot(tmp_path):
     from fhl.runtime import imagefiles
 
-    d = session.create(tmp_path, interactive=True, overrides={"provider": providers.CHAT})
+    d = session.create(tmp_path, interactive=True, overrides={"api_format": providers.CHAT})
     path = tmp_path / "plot.png"
     path.write_bytes(PNG)
     a = Agent(d)
@@ -116,7 +116,7 @@ def test_fork_and_provider_switch_replay_the_same_snapshot(tmp_path):
 def test_only_explicit_local_user_attachments_are_read(tmp_path, bad):
     srv = FakeChat([{"content": "ok"}])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         add(h, picture(bad), {"type": "text", "text": "file:///tmp/text.png"})
         a = Agent(h)
         a.start()
@@ -133,7 +133,7 @@ def test_only_explicit_local_user_attachments_are_read(tmp_path, bad):
 def test_oversize_and_damaged_snapshots_are_not_sent(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 2)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none", image_max_bytes=len(PNG))
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none", image_max_bytes=len(PNG))
         work = tmp_path / "work"
         (work / "small.png").write_bytes(PNG)
         (work / "large.png").write_bytes(PNG + b"oversize")
@@ -152,7 +152,7 @@ def test_oversize_and_damaged_snapshots_are_not_sent(tmp_path):
 def test_legacy_history_resolves_localhost_uri_before_first_request(tmp_path):
     srv = FakeChat([{"content": "ok"}])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         path = tmp_path / "work" / "plot #1.png"
         path.write_bytes(PNG)
         add(h, picture(path.as_uri().replace("file:///", "FILE://localhost/")))
@@ -172,7 +172,7 @@ def test_legacy_history_resolves_localhost_uri_before_first_request(tmp_path):
 def test_damaged_local_image_is_not_frozen_or_sent_beside_a_valid_image(tmp_path, damaged):
     srv = FakeChat([{"content": "ok"}] * 2)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         work = tmp_path / "work"
         (work / "good.png").write_bytes(PNG)
         (work / "partial").write_bytes(damaged)
@@ -195,7 +195,7 @@ def test_damaged_local_image_is_not_frozen_or_sent_beside_a_valid_image(tmp_path
 def test_old_snapshot_of_an_incomplete_png_is_skipped_on_resume(tmp_path):
     srv = FakeChat([{"content": "ok"}] * 2)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         # A previous version froze the incomplete image, so its digest still matches the file.
         damaged = PNG[:8]
         digest = hashlib.sha256(damaged).hexdigest()

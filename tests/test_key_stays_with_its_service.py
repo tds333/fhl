@@ -40,7 +40,7 @@ def test_a_chat_address_set_by_hand_is_not_sent_the_openai_key(tmp_path, monkeyp
         auth.Store().set_api_key("OPENAI_API_KEY", OPENAI)
     srv = FakeChat([{"content": "ok"}])
     try:
-        d, result = turn(tmp_path, provider="openai-chat", api_base=srv.url, model="some-model")
+        d, result = turn(tmp_path, api_format="openai-chat", api_base=srv.url, model="some-model")
     finally:
         srv.close()
     assert result == ("replied", "ok")  # a local server that needs no key still answers
@@ -51,7 +51,7 @@ def test_a_chat_address_set_by_hand_is_not_sent_the_openai_key(tmp_path, monkeyp
 def test_the_key_named_for_an_address_is_the_one_it_is_sent(tmp_path, keys):
     srv = FakeChat([{"content": "ok"}])
     try:
-        turn(tmp_path, provider="openai-chat", api_base=srv.url, model="some-model", api_key_env="OTHER_API_KEY")
+        turn(tmp_path, api_format="openai-chat", api_base=srv.url, model="some-model", api_key_env="OTHER_API_KEY")
     finally:
         srv.close()
     assert srv.headers[0]["authorization"] == f"Bearer {OTHER}"
@@ -61,7 +61,7 @@ def test_openai_key_named_on_purpose_for_another_address_is_sent(tmp_path, keys)
     # e.g. a proxy in front of OpenAI: the person said which key, so it is theirs to send
     srv = FakeChat([{"content": "ok"}])
     try:
-        turn(tmp_path, provider="openai-chat", api_base=srv.url, model="some-model", api_key_env="OPENAI_API_KEY")
+        turn(tmp_path, api_format="openai-chat", api_base=srv.url, model="some-model", api_key_env="OPENAI_API_KEY")
     finally:
         srv.close()
     assert srv.headers[0]["authorization"] == f"Bearer {OPENAI}"
@@ -70,7 +70,7 @@ def test_openai_key_named_on_purpose_for_another_address_is_sent(tmp_path, keys)
 def test_a_responses_address_set_by_hand_is_not_sent_the_openai_key(tmp_path, keys):
     srv = FakeResponses([[say("ok")]])
     try:
-        d, result = turn(tmp_path, provider="openai-responses", api_base=srv.url)
+        d, result = turn(tmp_path, api_format="openai-responses", api_base=srv.url)
     finally:
         srv.close()
     assert result == ("replied", "ok")
@@ -84,7 +84,7 @@ def test_a_session_saved_by_an_older_version_without_a_key_name_does_not_fall_ba
         d = session.create(
             tmp_path,
             interactive=True,
-            overrides={"provider": "openai-chat", "api_base": srv.url, "model": "some-model"},
+            overrides={"api_format": "openai-chat", "api_base": srv.url, "model": "some-model"},
         )
         cfg = json.loads((d / "session_config.json").read_text())
         del cfg["api_key_env"]  # the runtime's default used to stand in for it
@@ -107,10 +107,10 @@ def test_the_providers_own_address_keeps_its_own_key(tmp_path, name, key_env):
         providers.key_env({"api_base": "https://gateway.example/v1", "api_key_env": "GATEWAY_KEY"}, prov)
         == "GATEWAY_KEY"
     )
-    assert fhl_config.new_config(tmp_path, interactive=True, overrides={"provider": name})["api_key_env"] == key_env
+    assert fhl_config.new_config(tmp_path, interactive=True, overrides={"api_format": name})["api_key_env"] == key_env
     assert (
         fhl_config.new_config(
-            tmp_path, interactive=True, overrides={"provider": name, "api_base": "https://gateway.example/v1"}
+            tmp_path, interactive=True, overrides={"api_format": name, "api_base": "https://gateway.example/v1"}
         )["api_key_env"]
         is None
     )
@@ -125,7 +125,7 @@ def test_chat_completions_has_no_address_of_its_own_so_no_key_of_its_own():
 def test_a_rejected_request_that_carried_no_key_says_how_to_name_one(tmp_path, keys):
     srv = FakeChat([("error", 401, {"error": {"message": "missing bearer token"}})])
     try:
-        _d, (status, said) = turn(tmp_path, provider="openai-chat", api_base=srv.url, model="some-model")
+        _d, (status, said) = turn(tmp_path, api_format="openai-chat", api_base=srv.url, model="some-model")
     finally:
         srv.close()
     assert status == "error" and "none was sent" in said and "--api-key-env" in said
@@ -135,12 +135,12 @@ def test_a_rejected_request_that_carried_no_key_says_how_to_name_one(tmp_path, k
 def test_listing_models_at_another_address_does_not_send_the_openai_key(keys, monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(auth, "list_models", lambda token, base, **kw: asked.append((token, base)) or [])
-    fhl_config.save_setting("provider", "openai-chat")
+    fhl_config.save_setting("api_format", "openai-chat")
     fhl_config.save_setting("api_base", "https://models.example/v1")
-    cli.cmd_models(argparse.Namespace(provider=None, sync=False))
+    cli.cmd_models(argparse.Namespace(api_format=None, sync=False))
     assert asked and asked[0] == (None, "https://models.example/v1")
     fhl_config.save_setting("api_key_env", "OTHER_API_KEY")
-    cli.cmd_models(argparse.Namespace(provider=None, sync=False))
+    cli.cmd_models(argparse.Namespace(api_format=None, sync=False))
     assert asked[-1] == (OTHER, "https://models.example/v1")
     capsys.readouterr()
 
@@ -151,7 +151,7 @@ def test_a_saved_connection_to_another_address_does_not_borrow_the_openai_key(tm
         {
             "local": {
                 "name": "Local",
-                "config": {"provider": "openai-chat", "api_base": "http://127.0.0.1:9/v1", "model": "some-model"},
+                "config": {"api_format": "openai-chat", "api_base": "http://127.0.0.1:9/v1", "model": "some-model"},
             }
         },
     )
@@ -165,18 +165,18 @@ def test_a_saved_connection_to_another_address_does_not_borrow_the_openai_key(tm
     "overrides, shown",
     [
         (
-            {"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"},
+            {"api_format": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"},
             "No API key via 127.0.0.1:4000: --api-key-env names one",
         ),
         (
-            {"provider": "anthropic", "api_base": "http://127.0.0.1:4000"},
+            {"api_format": "anthropic", "api_base": "http://127.0.0.1:4000"},
             "Anthropic API · no API key via 127.0.0.1:4000: --api-key-env names one",
         ),
         (
-            {"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1", "api_key_env": "OPENAI_API_KEY"},
+            {"api_format": "openai-responses", "api_base": "http://127.0.0.1:4000/v1", "api_key_env": "OPENAI_API_KEY"},
             "Using OPENAI_API_KEY in the environment via 127.0.0.1:4000",
         ),
-        ({"provider": "openai-responses"}, "Using OPENAI_API_KEY in the environment"),
+        ({"api_format": "openai-responses"}, "Using OPENAI_API_KEY in the environment"),
     ],
 )
 def test_the_banner_does_not_name_a_key_that_is_not_sent(tmp_path, keys, overrides, shown):
@@ -187,7 +187,7 @@ def test_the_banner_does_not_name_a_key_that_is_not_sent(tmp_path, keys, overrid
 
 def test_a_key_typed_for_another_address_is_not_saved_over_the_openai_key(keys):
     auth.Store().set_api_key("OPENAI_API_KEY", OPENAI)
-    custom = {"provider": "openai-chat", "api_base": "https://models.example/v1", "model": "some-model"}
+    custom = {"api_format": "openai-chat", "api_base": "https://models.example/v1", "model": "some-model"}
     saved = connections.mutate({"operation": "save", "name": "Example", "key": OTHER, "config": custom})
     kept = auth.Store().api_keys()
     assert kept["OPENAI_API_KEY"] == OPENAI  # a connection of its own keeps a key of its own
@@ -208,7 +208,9 @@ def test_key_whitespace_is_trimmed_for_requests(tmp_path, monkeypatch, source):
         monkeypatch.setenv("OTHER_API_KEY", value)
     srv = FakeChat([{"content": "ok"}])
     try:
-        _, result = turn(tmp_path, provider="openai-chat", api_base=srv.url, model="fake", api_key_env="OTHER_API_KEY")
+        _, result = turn(
+            tmp_path, api_format="openai-chat", api_base=srv.url, model="fake", api_key_env="OTHER_API_KEY"
+        )
         assert result == ("replied", "ok")
         assert srv.headers[0]["authorization"] == f"Bearer {OTHER}"
     finally:
@@ -245,12 +247,12 @@ def test_invalid_selected_key_is_not_echoed(tmp_path, monkeypatch, capsys):
 def test_invalid_unused_key_does_not_block_plan_login(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", OPENAI + "\ninvalid")
     monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
-    assert fhl_config.credentials_problem({"provider": providers.RESPONSES, "auth": "auto"}) is None
+    assert fhl_config.credentials_problem({"api_format": providers.RESPONSES, "auth": "auto"}) is None
 
 
 def test_model_discovery_rejects_an_invalid_selected_key(monkeypatch):
     monkeypatch.setenv("OTHER_API_KEY", OTHER + "\ninvalid")
     monkeypatch.setattr(auth, "list_models", lambda *args: pytest.fail("unexpected model list request"))
     with pytest.raises(auth.NeedLogin, match="OTHER_API_KEY") as error:
-        ui._fetch_models({"provider": providers.CHAT, "api_key_env": "OTHER_API_KEY"})
+        ui._fetch_models({"api_format": providers.CHAT, "api_key_env": "OTHER_API_KEY"})
     assert OTHER not in str(error.value)

@@ -309,7 +309,7 @@ def test_a_symlinked_home_does_not_repeat_the_users_agents_md(tmp_path, monkeypa
 def test_sessions_are_listed_per_directory_most_recent_first(tmp_path):
     srv = FakeResponses([[say("one")], [say("two")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         first = session.create(tmp_path, interactive=True)
         a = runtime.Agent(first)
@@ -404,7 +404,7 @@ def test_a_command_that_writes_a_file_is_not_summed_up_as_reading_it(command, ki
 def test_repl_sends_a_message_with_context_runs_a_command_and_quits(tmp_path):
     srv = FakeResponses([[say("Hello from the model.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         drv = Driver(d, tmp_path)
@@ -425,7 +425,7 @@ def test_repl_sends_a_message_with_context_runs_a_command_and_quits(tmp_path):
 def test_typing_while_the_model_works_is_delivered_at_its_next_step(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 1.5; echo slept")], [say("Checked both.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("check a\r")
@@ -449,7 +449,7 @@ def test_typing_while_the_model_works_is_delivered_at_its_next_step(tmp_path):
 def test_esc_stops_a_running_command_and_the_session_goes_on(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 30")], [say("Stopped, as you asked.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("run the long job\r")
@@ -496,7 +496,7 @@ def test_ctrl_c_cuts_a_model_response_that_is_still_streaming(tmp_path):
 
     server, url = serve(Handler)
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("think hard\r")
@@ -515,7 +515,7 @@ def test_ctrl_c_cuts_a_model_response_that_is_still_streaming(tmp_path):
 def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "say hi", "--model", "test-model"]) == 0
@@ -530,7 +530,7 @@ def test_print_mode_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
 def test_run_subcommand_writes_the_summary_to_stdout(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "say hi", "--model", "test-model"]) == 0
@@ -565,7 +565,7 @@ def test_esc_esc_rewinds_the_conversation_and_the_files_to_before_a_message(tmp_
     files and the conversation from it on, and puts the message back in the input."""
     srv = FakeResponses([[say("one")], [call("bash", 1, command="echo hi > made.txt")], [say("two")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         work = tmp_path / "work"  # not the folder that holds the sessions
         work.mkdir()
@@ -607,7 +607,7 @@ def test_text_only_replies_finish_before_slow_checkpoints_and_keep_message_order
 
     srv = FakeResponses([[say("First answer")], [say("Second answer")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         work = tmp_path / "work"
         work.mkdir()
@@ -657,7 +657,7 @@ def test_a_turn_that_ran_a_tool_still_waits_for_its_checkpoint(tmp_path, monkeyp
 
     srv = FakeResponses([[call("bash", 1, command="echo hi > made.txt")], [say("done")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         work = tmp_path / "work"
         work.mkdir()
@@ -733,7 +733,7 @@ def test_stopping_a_reply_does_not_wait_for_a_slow_checkpoint(tmp_path, monkeypa
     monkeypatch.setattr(snapshots.Snapshots, "checkpoint", slow)
     drv = None
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", url)
         drv = Driver(session.create(work, interactive=True), work)
         drv.send("think hard\r")
@@ -765,7 +765,7 @@ def test_the_terminal_names_a_session_after_its_first_exchange(tmp_path, monkeyp
     monkeypatch.setattr(session, "auto_titles", lambda: True)
     srv = FakeResponses([[say("Hello from the model.")], [say("Greeting the model")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         drv = Driver(d, tmp_path)

@@ -234,7 +234,7 @@ def test_a_windows_image_path_reaches_the_model_as_an_image(tmp_path, wsl_image,
     raw = r"C:\Users\me\Pictures\shot.png"
     text = f"what is in {raw}?"
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn(f"what is in \x1b[200~{raw}\x1b[201~?" if pasted else text)
@@ -253,7 +253,7 @@ def test_a_windows_image_path_reaches_the_model_as_an_image(tmp_path, wsl_image,
 def test_bang_shares_output_and_double_bang_does_not(tmp_path):
     srv = FakeResponses([[say("Seen.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("!echo visible-output\r")
@@ -274,7 +274,7 @@ def test_bang_shares_output_and_double_bang_does_not(tmp_path):
 def test_bang_completion_takes_tab_and_enter_still_runs_the_command(tmp_path, monkeypatch):
     srv = FakeResponses([[say("Seen.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.setattr(inputs, "shell_commands", lambda: ["echo", "echelon", "other"])
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
@@ -302,7 +302,7 @@ def test_an_image_path_in_a_message_is_attached(tmp_path):
     (tmp_path / "shot.png").write_bytes(PNG)
     srv = FakeResponses([[say("A screenshot.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn("what is in shot.png?")
@@ -320,7 +320,7 @@ def test_enter_completes_an_inline_skill_without_sending_the_message(tmp_path, i
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([[say("Done.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("Please /dep")
@@ -343,7 +343,7 @@ def test_tab_completes_an_inline_skill_with_a_trailing_space(tmp_path, isolated_
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("Please /dep")
@@ -364,7 +364,7 @@ def test_enter_does_not_add_a_space_before_punctuation(tmp_path, isolated_home):
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         area = drv.prompt

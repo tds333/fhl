@@ -16,7 +16,7 @@ PRICES = {"input": 1e-5, "cached_input": 1e-6, "cache_write": 1.25e-5, "output":
 def claude(tmp_path, url, monkeypatch, **cfg):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
     cfg = {"model": "claude-opus-5-5", "pricing_per_token": PRICES, "cache_keepalive_s": 0.3, **cfg}
-    return make_session(tmp_path, url, provider="anthropic", api_key_env="FH_ANTHROPIC_KEY", **cfg)
+    return make_session(tmp_path, url, api_format="anthropic", api_key_env="FH_ANTHROPIC_KEY", **cfg)
 
 
 def journal(h, kind):
@@ -175,7 +175,7 @@ def test_default_interval_counts_generation_time(tmp_path, monkeypatch, age, exp
         h = make_session(
             tmp_path,
             srv.url,
-            provider="anthropic",
+            api_format="anthropic",
             api_key_env="FH_ANTHROPIC_KEY",
             model="claude-fable-5-2",
             pricing_per_token=None,
@@ -256,7 +256,7 @@ def test_user_can_disable_keepalives_for_new_sessions(tmp_path, monkeypatch):
     monkeypatch.setenv("FHL_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("FHL_DATA_HOME", str(tmp_path))
     monkeypatch.setenv("FHL_CACHE_HOME", str(tmp_path))
-    settings = {"provider": "anthropic", "cache_keepalive_s": 0, "cache_keepalive_max": 3}
+    settings = {"api_format": "anthropic", "cache_keepalive_s": 0, "cache_keepalive_max": 3}
     (tmp_path / "config.json").write_text(json.dumps(settings))
     config = fhl_config.new_config(tmp_path, interactive=True)
     assert config["cache_keepalive_s"] == 0 and config["cache_keepalive_max"] == 3

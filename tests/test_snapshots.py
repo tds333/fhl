@@ -137,7 +137,7 @@ def test_undo_command_in_the_repl_restores_files_and_tells_the_model(tmp_path):
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(work, interactive=True), work)
         drv.turn("change the files")
@@ -163,7 +163,7 @@ def test_undo_in_the_repl_asks_before_overwriting_an_edit_and_the_next_undo_puts
     (work / "keep.txt").write_text("original\n")
     srv = FakeResponses([[call("bash", 1, command="echo changed > keep.txt")], [say("Done.")], [say("Understood.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(work, interactive=True), work)
         drv.turn("change the file")
@@ -274,7 +274,7 @@ def test_the_first_model_call_does_not_wait_for_the_snapshot_but_commands_do(tmp
     work.mkdir()
     calls = []
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(work, interactive=True), work)
         forward = drv.app.agent.observer

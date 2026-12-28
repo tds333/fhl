@@ -129,7 +129,7 @@ def test_apple_fm_overflow_is_context_full_and_not_retried(tmp_path, stream):
     server, url = serve(Handler)
     try:
         h = make_session(
-            tmp_path, url, provider="openai-chat", model="pcc", auth="none", stream=stream, context_window=32768
+            tmp_path, url, api_format="openai-chat", model="pcc", auth="none", stream=stream, context_window=32768
         )
         agent = load_runtime(h).Agent(h)
         agent.start()

@@ -67,7 +67,7 @@ def command():
 
 
 def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
-    fhl_config.write_settings({"provider": "openai-responses", "auth": "chatgpt"})
+    fhl_config.write_settings({"api_format": "openai-responses", "auth": "chatgpt"})
     calls = []
 
     def record(name, original, result):
@@ -83,6 +83,6 @@ def test_chatgpt_cli_bounds_signin_and_model_requests(monkeypatch, capsys):
     monkeypatch.setattr(auth.Store, "access_token", record("token", auth.Store.access_token, "fixture-only"))
     monkeypatch.setattr(auth, "list_models", record("list", auth.list_models, []))
     monkeypatch.setattr(fhl_config, "refresh_models", record("metadata", fhl_config.refresh_models, []))
-    assert cli.cmd_models(argparse.Namespace(provider=None, sync=False)) == 0
+    assert cli.cmd_models(argparse.Namespace(api_format=None, sync=False)) == 0
     assert calls == [("token", 60), ("list", 5), ("metadata", 5)]
     assert not capsys.readouterr().err

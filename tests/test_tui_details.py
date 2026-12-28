@@ -73,7 +73,7 @@ def test_your_own_command_shows_most_of_its_output():
 def test_context_says_whether_it_was_edited(tmp_path, monkeypatch):
     srv = FakeResponses([[say("Hi.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn("hello")
@@ -105,7 +105,7 @@ def test_a_command_typed_while_a_command_runs_leaves_its_line_to_finish():
 def test_usage_tells_this_sessions_use_and_names_the_chatgpt_page_only_with_that_sign_in(tmp_path):
     srv = FakeResponses([[say("Hi.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn("hello")
@@ -120,7 +120,7 @@ def test_usage_tells_this_sessions_use_and_names_the_chatgpt_page_only_with_that
 def test_esc_esc_clears_the_input_and_up_brings_it_back(tmp_path):
     srv = FakeResponses([])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         buffer = drv.prompt.buffer
@@ -144,7 +144,7 @@ def test_esc_esc_clears_the_input_and_up_brings_it_back(tmp_path):
 def test_messages_a_stop_left_unsent_go_back_into_the_input_before_what_is_typed(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo $$ > pid; sleep 30")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         buffer = drv.prompt.buffer
@@ -172,7 +172,7 @@ def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads
         [[call("bash", 1, command="echo $$ > pid; while [ ! -f go ]; do sleep .02; done")], [say("done")]]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         buffer = drv.prompt.buffer
@@ -198,7 +198,7 @@ def test_up_on_an_empty_input_takes_back_a_queued_message_before_the_model_reads
 def test_ctrl_r_searches_what_was_sent_and_puts_the_pick_in_the_input(tmp_path):
     srv = FakeResponses([[say("one")], [say("two")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         buffer = drv.prompt.buffer
@@ -231,7 +231,7 @@ def test_ctrl_g_writes_the_message_in_the_editor_and_shift_enter_is_a_new_line(t
     monkeypatch.setenv("VISUAL", str(editor))
     srv = FakeResponses([])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         buffer = drv.prompt.buffer
@@ -258,7 +258,7 @@ def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command
     monkeypatch.delenv("VISUAL", raising=False)
     srv = FakeResponses([[say("hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn("hello")
@@ -283,7 +283,7 @@ def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command
 def test_a_model_name_the_service_does_not_list_is_asked_about_not_saved(tmp_path):
     srv = FakeResponses([])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.app.models = lambda: ["gpt-5", "gpt-5-mini"]

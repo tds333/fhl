@@ -68,7 +68,7 @@ def test_headless_interrupt_finishes_the_json_stream(tmp_path, monkeypatch, caps
 
     srv = FakeResponses([[call("bash", 1, command="true")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         observe = Agent.observe

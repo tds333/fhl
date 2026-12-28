@@ -38,7 +38,7 @@ def test_login_azure_names_the_resource_and_the_deployment_the_model_is_called_b
     assert "New sessions use Azure OpenAI" in out and KEY not in out
     assert auth.Store().api_keys()["AZURE_OPENAI_API_KEY"] == KEY
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == providers.RESPONSES and cfg["api_key_env"] == "AZURE_OPENAI_API_KEY"
+    assert cfg["api_format"] == providers.RESPONSES and cfg["api_key_env"] == "AZURE_OPENAI_API_KEY"
     assert cfg["api_base"] == "https://contoso-ai.openai.azure.com/openai/v1" and cfg["model"] == "prod-gpt"
     assert fhl_config.credentials_problem(cfg) is None
 
@@ -46,7 +46,7 @@ def test_login_azure_names_the_resource_and_the_deployment_the_model_is_called_b
 def test_claude_in_foundry_offers_a_deployment_named_for_the_model(tmp_path, monkeypatch):
     assert login(monkeypatch, "azure-claude", "--resource", "contoso-ai") == 0
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == providers.ANTHROPIC and cfg["api_key_env"] == "ANTHROPIC_FOUNDRY_API_KEY"
+    assert cfg["api_format"] == providers.ANTHROPIC and cfg["api_key_env"] == "ANTHROPIC_FOUNDRY_API_KEY"
     assert cfg["api_base"] == "https://contoso-ai.services.ai.azure.com/anthropic"
     assert cfg["model"] == "claude-opus-5-5" and cfg["context_window"] == 1000000
 
@@ -61,13 +61,13 @@ def test_no_key_is_saved_without_a_resource_name_that_stays_on_azures_host(monke
 
 def test_an_azure_connection_is_named_for_its_service_and_openais_own_address_is_still_openai():
     _azure = {
-        "provider": providers.RESPONSES,
+        "api_format": providers.RESPONSES,
         "api_key_env": "AZURE_OPENAI_API_KEY",
         "api_base": "https://contoso-ai.openai.azure.com/openai/v1",
         "model": "prod-gpt",
     }
     _claude = {
-        "provider": providers.ANTHROPIC,
+        "api_format": providers.ANTHROPIC,
         "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
         "api_base": "https://contoso-ai.services.ai.azure.com/anthropic",
     }
@@ -111,7 +111,7 @@ def test_azure_openai_gets_the_key_as_a_bearer_token_over_http_and_the_deploymen
         h = make_session(
             tmp_path,
             srv.url + "/openai/v1",
-            provider=providers.RESPONSES,
+            api_format=providers.RESPONSES,
             auth="auto",
             api_key_env="AZURE_OPENAI_API_KEY",
             model="prod-gpt",
@@ -132,7 +132,7 @@ def test_claude_in_foundry_gets_the_key_as_x_api_key_at_the_anthropic_path(tmp_p
         h = make_session(
             tmp_path,
             srv.url + "/anthropic",
-            provider=providers.ANTHROPIC,
+            api_format=providers.ANTHROPIC,
             api_key_env="ANTHROPIC_FOUNDRY_API_KEY",
             model="claude-opus-5-5",
             pricing_per_token=None,

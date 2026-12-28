@@ -66,7 +66,7 @@ def fake(provider, steps):
 
 
 def agent(tmp_path, srv, provider=providers.RESPONSES, **cfg):
-    h = make_session(tmp_path, srv.url, provider=provider, status_line=False, **cfg)
+    h = make_session(tmp_path, srv.url, api_format=provider, status_line=False, **cfg)
     a = load_runtime(h).Agent(h)
     a.log_to_stderr = False
     a.start()

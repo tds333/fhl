@@ -22,7 +22,7 @@ def two_windows(monkeypatch):
 def test_apply_run_overrides_takes_the_new_models_window(two_windows, isolated_home):
     config = {
         "model": BIG,
-        "provider": "openai-responses",
+        "api_format": "openai-responses",
         "context_window": 500_000,
         "reasoning_effort": "medium",
         "model_defaults": {},
@@ -35,7 +35,7 @@ def test_apply_run_overrides_takes_the_new_models_window(two_windows, isolated_h
 def test_apply_run_overrides_keeps_a_configured_window_for_the_model(two_windows, isolated_home):
     config = {
         "model": BIG,
-        "provider": "openai-responses",
+        "api_format": "openai-responses",
         "context_window": 500_000,
         "reasoning_effort": "medium",
         "model_defaults": {},
@@ -48,7 +48,7 @@ def test_apply_run_overrides_keeps_a_configured_window_for_the_model(two_windows
 def test_apply_run_overrides_effort_alone_keeps_the_window(two_windows, isolated_home):
     config = {
         "model": BIG,
-        "provider": "openai-responses",
+        "api_format": "openai-responses",
         "context_window": 500_000,
         "reasoning_effort": "medium",
         "model_defaults": {},
@@ -68,7 +68,7 @@ def test_effort_only_resume_preserves_an_explicit_level(monkeypatch, isolated_ho
 def test_apply_run_overrides_repeating_same_model_preserves_saved_settings(two_windows, isolated_home):
     config = {
         "model": BIG,
-        "provider": "openai-responses",
+        "api_format": "openai-responses",
         "context_window": 500_000,
         "reasoning_effort": "high",
         "max_output_tokens": 8_000,
@@ -100,7 +100,7 @@ def test_apply_run_overrides_repeating_same_model_preserves_saved_settings(two_w
 
     other_only = {
         "model": BIG,
-        "provider": "openai-responses",
+        "api_format": "openai-responses",
         "context_window": 500_000,
         "reasoning_effort": "high",
         "model_defaults": {"reasoning_effort": "medium"},
@@ -120,7 +120,7 @@ def test_run_resume_with_model_sends_the_new_models_window(tmp_path, monkeypatch
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "first task", "--model", BIG]) == 0
@@ -165,7 +165,7 @@ def test_interactive_resume_with_model_takes_the_new_models_window(tmp_path, mon
 def test_run_resume_repeating_same_model_preserves_explicit_effort(tmp_path, monkeypatch, capsys, two_windows):
     srv = FakeResponses([[say("1")], [say("2")], [say("3")], [say("4")], [say("5")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         fhl_config.save_setting(
             "model_options",

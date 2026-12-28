@@ -126,7 +126,7 @@ def read_secret(prompt: str) -> str:
 
 
 def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
-    """What `login`/`logout` act on when it is an API key: (label, provider or None, variable name)."""
+    """What `login`/`logout` act on when it is an API key: (label, API format or None, variable name)."""
     if args.key_env:
         return args.key_env, None, args.key_env
     return KEY_SERVICES.get(args.service)
@@ -134,7 +134,7 @@ def key_target(args: argparse.Namespace) -> tuple[str, str | None, str] | None:
 
 def save_key(
     label: str,
-    provider: str | None,
+    api_format: str | None,
     name: str,
     key: str,
     default: bool = False,
@@ -143,7 +143,7 @@ def save_key(
     model: str | None = None,
 ) -> tuple[list[str], bool]:
     """Save an API key under *name* in auth.json (nowhere else) and, when it is the only credential there is or
-    *default* is set, make its provider (and service preset) the one new sessions use. Returns what to tell the
+    *default* is set, make its API format (and service preset) the one new sessions use. Returns what to tell the
     person, and whether another provider/service is still the default."""
     store = auth.Store()
     others = store.has_login() or any(providers.api_key(v[2]) for v in KEY_SERVICES.values())
@@ -154,18 +154,18 @@ def save_key(
             f"{name} is not set in the environment."
         )
     ]
-    if provider is None:
+    if api_format is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = fhl_config.service_settings(service or "", places, model)
     settings = fhl_config.load_settings()
-    current = settings.get("provider") or fhl_config.default_provider()
-    same_service = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
+    current = settings.get("api_format") or fhl_config.default_api_format()
+    same_service = current == api_format and all(settings.get(k) == v for k, v in extra.items() if k != "model")
     if default or (not same_service and not others):  # the only credential there is: use it
-        dropped = fhl_config.set_default_provider(provider, extra)
+        dropped = fhl_config.set_default_api_format(api_format, extra)
         said.append(
             f"New sessions use {label}"
             + (
-                f" (removed the previous provider's {', '.join(dropped)} from {fhl_config.settings_path()})."
+                f" (removed the previous connection's {', '.join(dropped)} from {fhl_config.settings_path()})."
                 if dropped
                 else "."
             )
@@ -195,7 +195,7 @@ def ask_places(args: argparse.Namespace, label: str) -> dict[str, str] | None:
     return places
 
 
-def login_key(args: argparse.Namespace, label: str, provider: str | None, name: str) -> int:
+def login_key(args: argparse.Namespace, label: str, api_format: str | None, name: str) -> int:
     preset = {} if args.key_env else fhl_config.SERVICES.get(args.service) or {}
     model = None
     try:
@@ -227,13 +227,13 @@ def login_key(args: argparse.Namespace, label: str, provider: str | None, name: 
         print("No key given; nothing was saved.", file=sys.stderr)
         return 1
     said, other_default = save_key(
-        label, provider, name, key, default=args.default, service=args.service, places=places, model=model
+        label, api_format, name, key, default=args.default, service=args.service, places=places, model=model
     )
     print("\n".join(said))
     if other_default:
         extra = fhl_config.service_settings(args.service or "", places, model)
         flags = (
-            f"--api-format {provider}"
+            f"--api-format {api_format}"
             + (f" --api-base {extra['api_base']} --api-key-env {name}" if extra.get("api_base") else "")
             + (f" --model {extra['model']}" if preset.get("deployment") else "")
         )
@@ -290,7 +290,7 @@ def cmd_login(args: argparse.Namespace) -> int:
         )
     print(plan_line())
     if args.default:
-        fhl_config.set_default_provider(providers.RESPONSES)
+        fhl_config.set_default_api_format(providers.RESPONSES)
     return 0
 
 
@@ -318,7 +318,7 @@ def cmd_logout(args: argparse.Namespace) -> int:
     return 0
 
 
-def new_session_provider(settings: dict[str, Any]) -> str:
+def new_session_connection(settings: dict[str, Any]) -> str:
     """What new sessions use, in words: the active connection's name, or the service or host at its address."""
     from urllib.parse import urlsplit
 
@@ -328,10 +328,10 @@ def new_session_provider(settings: dict[str, Any]) -> str:
     if isinstance(gw, dict) and gw.get("api_base"):
         model = str(settings.get("model") or fhl_config.DEFAULT_MODEL)
         route = fhl_config.gateway_route(model, gw)
-        name = providers.FORMAT_NAMES.get(route["provider"], route["provider"])
+        name = providers.API_FORMAT_NAMES.get(route["api_format"], route["api_format"])
         return f"{name} (through the gateway in config.json)"
-    raw_name = settings.get("provider")
-    name = str(raw_name or fhl_config.default_provider())
+    raw_name = settings.get("api_format")
+    name = str(raw_name or fhl_config.default_api_format())
     try:
         prov = providers.get(name)
     except ValueError:
@@ -353,7 +353,7 @@ def new_session_provider(settings: dict[str, Any]) -> str:
         return fhl_config.SERVICES[service]["label"]
     if base and base != str(prov.api_base or "").rstrip("/"):
         return urlsplit(base).netloc or base
-    return providers.FORMAT_NAMES.get(name, name)
+    return providers.API_FORMAT_NAMES.get(name, name)
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -382,7 +382,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     if not found:
         print("No API keys (`fhl login openai`, `fhl login anthropic`, or the environment).")
     settings = fhl_config.load_settings()
-    print(f"Provider of new sessions: {new_session_provider(settings)}")
+    print(f"Default connection: {new_session_connection(settings)}")
     print(f"Credentials: {store.path}")
     return 0 if signed_in or found else 1
 
@@ -402,19 +402,19 @@ def cmd_models(args: argparse.Namespace) -> int:
         else:
             print("Catalog sync is disabled (`model_catalog_url` is empty/null) or returned no entries.")
         return 0
-    settings, gw = fhl_config.load_settings(), None if args.provider else fhl_config.gateway()
-    if args.provider is None and not settings.get("provider") and not gw:
+    settings, gw = fhl_config.load_settings(), None if args.api_format else fhl_config.gateway()
+    if args.api_format is None and not settings.get("api_format") and not gw:
         service = fhl_config.default_service()
         extra = fhl_config.service_settings(service)
-        name = fhl_config.SERVICES[service]["provider"]
+        name = fhl_config.SERVICES[service]["api_format"]
         prov = providers.get(name)
         mine = True
         base = str(extra.get("api_base") or "")
         env = str(extra.get("api_key_env") or "")
     else:
-        name = args.provider or settings.get("provider") or providers.RESPONSES
+        name = args.api_format or settings.get("api_format") or providers.RESPONSES
         prov = providers.get(name)
-        mine = (settings.get("provider") or providers.RESPONSES) == name  # api_base and the key variable are its own
+        mine = (settings.get("api_format") or providers.RESPONSES) == name  # api_base and the key variable are its own
         base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
         env = str(
             providers.key_env(
@@ -427,7 +427,7 @@ def cmd_models(args: argparse.Namespace) -> int:
             or ""
         )
     if not base:
-        print('This provider has no address of its own: set "api_base" in config.json.', file=sys.stderr)
+        print('This API format has no default address: set "api_base" in config.json.', file=sys.stderr)
         return 1
     try:
         if name == providers.RESPONSES and not gw and auth.Store().has_login():
@@ -439,7 +439,7 @@ def cmd_models(args: argparse.Namespace) -> int:
         else:
             key = providers.request_key(env)
             if not key and base.rstrip("/") == prov.api_base.rstrip("/"):
-                print(fhl_config.credentials_problem({"provider": name}) or f"Set {env}.", file=sys.stderr)
+                print(fhl_config.credentials_problem({"api_format": name}) or f"Set {env}.", file=sys.stderr)
                 return 1
             if name == providers.ANTHROPIC:
                 models = [
@@ -457,10 +457,10 @@ def cmd_models(args: argparse.Namespace) -> int:
     return 0
 
 
-def _tool_outputs(items: list[dict[str, Any]], prov_name: str) -> list[str]:
-    if prov_name == providers.RESPONSES:
+def _tool_outputs(items: list[dict[str, Any]], api_format: str) -> list[str]:
+    if api_format == providers.RESPONSES:
         return [str(i.get("output") or "") for i in items if i.get("type") == "function_call_output"]
-    if prov_name == providers.ANTHROPIC:
+    if api_format == providers.ANTHROPIC:
         return [
             str(b.get("content") or "")
             for i in items
@@ -495,7 +495,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     overrides = {
         k: v
         for k, v in (
-            ("provider", getattr(args, "provider", None) or preset.get("provider")),
+            ("api_format", getattr(args, "api_format", None) or preset.get("api_format")),
             ("api_base", getattr(args, "api_base", None) or preset.get("api_base")),
             ("api_key_env", getattr(args, "api_key_env", None) or preset.get("api_key_env")),
             ("model", model_arg or preset.get("model")),
@@ -503,11 +503,11 @@ def cmd_check(args: argparse.Namespace) -> int:
         if v
     }
     cfg = fhl_config.new_config(Path.cwd(), interactive=False, overrides=overrides)
-    prov_name = str(cfg.get("provider") or providers.RESPONSES)
+    api_format = str(cfg.get("api_format") or providers.RESPONSES)
     store = auth.Store()
     acct = store.active()
     use_chatgpt = (
-        prov_name == providers.RESPONSES
+        api_format == providers.RESPONSES
         and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
         and bool(acct and acct.get("refresh_token"))
         and not overrides.get("api_key_env")
@@ -541,10 +541,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         except auth.NeedLogin as exc:
             print(exc, file=sys.stderr)
             return 1
-        print(f"fhl {package_version('fhl')} check: {prov_name} at {base}")
+        print(f"fhl {package_version('fhl')} check: {api_format} at {base}")
         slugs = []
         try:
-            listed = fhl_config.refresh_models(key or "", base, prov_name)
+            listed = fhl_config.refresh_models(key or "", base, api_format)
             slugs = [str(m.get("slug")) for m in listed if m.get("slug")]
             report(bool(slugs), f"{len(slugs)} models listed (sample: {', '.join(slugs[:6]) or 'none'})")
         except Exception as exc:  # noqa: BLE001
@@ -564,7 +564,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         (work / "check_token.txt").write_text("ok\n", encoding="utf-8")
         (sdir / "prompt.md").write_text(bundled.read("prompt.md"), encoding="utf-8")
         (sdir / "task.md").write_text(sess.context_block(work, project=False) + CHECK_TASK + "\n", encoding="utf-8")
-        sessionconfig.write_path(sdir).write_text(json.dumps({**run_cfg, "workdir": str(work)}), encoding="utf-8")
+        sessionconfig.write(sdir, {**run_cfg, "workdir": str(work)})
         agent = runtime.Agent(sdir)
         agent.log_to_stderr = False
         agent.stream_listener = lambda kind, data: events.update([kind])
@@ -582,7 +582,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         events["response.completed"] >= 1 and events["response.output_item.done"] >= 1,
         f"streaming: {events['response.completed']} completed responses, {sum(events.values())} events",
     )
-    outputs = _tool_outputs(items, prov_name)
+    outputs = _tool_outputs(items, api_format)
     report(any("fhl-check" in o for o in outputs), "function tool call (bash) accepted and executed")
     if use_chatgpt:
         try:
@@ -716,9 +716,9 @@ def run_print(
     console = Console(stderr=True, highlight=False)
     json_out = sys.stdout if as_json else None
     if d is not None:
-        bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
+        bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
         if bound:  # a session keeps the API it was started with
-            flags = ", ".join("--api-format" if k == "provider" else "--" + k.replace("_", "-") for k in bound)
+            flags = ", ".join("--" + k.replace("_", "-") for k in bound)
             print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
         rc, summary = ui.run_headless(
             d,
@@ -831,9 +831,9 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
         d = session.create(cwd, interactive=True, overrides=overrides)
     app = ui.Interactive(d, cwd, first=getattr(args, "first", None), overrides=overrides)
     if resumed:
-        bound = [k for k in ("provider", "api_base", "api_key_env") if k in overrides]
+        bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
         if bound:  # the transcript is in the session's provider format
-            flags = ", ".join("--api-format" if k == "provider" else "--" + k.replace("_", "-") for k in bound)
+            flags = ", ".join("--" + k.replace("_", "-") for k in bound)
             print(f"Ignored for a resumed session: {flags}.", file=sys.stderr)
         # model and effort apply to it, without becoming defaults
         session.apply_run_overrides(app.agent.cfg, {k: v for k, v in overrides.items() if k not in bound})
@@ -1473,8 +1473,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--api-format",
-        dest="provider",
-        choices=list(providers.PROVIDERS),
+        choices=list(providers.API_FORMATS),
         help="the API format: OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
         "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
     )
@@ -1502,7 +1501,7 @@ def main(argv: list[str] | None = None) -> int:
         help="save a key under this variable's name instead, for a gateway "
         'or another service that config.json names with "api_key_env"',
     )
-    p.add_argument("--default", action="store_true", help="make this the provider of new sessions")
+    p.add_argument("--default", action="store_true", help="make this the default connection")
     p.add_argument("--region", help="the region of a regional service (bedrock: default AWS_REGION or us-east-1)")
     p.add_argument("--resource", help="the resource name in an Azure service's address (azure, azure-claude)")
     p.add_argument("--deployment", help="the deployment name an Azure service calls the model by")
@@ -1516,7 +1515,9 @@ def main(argv: list[str] | None = None) -> int:
         "--api-key-env", dest="key_env", metavar="NAME", help="remove the key saved under this variable's name"
     )
     p.set_defaults(func=cmd_logout)
-    sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
+    sub.add_parser("status", help="show the default connection, sign-in and available API keys").set_defaults(
+        func=cmd_status
+    )
     p = sub.add_parser("models", help="list the models you can use, or sync pricing/context windows")
     p.add_argument(
         "--sync",
@@ -1650,8 +1651,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--api-format",
-        dest="provider",
-        choices=list(providers.PROVIDERS),
+        choices=list(providers.API_FORMATS),
         default=argparse.SUPPRESS,
         help="the API format: OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
         "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
@@ -1668,7 +1668,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
     p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
-    p.add_argument("--api-format", dest="provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
+    p.add_argument("--api-format", default=argparse.SUPPRESS, choices=list(providers.API_FORMATS))
     p.add_argument("--api-base", default=argparse.SUPPRESS, help="API base URL")
     p.add_argument("--api-key-env", default=argparse.SUPPRESS, help="environment variable holding the API key")
     p.add_argument("--model", help=f"model slug (default: preset model, or {CHECK_MODEL} on ChatGPT)")
@@ -1696,13 +1696,13 @@ def main(argv: list[str] | None = None) -> int:
         for k, v in (
             ("model", args.session_model),
             ("reasoning_effort", args.session_effort),
-            ("provider", args.provider),
+            ("api_format", args.api_format),
             ("api_base", args.api_base),
             ("api_key_env", args.api_key_env),
         )
         if v
     }
-    if args.provider == "openai-chat" and not (args.api_base and args.session_model):
+    if args.api_format == "openai-chat" and not (args.api_base and args.session_model):
         return startup_error(
             "--api-format openai-chat needs --api-base and --model (for example --api-base https://openrouter.ai/api/v1 "
             "--model <model id> --api-key-env OPENROUTER_API_KEY).",

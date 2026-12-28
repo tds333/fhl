@@ -93,7 +93,7 @@ def test_the_trace_command_lists_rebuilds_and_verifies(tmp_path, monkeypatch, ca
 
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("ok")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         a = Agent(d)

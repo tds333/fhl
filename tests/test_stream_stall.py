@@ -87,7 +87,7 @@ def anthropic(tmp_path, monkeypatch):
     h = make_session(
         tmp_path,
         srv.url,
-        provider="anthropic",
+        api_format="anthropic",
         api_key_env="FH_ANTHROPIC_KEY",
         model="claude-opus-5-5",
         pricing_per_token=None,
@@ -117,7 +117,7 @@ def chat(tmp_path, monkeypatch):
     h = make_session(
         tmp_path,
         srv.url + "/v1",
-        provider="openai-chat",
+        api_format="openai-chat",
         model="some/model",
         pricing_per_token=None,
         stream_idle_timeout_ms=300,

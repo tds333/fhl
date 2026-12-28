@@ -168,7 +168,7 @@ def test_chat_stream_rejecting_image_recovers_and_stays_usable_after_restart(tmp
 
     srv = _Server(respond)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", auth="none")
         mod = load_runtime(h)
         agent = mod.Agent(h)
         agent.start()

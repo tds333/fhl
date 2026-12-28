@@ -50,7 +50,7 @@ def test_endpoint_rejects_invalid_urls(value):
         {"api_base": "https://example.com"},
         {"gateway": {"api_base": "https://gw.example", "anthropic_api_base": "https://gw.example", "accounts": {}}},
         {"gateway": {"api_base": "http://127.0.0.1:9", "api_key_env": "GW_KEY", "accounts": {"gw-": "team"}}},
-        {"provider": "openai-chat"},
+        {"api_format": "openai-chat"},
         {"auth": "none"},
         {"api_key_env": "MY_KEY"},
         {"service_tier": "priority"},
@@ -67,7 +67,7 @@ def test_endpoint_rejects_invalid_urls(value):
         {"stream_idle_timeout_ms": 1},
         {"unbounded_connection_retries": True},
         {"model": "gpt"},
-        {"provider": None},
+        {"api_format": None},
     ],
 )
 def test_validate_advanced_accepts_supported_settings(values):
@@ -84,7 +84,7 @@ def test_validate_advanced_accepts_supported_settings(values):
         {"gateway": {"api_base": "https://gw.example", "accounts": []}},
         {"gateway": {"api_base": "https://gw.example", "accounts": {"a": 1}}},
         {"gateway": {"api_base": "https://gw.example", "api_key_env": "bad-name"}},
-        {"provider": "unknown"},
+        {"api_format": "unknown"},
         {"auth": "unknown"},
         {"api_key_env": "bad-name"},
         {"service_tier": "has space"},

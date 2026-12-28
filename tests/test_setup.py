@@ -58,24 +58,27 @@ def test_print_mode_without_credentials_says_how_to_get_them_and_sends_nothing(t
 
 
 def test_a_chatgpt_sign_in_covers_the_openai_preset_without_an_api_key(isolated_home):
-    problem = fhl_config.credentials_problem({"provider": "openai-responses", "auth": "chatgpt"})
+    problem = fhl_config.credentials_problem({"api_format": "openai-responses", "auth": "chatgpt"})
     assert problem is not None and "Not signed in with ChatGPT" in problem
     signed_in_store(isolated_home)
-    assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "chatgpt"}) is None
-    assert fhl_config.credentials_problem({"provider": "openai-responses"}) is None
-    assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "auto"}) is None
+    assert fhl_config.credentials_problem({"api_format": "openai-responses", "auth": "chatgpt"}) is None
+    assert fhl_config.credentials_problem({"api_format": "openai-responses"}) is None
+    assert fhl_config.credentials_problem({"api_format": "openai-responses", "auth": "auto"}) is None
     # an API-key session still asks for its key, even while a sign-in exists
-    problem = fhl_config.credentials_problem({"provider": "openai-responses", "auth": "api_key"})
+    problem = fhl_config.credentials_problem({"api_format": "openai-responses", "auth": "api_key"})
     assert problem is not None and "OPENAI_API_KEY" in problem
 
 
 def test_a_gateway_or_a_local_server_needs_no_credentials():
     assert (
-        fhl_config.credentials_problem({"provider": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"}) is None
+        fhl_config.credentials_problem({"api_format": "openai-responses", "api_base": "http://127.0.0.1:4000/v1"})
+        is None
     )
-    assert fhl_config.credentials_problem({"provider": "openai-chat", "api_base": "http://127.0.0.1:11434/v1"}) is None
-    assert fhl_config.credentials_problem({"provider": "openai-responses", "auth": "none"}) is None
-    problem = fhl_config.credentials_problem({"provider": "openai-responses"})
+    assert (
+        fhl_config.credentials_problem({"api_format": "openai-chat", "api_base": "http://127.0.0.1:11434/v1"}) is None
+    )
+    assert fhl_config.credentials_problem({"api_format": "openai-responses", "auth": "none"}) is None
+    problem = fhl_config.credentials_problem({"api_format": "openai-responses"})
     assert problem is not None and "fhl login" in problem
 
 
@@ -84,14 +87,14 @@ def test_a_saved_api_key_signs_requests_and_is_never_printed(tmp_path, monkeypat
     assert cli.main(["login", "openai"]) == 0
     assert stat.S_IMODE((isolated_home / "auth.json").stat().st_mode) == 0o600
     assert providers.api_key("OPENAI_API_KEY") == "sk-saved-key"
-    assert fhl_config.credentials_problem({"provider": "openai-responses"}) is None
+    assert fhl_config.credentials_problem({"api_format": "openai-responses"}) is None
     assert cli.main(["status"]) == 0
     out = capsys.readouterr()
     assert "API key OPENAI_API_KEY: saved" in out.out and "sk-saved-key" not in out.out + out.err
 
     srv = FakeResponses([[say("hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         fhl_config.save_setting("api_key_env", "OPENAI_API_KEY")  # named: another address is not sent it otherwise
         monkeypatch.chdir(tmp_path)
@@ -114,17 +117,17 @@ def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monk
     assert cli.main(["login", "anthropic"]) == 0
     assert "New sessions use Anthropic" in capsys.readouterr().out
     settings = fhl_config.load_settings()
-    assert settings["provider"] == "anthropic" and "model" not in settings
+    assert settings["api_format"] == "anthropic" and "model" not in settings
     assert settings["connections"]["current"]["config"]["model"] == "gpt-6-astra"
     cfg = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
-    assert cfg["provider"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
+    assert cfg["api_format"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
 
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))  # a second one changes nothing by itself
     assert cli.main(["login", "openai"]) == 0
-    assert fhl_config.load_settings()["provider"] == "anthropic" and "--default" in capsys.readouterr().out
+    assert fhl_config.load_settings()["api_format"] == "anthropic" and "--default" in capsys.readouterr().out
     monkeypatch.setattr(sys, "stdin", io.StringIO("sk-openai\n"))
     assert cli.main(["login", "openai", "--default"]) == 0
-    assert fhl_config.load_settings()["provider"] == "openai-responses"
+    assert fhl_config.load_settings()["api_format"] == "openai-responses"
 
 
 def test_a_key_for_another_service_is_saved_under_the_name_config_json_uses(monkeypatch, capsys):
@@ -298,7 +301,7 @@ def test_skill_dirs_deduplicates_symlinked_directories(tmp_path, monkeypatch):
 def test_print_mode_expands_bundled_message_skills(tmp_path, monkeypatch):
     srv = FakeResponses([[say("one")], [say("two")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "/review"]) == 0
@@ -316,7 +319,7 @@ def test_print_mode_expands_skill_slash_commands(tmp_path, monkeypatch):
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([[say("deployed")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "/deploy prod"]) == 0
@@ -332,7 +335,7 @@ def test_print_mode_uses_a_sessions_disabled_skills_override(tmp_path, monkeypat
     (skill / "SKILL.md").write_text("---\nname: deploy\ndescription: ship it\n---\nSteps\n")
     srv = FakeResponses([[say("one")], [say("two")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         fhl_config.save_setting("disabled_skills", ["deploy"])
         monkeypatch.chdir(tmp_path)
@@ -359,7 +362,7 @@ def test_command_files_are_not_loaded(tmp_path, monkeypatch):
     session.set_trust(tmp_path, True)
     srv = FakeResponses([[say("done")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "/theirs now"]) == 0
@@ -372,7 +375,7 @@ def test_command_files_are_not_loaded(tmp_path, monkeypatch):
 def test_print_mode_continues_the_last_session_of_the_directory(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("first done")], [say("The second answer.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "first task"]) == 0
@@ -395,7 +398,7 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
     script += [[say("first done")], [call("bash", previous_calls, command="true")], [say("second done")]]
     srv = FakeResponses(script)
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "first task", "--json"]) == 0
@@ -429,7 +432,7 @@ def test_print_mode_resume_gets_a_full_max_turns_budget(tmp_path, monkeypatch, c
 def test_print_mode_reads_the_task_from_standard_input(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("read it")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(sys, "stdin", io.StringIO("explain this failure:\nTraceback ...\n"))
@@ -445,7 +448,7 @@ def test_print_mode_reads_the_task_from_standard_input(tmp_path, monkeypatch, ca
 def test_the_json_stream_opens_with_the_session_and_closes_with_the_result(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("said hi")], [say("Again.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "say hi", "--json"]) == 0
@@ -499,7 +502,8 @@ def test_api_format_config_round_trip(isolated_home, fields, expected):
     data = {**fields, "connections": {"one": {"config": fields}}, "request_extra": {"provider": "unchanged"}}
     path.write_text(json.dumps(data))
     settings = fhl_config.read_settings()
-    assert settings["provider"] == settings["connections"]["one"]["config"]["provider"] == expected
+    assert settings["api_format"] == settings["connections"]["one"]["config"]["api_format"] == expected
+    assert "provider" not in settings and "provider" not in settings["connections"]["one"]["config"]
     assert json.loads(path.read_text()) == data
     fhl_config.save_setting("theme", "light")
     saved = json.loads(path.read_text())

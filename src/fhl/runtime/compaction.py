@@ -88,7 +88,7 @@ def validate(value: Any) -> dict[str, Any]:
         )
     for key, entry in overrides.items():
         if not isinstance(key, str) or "/" not in key or not isinstance(entry, dict):
-            raise ValueError("compaction.model_overrides uses provider/model keys and object values")
+            raise ValueError("compaction.model_overrides uses api_format/model keys and object values")
         if set(entry) - {"threshold_tokens", "reserve_tokens", "keep_recent_tokens"}:
             raise ValueError("model compaction overrides only accept token budgets")
         budgets(entry)
@@ -98,7 +98,7 @@ def validate(value: Any) -> dict[str, Any]:
 def settings(cfg: dict[str, Any]) -> dict[str, Any]:
     value = validate(cfg.get("compaction"))
     result = {**DEFAULTS, **{k: v for k, v in value.items() if k != "model_overrides"}}
-    key = f"{cfg.get('provider', 'openai-responses')}/{cfg.get('model', '')}"
+    key = f"{cfg.get('api_format', 'openai-responses')}/{cfg.get('model', '')}"
     result.update(value.get("model_overrides", {}).get(key, {}))
     return result
 

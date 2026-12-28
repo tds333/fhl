@@ -273,7 +273,7 @@ def base_model(model: Any) -> str:
 DEFAULT_CONFIG: dict[str, Any] = {
     "model": "gpt-6-astra",
     "api_base": "https://api.openai.com/v1",
-    "provider": "openai-responses",
+    "api_format": "openai-responses",
     "api_key_env": "OPENAI_API_KEY",
     "auth": "auto",
     "stream": True,
@@ -309,7 +309,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "_doc": {
         "model": "logical model name sent to the API (the proxy at api_base maps it to deployments)",
         "api_base": "OpenAI-compatible Responses API base URL including the version; POST {api_base}/responses",
-        "provider": "openai-responses | anthropic | openai-chat: the API, and the native format of transcript.json",
+        "api_format": "openai-responses | anthropic | openai-chat: the API, and the native format of transcript.json",
         "api_key_env": "environment variable holding the API key; unset = no key (e.g. behind a proxy)",
         "auth": "auto | chatgpt | api_key | none: auto uses the ChatGPT sign-in (`fhl login`) when there "
         "is one, otherwise the API key from api_key_env, otherwise no Authorization header",
@@ -786,7 +786,7 @@ def plan_signs(cfg: dict[str, Any]) -> bool:
     """Whether the ChatGPT sign-in signs this config's calls. Only OpenAI's own address gets it, and not when the
     config names a key of its own (`--api-key-env`): a gateway or a local server set as api_base must never be sent
     the person's ChatGPT token. auth "chatgpt" asks for it outright."""
-    if str(cfg.get("provider") or _providers.RESPONSES) != _providers.RESPONSES:
+    if str(cfg.get("api_format") or _providers.RESPONSES) != _providers.RESPONSES:
         return False
     mode = str(cfg.get("auth") or "auto")
     if mode != "auto":
@@ -804,7 +804,7 @@ def supports_persistent(cfg: dict[str, Any]) -> bool:
     # The model name alone does not establish hosted clock support on a gateway or a ChatGPT plan.
     api = _providers.Responses
     return (
-        (cfg.get("provider") or api.name) == api.name
+        (cfg.get("api_format") or api.name) == api.name
         and cfg.get("model") in api.PERSISTENT_MODELS
         and not cfg.get("gateway")
         and str(cfg.get("api_base") or api.api_base).rstrip("/") == api.api_base.rstrip("/")
@@ -1069,7 +1069,7 @@ class Agent:
             self.notes.append(f"[harness] {p.name} is not valid JSON ({exc}); the previous settings stay in effect.")
             return
         cfg = dict(DEFAULT_CONFIG)
-        cfg.update(data)
+        cfg.update(_sessionconfig.normalize(data))
         if not data.get("api_key_env"):
             # Not DEFAULT_CONFIG's OPENAI_API_KEY for a config that names none: key_env() decides, by the address.
             cfg["api_key_env"] = None
@@ -1092,21 +1092,21 @@ class Agent:
         if self.cfg.get("progress_updates") is True:
             self.prompt += _progress.PROMPT
 
-    def switch_api(self, model: str, provider: str, **settings: Any) -> None:
+    def switch_api(self, model: str, api_format: str, **settings: Any) -> None:
         """Interactive, between turns: move the session to another API (a /model pick of a model that another API
         serves, e.g. Claude after GPT through one gateway). transcript.json is converted to that API's format, earlier
         reasoning is left out (it only verifies for the model that wrote it), and the model is told."""
         self.load_transcript_if_edited(when="between turns")
         old = self.provider.name
-        items = _providers.convert(_images.capture(self), old, provider)
+        items = _providers.convert(_images.capture(self), old, api_format)
         if items is None:
-            raise ValueError(f"a session cannot move from {old} to {provider}; start a new one with /new")
+            raise ValueError(f"a session cannot move from {old} to {api_format}; start a new one with /new")
         before, previous = len(self.items), self.cfg.get("model")
         self.items = items
-        self.cfg.update(model=model, provider=provider, **settings)
+        self.cfg.update(model=model, api_format=api_format, **settings)
         if hasattr(self.provider, "close"):
             self.provider.close()
-        self.provider = _providers.get(provider)
+        self.provider = _providers.get(api_format)
         self.load_prompt()  # the image note names the new format
         self.request_ends = []
         self._last_wire, self._keepalive_off = None, False
@@ -1119,11 +1119,11 @@ class Agent:
             self.notes.append(
                 f"[harness] the person switched the model from {previous} to {model}. "
                 f"{self.h / 'transcript.json'} was converted to the "
-                f"{_providers.FORMAT_NAMES.get(provider, provider)} API format; earlier reasoning could "
+                f"{_providers.API_FORMAT_NAMES.get(api_format, api_format)} API format; earlier reasoning could "
                 f"not be carried over."
             )
             self.journal(
-                "api_switch", model=model, before=old, after=provider, items_before=before, items_after=len(items)
+                "api_switch", model=model, before=old, after=api_format, items_before=before, items_after=len(items)
             )
             self.save_transcript()
         self.save_meta()
@@ -2149,7 +2149,7 @@ class Agent:
         previous = getattr(self, "provider", None)
         if hasattr(previous, "close"):
             previous.close()
-        self.provider = _providers.get(self.cfg.get("provider"))
+        self.provider = _providers.get(self.cfg.get("api_format"))
         self.load_prompt()
         self.meta["src_hash"] = src_hash(RUNTIME_DIR)  # the code running now is what is on disk
         if resumed:

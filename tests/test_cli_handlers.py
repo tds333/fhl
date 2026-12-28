@@ -91,7 +91,7 @@ def test_cmd_login_and_logout_paths(monkeypatch, capsys):
     called = []
     monkeypatch.setattr(cli.auth, "login", lambda *a, **k: ({"subject": "u", "plan_usage": True}, True))
     monkeypatch.setattr(cli, "plan_line", lambda: "plan")
-    monkeypatch.setattr(cli.fhl_config, "set_default_provider", lambda p: called.append(p))
+    monkeypatch.setattr(cli.fhl_config, "set_default_api_format", lambda p: called.append(p))
     args.default = True
     assert cli.cmd_login(args) == 0
     assert called == [providers.RESPONSES]
@@ -133,38 +133,41 @@ def test_cmd_login_and_logout_paths(monkeypatch, capsys):
 
 
 def test_new_session_provider_variants(monkeypatch):
-    monkeypatch.setattr(cli.providers, "FORMAT_NAMES", {providers.CHAT: "Chat"})
+    monkeypatch.setattr(cli.providers, "API_FORMAT_NAMES", {providers.CHAT: "Chat"})
     monkeypatch.setattr(cli.fhl_config, "DEFAULT_MODEL", "m")
-    monkeypatch.setattr(cli.fhl_config, "gateway_route", lambda model, gw: {"provider": providers.CHAT})
-    assert "through the gateway" in cli.new_session_provider({"gateway": {"api_base": "https://gw"}, "model": "m"})
+    monkeypatch.setattr(cli.fhl_config, "gateway_route", lambda model, gw: {"api_format": providers.CHAT})
+    assert "through the gateway" in cli.new_session_connection({"gateway": {"api_base": "https://gw"}, "model": "m"})
 
     monkeypatch.setattr(cli.providers, "get", lambda name: (_ for _ in ()).throw(ValueError("bad")))
-    assert cli.new_session_provider({"provider": "unknown"}) == "unknown"
+    assert cli.new_session_connection({"api_format": "unknown"}) == "unknown"
 
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example"))
     monkeypatch.setattr(cli.fhl_config, "default_service", lambda: "openai")
     monkeypatch.setattr(cli.fhl_config, "service_settings", lambda service: {"api_base": "https://default.example"})
-    assert cli.new_session_provider({}) == "default.example"
+    assert cli.new_session_connection({}) == "default.example"
 
     monkeypatch.setattr(cli.fhl_config, "service_of", lambda name, base: "openai")
     monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"label": "OpenAI"}})
-    assert cli.new_session_provider({"provider": providers.RESPONSES, "api_base": "https://api.example"}) == "OpenAI"
+    assert (
+        cli.new_session_connection({"api_format": providers.RESPONSES, "api_base": "https://api.example"}) == "OpenAI"
+    )
 
     monkeypatch.setattr(cli.fhl_config, "service_of", lambda name, base: "")
     monkeypatch.setattr(cli.fhl_config, "SERVICES", {})
     assert (
-        cli.new_session_provider({"provider": providers.CHAT, "api_base": "https://host.example/v1"}) == "host.example"
+        cli.new_session_connection({"api_format": providers.CHAT, "api_base": "https://host.example/v1"})
+        == "host.example"
     )
 
     from fhl import connections
 
-    profile = {"name": "Mine", "config": {"provider": providers.CHAT}}
-    settings = {"connections": {"c": profile}, "active_connection": "c", "provider": providers.CHAT}
+    profile = {"name": "Mine", "config": {"api_format": providers.CHAT}}
+    settings = {"connections": {"c": profile}, "active_connection": "c", "api_format": providers.CHAT}
     monkeypatch.setattr(connections, "identity", lambda cfg: ("same",))
-    assert cli.new_session_provider(settings) == "Mine"
+    assert cli.new_session_connection(settings) == "Mine"
 
     monkeypatch.setattr(connections, "identity", lambda cfg: (_ for _ in ()).throw(ValueError("bad")))
-    assert cli.new_session_provider(settings) == "Chat"
+    assert cli.new_session_connection(settings) == "Chat"
 
 
 def test_cmd_status_paths(monkeypatch, capsys):
@@ -189,7 +192,7 @@ def test_cmd_status_paths(monkeypatch, capsys):
         lambda: Store({"email": "a@b", "refresh_token": "r", "plan_usage": True, "expires_at": future}, {}),
     )
     monkeypatch.setattr(cli, "plan_line", lambda: "plan")
-    monkeypatch.setattr(cli, "new_session_provider", lambda settings: "provider")
+    monkeypatch.setattr(cli, "new_session_connection", lambda settings: "provider")
     monkeypatch.setattr(cli.fhl_config, "load_settings", dict)
     assert cli.cmd_status(ns()) == 0
     out = capsys.readouterr().out
@@ -226,19 +229,19 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
         "service_settings",
         lambda service: {"api_base": "https://api.example", "api_key_env": "OPENAI_API_KEY"},
     )
-    monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"provider": providers.RESPONSES}})
+    monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"api_format": providers.RESPONSES}})
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example"))
     monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: cfg.get("api_key_env") or "OPENAI_API_KEY")
     monkeypatch.setattr(cli.auth, "cache_home", lambda: Path("/tmp/cache"))
 
     monkeypatch.setattr(cli.fhl_config, "sync_catalog", lambda **k: 3)
-    assert cli.cmd_models(ns(sync=True, catalog_url="", provider=None)) == 0
+    assert cli.cmd_models(ns(sync=True, catalog_url="", api_format=None)) == 0
     assert "Synced 3" in capsys.readouterr().out
     monkeypatch.setattr(cli.fhl_config, "sync_catalog", lambda **k: 0)
-    assert cli.cmd_models(ns(sync=True, catalog_url="", provider=None)) == 0
+    assert cli.cmd_models(ns(sync=True, catalog_url="", api_format=None)) == 0
     assert "disabled" in capsys.readouterr().out
     monkeypatch.setattr(cli.fhl_config, "sync_catalog", lambda **k: (_ for _ in ()).throw(RuntimeError("down")))
-    assert cli.cmd_models(ns(sync=True, catalog_url="", provider=None)) == 1
+    assert cli.cmd_models(ns(sync=True, catalog_url="", api_format=None)) == 1
     assert "Could not sync" in capsys.readouterr().err
 
     # Sign-in path with a list and refresh.
@@ -248,7 +251,7 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
         cli.auth, "list_models", lambda token, base: [{"slug": "m", "name": "m"}, {"slug": "n", "name": "Name"}]
     )
     monkeypatch.setattr(cli.fhl_config, "refresh_models", lambda *a, **k: called.append(a) or [])
-    assert cli.cmd_models(ns(sync=False, provider=None)) == 0
+    assert cli.cmd_models(ns(sync=False, api_format=None)) == 0
     out = capsys.readouterr().out
     assert "m" in out and "n  (Name)" in out and called
 
@@ -256,7 +259,7 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
     monkeypatch.setattr(cli.auth, "Store", lambda: SimpleNamespace(has_login=lambda: False, access_token=lambda: "tok"))
     monkeypatch.setattr(cli.providers, "request_key", lambda env: "")
     monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: "missing key")
-    assert cli.cmd_models(ns(sync=False, provider=providers.RESPONSES)) == 1
+    assert cli.cmd_models(ns(sync=False, api_format=providers.RESPONSES)) == 1
     assert "missing key" in capsys.readouterr().err
 
     # Anthropic listing and generic listing.
@@ -264,23 +267,23 @@ def test_cmd_models_sync_and_discovery_paths(monkeypatch, capsys):
     monkeypatch.setattr(
         cli.fhl_config, "refresh_models", lambda key, base, name, timeout=5: [{"slug": "a", "display_name": "A"}]
     )
-    assert cli.cmd_models(ns(sync=False, provider=providers.ANTHROPIC)) == 0
+    assert cli.cmd_models(ns(sync=False, api_format=providers.ANTHROPIC)) == 0
     assert "A" in capsys.readouterr().out
 
     monkeypatch.setattr(
         cli.fhl_config, "refresh_models", lambda key, base, name, timeout=5: [{"slug": "a", "display_name": "A"}]
     ) if False else None
     monkeypatch.setattr(cli.auth, "list_models", lambda key, base: (_ for _ in ()).throw(RuntimeError("bad")))
-    assert cli.cmd_models(ns(sync=False, provider=providers.CHAT)) == 1
+    assert cli.cmd_models(ns(sync=False, api_format=providers.CHAT)) == 1
     assert "Could not load models" in capsys.readouterr().err
 
     # A provider with no address at all.
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base=""))
-    settings = {"provider": "custom", "api_base": ""}
+    settings = {"api_format": "custom", "api_base": ""}
     monkeypatch.setattr(cli.fhl_config, "load_settings", lambda: settings)
     monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: "X")
-    assert cli.cmd_models(ns(sync=False, provider="custom")) == 1
-    assert "no address" in capsys.readouterr().err
+    assert cli.cmd_models(ns(sync=False, api_format="custom")) == 1
+    assert "API format has no default address" in capsys.readouterr().err
 
 
 def test_cmd_models_signin_failure_and_anthropic(monkeypatch, capsys):
@@ -290,7 +293,7 @@ def test_cmd_models_signin_failure_and_anthropic(monkeypatch, capsys):
     monkeypatch.setattr(
         cli.fhl_config, "service_settings", lambda service: {"api_base": "https://api", "api_key_env": "KEY"}
     )
-    monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"provider": providers.RESPONSES}})
+    monkeypatch.setattr(cli.fhl_config, "SERVICES", {"openai": {"api_format": providers.RESPONSES}})
     monkeypatch.setattr(cli.providers, "get", lambda name: SimpleNamespace(api_base="https://api"))
     monkeypatch.setattr(cli.providers, "key_env", lambda cfg, prov: "KEY")
     monkeypatch.setattr(
@@ -300,7 +303,7 @@ def test_cmd_models_signin_failure_and_anthropic(monkeypatch, capsys):
             has_login=lambda: True, access_token=lambda: (_ for _ in ()).throw(RuntimeError("no token"))
         ),
     )
-    assert cli.cmd_models(ns(sync=False, provider=None)) == 1
+    assert cli.cmd_models(ns(sync=False, api_format=None)) == 1
     assert "Could not" in capsys.readouterr().err
 
 
@@ -459,7 +462,7 @@ def test_pick_session_and_run_interactive(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(session, "fork", lambda d: branch)
     monkeypatch.setattr(ui, "Interactive", App)
     args = ns(resume="abc", cont=False, fork=True, first=None)
-    assert cli.run_interactive(tmp_path, args, {"provider": "x", "model": "m"}) == 3
+    assert cli.run_interactive(tmp_path, args, {"api_format": "x", "model": "m"}) == 3
     out = capsys.readouterr()
     assert "Forked" in out.err and "Ignored for a resumed" in out.err
     assert "--api-format" in out.err and "--provider" not in out.err
@@ -748,17 +751,17 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     def service_settings(service):
         if service == "azure":
             raise ValueError("resource needed")
-        return {"provider": providers.RESPONSES}
+        return {"api_format": providers.RESPONSES}
 
     monkeypatch.setattr(cli.fhl_config, "service_settings", service_settings)
     assert cli.cmd_check(ns(service="azure", model=None, effort="low")) == 2
     assert "Pass --api-base" in capsys.readouterr().err
 
-    monkeypatch.setattr(cli.fhl_config, "service_settings", lambda service: {"provider": providers.RESPONSES})
+    monkeypatch.setattr(cli.fhl_config, "service_settings", lambda service: {"api_format": providers.RESPONSES})
     monkeypatch.setattr(
         cli.fhl_config,
         "new_config",
-        lambda *a, **k: {"provider": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
+        lambda *a, **k: {"api_format": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
     )
     monkeypatch.setattr(
         cli.auth,
@@ -770,7 +773,7 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     )
     monkeypatch.setattr(cli, "plan_line", lambda: "plan")
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     out = capsys.readouterr().out
     assert "Sign in with ChatGPT" in out and "listing models failed" in out
@@ -779,18 +782,18 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         cli.fhl_config,
         "new_config",
-        lambda *a, **k: {"provider": providers.CHAT, "api_base": "https://x", "api_key_env": "KEY"},
+        lambda *a, **k: {"api_format": providers.CHAT, "api_base": "https://x", "api_key_env": "KEY"},
     )
     monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: "no key")
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     assert "no key" in capsys.readouterr().err
 
     monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: None)
     monkeypatch.setattr(cli.providers, "request_key", lambda env: (_ for _ in ()).throw(auth.NeedLogin("login")))
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     assert "login" in capsys.readouterr().err
 
@@ -799,7 +802,7 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
         cli.fhl_config, "refresh_models", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no list"))
     )
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     out = capsys.readouterr()
     assert "model list skipped" in out.out and "Pass --model" in out.err
@@ -907,12 +910,12 @@ def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, cap
     import json
 
     monkeypatch.chdir(tmp_path)
-    base_args = ns(service=None, model=None, effort="low", api_base="https://azure", provider=None, api_key_env=None)
+    base_args = ns(service=None, model=None, effort="low", api_base="https://azure", api_format=None, api_key_env=None)
 
     def service_settings(service):
         if service == "azure":
             raise ValueError("resource needed")
-        return {"provider": providers.RESPONSES}
+        return {"api_format": providers.RESPONSES}
 
     monkeypatch.setattr(cli.fhl_config, "service_settings", service_settings)
     monkeypatch.setattr(cli.fhl_config, "new_config", lambda *a, **k: {})
@@ -924,7 +927,7 @@ def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, cap
     monkeypatch.setattr(
         cli.fhl_config,
         "new_config",
-        lambda *a, **k: {"provider": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
+        lambda *a, **k: {"api_format": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
     )
     monkeypatch.setattr(
         cli.auth,
@@ -982,7 +985,7 @@ def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, cap
 
     monkeypatch.setattr(cli.runtime, "Agent", FakeAgent)
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 0
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 0
     )
     out = capsys.readouterr().out
     assert "All checks passed." in out and "encrypted reasoning round trip" in out
@@ -992,13 +995,13 @@ def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, cap
     monkeypatch.setattr(
         cli.fhl_config,
         "new_config",
-        lambda *a, **k: {"provider": providers.CHAT, "api_base": "https://x", "api_key_env": "KEY"},
+        lambda *a, **k: {"api_format": providers.CHAT, "api_base": "https://x", "api_key_env": "KEY"},
     )
     monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: None)
     monkeypatch.setattr(cli.providers, "request_key", lambda env: "key")
     monkeypatch.setattr(cli.fhl_config, "refresh_models", lambda *a, **k: [{"display_name": "No slug"}])
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     captured = capsys.readouterr()
     assert "0 models listed (sample: none)" in captured.out
@@ -1037,7 +1040,7 @@ def test_run_print_cont_resume_and_bound_overrides(tmp_path, monkeypatch, capsys
         return 0, "summary"
 
     monkeypatch.setattr(ui_module, "run_headless", headless)
-    assert cli.run_print("hello", tmp_path, {"provider": "x", "model": "m"}, resume="r") == 0
+    assert cli.run_print("hello", tmp_path, {"api_format": "x", "model": "m"}, resume="r") == 0
     err = capsys.readouterr().err
     assert "--api-format" in err and "Ignored for a resumed session" in err
     assert seen[0]["overrides"] == {"model": "m"}
@@ -1201,7 +1204,7 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
     monkeypatch.setattr(
         cli.fhl_config,
         "new_config",
-        lambda *a, **k: {"provider": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
+        lambda *a, **k: {"api_format": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"]},
     )
     monkeypatch.setattr(
         cli.auth,
@@ -1231,7 +1234,7 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
 
     monkeypatch.setattr(cli.runtime, "Agent", FakeAgent)
     assert (
-        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, provider=None, api_key_env=None)) == 1
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
     )
     assert "failed: boom" in capsys.readouterr().out
 
@@ -1240,8 +1243,8 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
 @pytest.mark.parametrize("prefix", [[], ["run", "task"], ["check"]])
 def test_api_format_option_reaches_command(option, prefix, monkeypatch, isolated_home):
     seen = []
-    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.provider) or 0)
-    monkeypatch.setattr(cli, "cmd_check", lambda args: seen.append(args.provider) or 0)
+    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.api_format) or 0)
+    monkeypatch.setattr(cli, "cmd_check", lambda args: seen.append(args.api_format) or 0)
     if prefix == ["check"]:
         assert cli.main(prefix + [option, "anthropic"]) == 0
         assert seen == ["anthropic"]
@@ -1270,7 +1273,7 @@ def test_old_provider_option_is_rejected(prefix, isolated_home):
 )
 def test_models_api_format_option_placement(args, expected, monkeypatch, isolated_home):
     seen = []
-    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.provider) or 0)
+    monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.api_format) or 0)
     assert cli.main(args) == 0
     assert seen == [expected]
 
@@ -1288,7 +1291,7 @@ def test_api_format_reaches_session_dispatch(argv, monkeypatch, isolated_home):
     monkeypatch.setattr(cli, "run_interactive", lambda cwd, args, overrides: seen.append(overrides) or 0)
     monkeypatch.setattr(cli, "run_print", lambda task, cwd, overrides, *a, **k: seen.append(overrides) or 0)
     assert cli.main(argv) == 0
-    assert seen == [{"provider": "anthropic"}]
+    assert seen == [{"api_format": "anthropic"}]
 
 
 def test_models_rejects_subcommand_api_format(isolated_home):

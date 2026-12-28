@@ -24,7 +24,7 @@ def test_escapes_in_a_reply_and_a_command_are_shown_as_text(tmp_path):
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.turn("run it")

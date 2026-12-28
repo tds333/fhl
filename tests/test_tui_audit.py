@@ -197,7 +197,7 @@ def test_a_failed_request_returns_all_pending_messages_before_the_draft_and_clea
                 )
 
     server, url = serve(Handler)
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", url)
     d = session.create(tmp_path, interactive=True, overrides={"request_max_retries": 0, "stream_max_retries": 0})
     drv = Driver(d, tmp_path)

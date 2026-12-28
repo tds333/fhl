@@ -41,7 +41,7 @@ def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default
     assert "New sessions use AI/ML API" in out and KEY not in out
     assert auth.Store().api_keys()["AIMLAPI_API_KEY"] == KEY
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == providers.CHAT and cfg["api_key_env"] == "AIMLAPI_API_KEY"
+    assert cfg["api_format"] == providers.CHAT and cfg["api_key_env"] == "AIMLAPI_API_KEY"
     assert cfg["api_base"] == "https://api.aimlapi.com/v1"
     assert cfg["model"] == "anthropic/claude-opus-5.5"
     assert fhl_config.credentials_problem(cfg) is None
@@ -49,13 +49,13 @@ def test_login_aimlapi_saves_key_and_uses_chat_endpoint_without_changing_default
 
 def test_login_aimlapi_keeps_existing_default_unless_default_flag_is_passed(monkeypatch, capsys):
     auth.Store().set_api_key("OPENAI_API_KEY", "sk-openai-existing")
-    fhl_config.set_default_provider(providers.RESPONSES)
+    fhl_config.set_default_api_format(providers.RESPONSES)
     assert login(monkeypatch, "aimlapi") == 0
     out = capsys.readouterr().out
     assert "fhl login aimlapi --default" in out
-    assert fhl_config.load_settings().get("provider", providers.RESPONSES) == providers.RESPONSES
+    assert fhl_config.load_settings().get("api_format", providers.RESPONSES) == providers.RESPONSES
     assert login(monkeypatch, "aimlapi", "--default") == 0
-    assert fhl_config.load_settings()["provider"] == providers.CHAT
+    assert fhl_config.load_settings()["api_format"] == providers.CHAT
     assert fhl_config.load_settings()["api_base"] == "https://api.aimlapi.com/v1"
 
 
@@ -66,7 +66,7 @@ def test_aimlapi_is_listed_next_to_openrouter_in_presets():
     aiml = next(p for p in presets if p["id"] == "aimlapi")
     assert aiml["name"] == "AI/ML API"
     assert aiml["config"] == {
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "AIMLAPI_API_KEY",
         "api_base": "https://api.aimlapi.com/v1",
         "model": "anthropic/claude-opus-5.5",
@@ -76,7 +76,7 @@ def test_aimlapi_is_listed_next_to_openrouter_in_presets():
     saved = connections.mutate({"name": "AI/ML API", "key": KEY, "default": True, "config": aiml["config"]})
     assert saved["ok"] and auth.Store().api_keys()["AIMLAPI_API_KEY"] == KEY
     settings = fhl_config.load_settings()
-    assert settings["provider"] == providers.CHAT and settings["api_base"] == "https://api.aimlapi.com/v1"
+    assert settings["api_format"] == providers.CHAT and settings["api_base"] == "https://api.aimlapi.com/v1"
     assert settings["api_key_env"] == "AIMLAPI_API_KEY" and settings["model"] == "anthropic/claude-opus-5.5"
 
 
@@ -87,7 +87,7 @@ def test_aimlapi_sends_bearer_key_to_chat_completions(tmp_path, monkeypatch):
         h = make_session(
             tmp_path,
             srv.url + "/v1",
-            provider=providers.CHAT,
+            api_format=providers.CHAT,
             api_key_env="AIMLAPI_API_KEY",
             model="anthropic/claude-opus-5.5",
             pricing_per_token=None,

@@ -99,7 +99,7 @@ def test_terminal_large_image(tmp_path, screenshot, monkeypatch, kind):
     original = screenshot.read_bytes()
     model = FakeResponses([[say("A screenshot.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", model.url)
         driver = Driver(session.create(tmp_path, interactive=True), tmp_path)
         try:

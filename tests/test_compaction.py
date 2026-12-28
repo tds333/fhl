@@ -26,17 +26,17 @@ def history(provider="openai-responses"):
     return providers.convert(items, providers.RESPONSES, provider)
 
 
-def agent(tmp_path, url="http://127.0.0.1:1", provider=providers.RESPONSES, **config):
+def agent(tmp_path, url="http://127.0.0.1:1", api_format=providers.RESPONSES, **config):
     opts = {"enabled": True, "threshold_tokens": 2000, "keep_recent_tokens": 200}
     opts.update(config.pop("compaction", {}))
-    h = make_session(tmp_path, url, provider=provider, compaction=opts, **config)
+    h = make_session(tmp_path, url, api_format=api_format, compaction=opts, **config)
     mod = load_runtime(h)
     a = mod.Agent(h)
     a.load_config()
-    a.provider = mod._providers.get(provider)
+    a.provider = mod._providers.get(api_format)
     a.credentials = lambda force_refresh=False: ("test-key", "api_key")
     a.load_prompt()
-    a.items = history(provider)
+    a.items = history(api_format)
     a.save_transcript()
     a.save_meta()
     return a, mod
@@ -119,7 +119,7 @@ def test_anthropic_continues_after_compaction_without_stale_thinking(tmp_path):
 @pytest.mark.parametrize("rejected", ["image", "reasoning"])
 def test_recover_compacted_tail_once_across_three_messages(tmp_path, rejected):
     provider = providers.RESPONSES if rejected == "image" else providers.CHAT
-    a, mod = agent(tmp_path, provider=provider, max_turns=4)
+    a, mod = agent(tmp_path, api_format=provider, max_turns=4)
     if rejected == "image":
         a.items[-1]["content"].append({"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo="})
         marker, error = "input_image", "Invalid image: could not process image"
@@ -310,7 +310,7 @@ def test_defaults_and_thresholds():
         model_overrides={"anthropic/my-model": {"threshold_tokens": 80000, "keep_recent_tokens": 12000}},
     )
     assert c.threshold(cfg, c.settings(cfg)) == 100000
-    cfg.update(provider="anthropic", model="my-model")
+    cfg.update(api_format="anthropic", model="my-model")
     assert c.threshold(cfg, c.settings(cfg)) == 80000
     assert c.settings(cfg)["keep_recent_tokens"] == 12000
     assert c.threshold({}, c.settings({})) is None

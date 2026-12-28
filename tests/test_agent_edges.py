@@ -87,7 +87,7 @@ def test_switch_api_rejects_unconvertible_and_closes_the_old_provider(tmp_path, 
     obj = bare_agent(
         h=tmp_path,
         items=[],
-        cfg={"model": "old-model", "provider": "old"},
+        cfg={"model": "old-model", "api_format": "old"},
         provider=SimpleNamespace(name="old"),
         request_ends=[],
         meta={},

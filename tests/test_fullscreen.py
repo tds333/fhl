@@ -15,7 +15,7 @@ def started(tmp_path, isolated_home):
     work = tmp_path / "work"
     work.mkdir()
     srv = FakeResponses([[say("hello " * 60)]])
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", srv.url)
     session.set_trust(work, True)
     term = Pty([], work, environment(tmp_path, isolated_home, OPENAI_API_KEY="sk-test"))
@@ -49,7 +49,7 @@ def test_quitting_gives_the_terminal_back_as_it_was(started):
 def test_shortcuts_can_be_paged_in_a_small_terminal(tmp_path, isolated_home):
     session.set_trust(tmp_path, True)
     fhl_config.save_setting("auth", "none")
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", "http://127.0.0.1:1")
     fhl_config.save_setting("theme", "dark")
     term = Pty([], tmp_path, environment(tmp_path, isolated_home), cols=40, rows=12)
@@ -96,7 +96,7 @@ def test_a_task_after_fhl_is_the_first_message(tmp_path, isolated_home):
     work = tmp_path / "work"
     work.mkdir()
     srv = FakeResponses([[say("on it")]])
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", srv.url)
     session.set_trust(work, True)
     term = Pty(

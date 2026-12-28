@@ -23,7 +23,7 @@ def test_cli_renders_cjk_markdown_and_survives_resize_across_terminal_widths(tmp
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         drv = Driver(d, tmp_path, width=width)
@@ -48,7 +48,7 @@ def test_cli_rapid_interrupt_during_running_command_stays_clean(tmp_path, isolat
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         drv = Driver(d, tmp_path, width=90)
@@ -90,7 +90,7 @@ def test_trace_finds_headless_session_in_cwd_and_check_keeps_toplevel_flags(
     monkeypatch.chdir(tmp_path)
     srv = FakeResponses([[say("headless-done")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         session.set_trust(tmp_path, True)
         rc = cli.main(["run", "say hi"])

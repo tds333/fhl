@@ -17,7 +17,7 @@ def anthropic_session(tmp_path, url, monkeypatch, **cfg):
     monkeypatch.setenv("FH_ANTHROPIC_KEY", "sk-ant-test")
     cfg = {"model": "claude-opus-5-5", **cfg}
     return make_session(
-        tmp_path, url, provider="anthropic", api_key_env="FH_ANTHROPIC_KEY", pricing_per_token=None, **cfg
+        tmp_path, url, api_format="anthropic", api_key_env="FH_ANTHROPIC_KEY", pricing_per_token=None, **cfg
     )
 
 
@@ -206,7 +206,7 @@ def test_a_refusal_stops_the_run_and_nothing_from_it_is_kept_or_run(tmp_path, mo
 def test_anthropic_without_a_key_says_which_variable_to_set(tmp_path, monkeypatch):
     monkeypatch.delenv("FH_ANTHROPIC_KEY", raising=False)
     h = make_session(
-        tmp_path, "http://127.0.0.1:1", provider="anthropic", model="claude-opus-5-5", api_key_env="FH_ANTHROPIC_KEY"
+        tmp_path, "http://127.0.0.1:1", api_format="anthropic", model="claude-opus-5-5", api_key_env="FH_ANTHROPIC_KEY"
     )
     assert load_runtime(h).Agent(h).run() == 1
     assert "FH_ANTHROPIC_KEY" in meta(h)["finish_summary"]
@@ -445,7 +445,7 @@ def test_responses_and_chat_repair_tool_calls_without_a_result():
 # ---- OpenAI-compatible Chat Completions ------------------------------------------------------------------------- #
 def chat_session(tmp_path, url, **cfg):
     cfg = {"model": "some/model", "pricing_per_token": None, **cfg}
-    return make_session(tmp_path, url + "/v1", provider="openai-chat", **cfg)
+    return make_session(tmp_path, url + "/v1", api_format="openai-chat", **cfg)
 
 
 def test_chat_loop_streams_tool_calls_and_keeps_reasoning_out_of_requests(tmp_path):
@@ -537,19 +537,19 @@ def test_chat_transcript_helpers():
 
 # ---- sessions -------------------------------------------------------------------------------------------------- #
 def test_sessions_take_defaults_from_their_provider(tmp_path):
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("model", "gpt-6.1-sol")  # set for the default provider
     fhl_config.save_setting("reasoning_effort", "medium")
     cfg = json.loads(
         (
-            session.create(tmp_path, interactive=True, overrides={"provider": "anthropic"}) / "session_config.json"
+            session.create(tmp_path, interactive=True, overrides={"api_format": "anthropic"}) / "session_config.json"
         ).read_text()
     )
-    assert cfg["provider"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
+    assert cfg["api_format"] == "anthropic" and cfg["model"] == "claude-opus-5-5"
     assert cfg["api_base"] == "https://api.anthropic.com" and cfg["api_key_env"] == "ANTHROPIC_API_KEY"
     assert cfg["context_window"] == 1000000 and cfg["reasoning_effort"] == "medium"
     plain = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
-    assert plain["provider"] == "openai-responses" and plain["model"] == "gpt-6.1-sol"
+    assert plain["api_format"] == "openai-responses" and plain["model"] == "gpt-6.1-sol"
 
 
 # ---- one gateway, two APIs: /model between GPT and Claude --------------------------------------------------------- #
@@ -754,7 +754,7 @@ def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
     assert cli.main(["login", "deepseek"]) == 0
     assert "New sessions use DeepSeek" in capsys.readouterr().out
     cfg = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
-    assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
+    assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
     assert cfg["api_key_env"] == "DEEPSEEK_API_KEY" and cfg["model"] == "deepseek-v4-pro"
     assert cfg["context_window"] == 1048576
 
@@ -855,7 +855,7 @@ def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):
     fhl_config.save_setting("gateway", {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "GW_KEY"})
     fhl_config.save_setting("model", "gw-gpt-6-astra")
     gpt = json.loads((session.create(tmp_path, interactive=True) / "session_config.json").read_text())
-    assert (gpt["provider"], gpt["api_base"], gpt["api_key_env"], gpt["auth"]) == (
+    assert (gpt["api_format"], gpt["api_base"], gpt["api_key_env"], gpt["auth"]) == (
         "openai-responses",
         "http://127.0.0.1:4000/v1",
         "GW_KEY",
@@ -867,7 +867,7 @@ def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):
             / "session_config.json"
         ).read_text()
     )
-    assert (claude["provider"], claude["api_base"], claude["model"]) == (
+    assert (claude["api_format"], claude["api_base"], claude["model"]) == (
         "anthropic",
         "http://127.0.0.1:4000",
         "my-gateway-claude-opus-5-5",
@@ -879,7 +879,7 @@ def test_the_gateway_setting_picks_the_api_from_the_model_name(tmp_path):
             / "session_config.json"
         ).read_text()
     )
-    assert (gemini["provider"], gemini["api_base"]) == ("openai-chat", "http://127.0.0.1:4000/v1")
+    assert (gemini["api_format"], gemini["api_base"]) == ("openai-chat", "http://127.0.0.1:4000/v1")
     fhl_config.save_setting(
         "gateway", {"api_base": "http://127.0.0.1:4000/v1", "api_key_env": "GW_KEY", "accounts": {"gw-": "team-a"}}
     )
@@ -926,7 +926,7 @@ def test_model_switches_a_live_session_from_gpt_to_claude_and_back(tmp_path, mon
     assert "Claude here." in json.dumps(back["input"]) and "converted to the OpenAI Responses API format" in json.dumps(
         back["input"]
     )
-    assert json.loads((d / "session_config.json").read_text())["provider"] == "openai-responses"
+    assert json.loads((d / "session_config.json").read_text())["api_format"] == "openai-responses"
     assert fhl_config.load_settings()["model"] == "gpt-6-astra" and "Claude here." in drv.out
 
 
@@ -1036,7 +1036,7 @@ def test_cancel_cuts_websocket_during_handshake(tmp_path, monkeypatch):
             json.dumps(
                 {
                     "model": "gpt-6-astra",
-                    "provider": "openai-responses",
+                    "api_format": "openai-responses",
                     "api_base": f"http://127.0.0.1:{port}/v1",
                     "auth": "api_key",
                     "workdir": str(tmp_path),

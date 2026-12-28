@@ -188,7 +188,7 @@ def test_strict_gateway_accepts_images_and_continue_after_restart(tmp_path, bloc
     edit = {"tool_calls": [("bash", {"command": edit_command(additions)})]}
     srv = FakeChat(([edit] if edited else []) + [strict] * 5)
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", model="deepseek-v4-pro", auth="none", max_turns=5)
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", model="deepseek-v4-pro", auth="none", max_turns=5)
         mod = load_runtime(h)
         agent = mod.Agent(h)
         agent.start()
@@ -220,7 +220,7 @@ def test_strict_gateway_accepts_images_and_continue_after_restart(tmp_path, bloc
 def test_rejected_image_data_is_removed_even_when_transcript_uses_another_shape(tmp_path, block):
     srv = FakeChat([("error", 422, {"error": {"message": "invalid image data"}}), {"content": "recovered"}])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", model="fake", auth="none")
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", model="fake", auth="none")
         agent = load_runtime(h).Agent(h)
         agent.start()
         agent.items.extend(messages(copy.deepcopy(block)))
@@ -251,7 +251,7 @@ def test_422_content_schema_rejection_reverts_only_a_pending_edit(tmp_path, reje
     srv = FakeChat([edit, error, {"content": "recovered"}])
     try:
         h = make_session(
-            tmp_path, srv.url, provider="openai-chat", model="fake", auth="none", max_turns=1 if resumed else 5
+            tmp_path, srv.url, api_format="openai-chat", model="fake", auth="none", max_turns=1 if resumed else 5
         )
         mod = load_runtime(h)
         agent = mod.Agent(h)
@@ -281,7 +281,7 @@ def test_422_missing_tool_call_id_restores_last_accepted_transcript(tmp_path):
     error = ("error", 422, {"error": {"message": rejection}})
     srv = FakeChat([edit, error, {"content": "recovered"}])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", model="fake", auth="none", max_turns=5)
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", model="fake", auth="none", max_turns=5)
         assert load_runtime(h).Agent(h).run() == 0
     finally:
         srv.close()
@@ -309,7 +309,7 @@ def test_422_recovery_is_bounded_and_unrelated_errors_do_not_revert(tmp_path, me
     error = ("error", 422, {"error": {"message": message}})
     srv = FakeChat([edit, error, error, error])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", model="fake", auth="none", max_turns=5)
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", model="fake", auth="none", max_turns=5)
         assert load_runtime(h).Agent(h).run() == 1
     finally:
         srv.close()
@@ -327,7 +327,7 @@ def test_a_schema_error_naming_image_url_is_not_an_image_rejection(tmp_path):
     error = ("error", 422, {"error": {"message": message}})
     srv = FakeChat([error, error, error])
     try:
-        h = make_session(tmp_path, srv.url, provider="openai-chat", model="fake", auth="none", max_turns=5)
+        h = make_session(tmp_path, srv.url, api_format="openai-chat", model="fake", auth="none", max_turns=5)
         agent = load_runtime(h).Agent(h)
         agent.start()
         agent.items.extend(messages(NATIVE))

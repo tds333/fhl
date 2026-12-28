@@ -99,7 +99,7 @@ def test_relative_image_paths_fall_back_to_the_process_cwd(tmp_path, monkeypatch
     agent = SimpleNamespace(
         h=tmp_path,
         items=items,
-        cfg={"model": "claude-opus-5-5", "provider": "anthropic"},
+        cfg={"model": "claude-opus-5-5", "api_format": "anthropic"},
         prompt="test",
         tools=[],
         provider=SimpleNamespace(name="anthropic"),
@@ -240,7 +240,7 @@ def test_strict_gateway_accepts_snapshots_without_embedding_bytes_in_history(
         h = make_session(
             tmp_path,
             srv.url,
-            provider="anthropic",
+            api_format="anthropic",
             model="claude-opus-5-5",
             api_key_env="FH_ANTHROPIC_KEY",
             max_turns=5,
@@ -284,7 +284,7 @@ def test_image_rejection_is_stripped_and_retried(tmp_path, monkeypatch, status, 
         h = make_session(
             tmp_path,
             srv.url,
-            provider="anthropic",
+            api_format="anthropic",
             model="claude-opus-5-5",
             api_key_env="FH_ANTHROPIC_KEY",
             max_turns=5,
@@ -321,7 +321,7 @@ def test_recovery_does_not_loop_or_strip_images_for_unrelated_422(tmp_path, monk
         h = make_session(
             tmp_path,
             srv.url,
-            provider="anthropic",
+            api_format="anthropic",
             model="claude-opus-5-5",
             api_key_env="FH_ANTHROPIC_KEY",
             max_turns=5,

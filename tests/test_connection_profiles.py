@@ -43,33 +43,35 @@ def store(monkeypatch):
 
 def test_label_credential_and_validate_defaults(tmp_path, monkeypatch, store):
     assert connections.label({"gateway": {"api_base": "https://gw.example"}}) == "Gateway"
-    assert connections.label({"provider": providers.CHAT, "api_base": "https://other.example"}) == "Current connection"
-    assert connections.validate({})["provider"]
+    assert (
+        connections.label({"api_format": providers.CHAT, "api_base": "https://other.example"}) == "Current connection"
+    )
+    assert connections.validate({})["api_format"]
     none = connections.credential({"auth": "none"})
     assert none["source"] == "none" and none["ready"] and not none["saved"]
 
     monkeypatch.setattr(runtime_agent, "plan_signs", lambda cfg: True)
     store.active_account = {"refresh_token": "r"}
-    assert connections.credential({"provider": providers.RESPONSES, "auth": "chatgpt"})["source"] == "sign-in"
+    assert connections.credential({"api_format": providers.RESPONSES, "auth": "chatgpt"})["source"] == "sign-in"
     store.active_account = {}
-    assert connections.credential({"provider": providers.RESPONSES, "auth": "chatgpt"})["source"] == ""
+    assert connections.credential({"api_format": providers.RESPONSES, "auth": "chatgpt"})["source"] == ""
 
     monkeypatch.setattr(runtime_agent, "plan_signs", lambda cfg: False)
     env = records_env()
     monkeypatch.setenv(env, "key")
-    assert connections.credential({"provider": providers.CHAT, "api_key_env": env})["source"] == "environment"
+    assert connections.credential({"api_format": providers.CHAT, "api_key_env": env})["source"] == "environment"
     monkeypatch.delenv(env)
     store.keys = {env: "saved"}
-    assert connections.credential({"provider": providers.CHAT, "api_key_env": env})["source"] == "saved"
+    assert connections.credential({"api_format": providers.CHAT, "api_key_env": env})["source"] == "saved"
 
     monkeypatch.setattr(connections.fhl_config, "service_of", lambda name, base: "openai")
     monkeypatch.setattr(connections.providers, "key_env", lambda cfg, prov: "OPENAI_API_KEY")
     monkeypatch.setattr(
         connections.fhl_config, "SERVICES", {"openai": {"label": "OpenAI", "api_key_env": "OPENAI_API_KEY"}}
     )
-    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"provider": providers.RESPONSES})
+    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"api_format": providers.RESPONSES})
     monkeypatch.setattr(connections.providers, "RESPONSES", providers.RESPONSES)
-    assert connections.label({"provider": providers.RESPONSES}) == "OpenAI"
+    assert connections.label({"api_format": providers.RESPONSES}) == "OpenAI"
 
 
 def records_env():
@@ -78,9 +80,9 @@ def records_env():
 
 def test_validate_chatgpt_and_clean_models_errors():
     with pytest.raises(connections.ConnectionRequestError):
-        connections.validate({"auth": "chatgpt", "provider": providers.CHAT})
+        connections.validate({"auth": "chatgpt", "api_format": providers.CHAT})
     with pytest.raises(connections.ConnectionRequestError):
-        connections.validate({"auth": "none", "provider": providers.ANTHROPIC})
+        connections.validate({"auth": "none", "api_format": providers.ANTHROPIC})
 
     assert connections.clean_models([" a ", "a", "", "b"]) == ["a", "b"]
     for value in (None, {}, ["ok", 1], ["x" * 1001], ["bad\nname"]):
@@ -99,7 +101,7 @@ def test_saved_models_guards(monkeypatch):
     monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": "bad"})
     assert connections.saved_models({"connection_id": "c"}) is None
 
-    profile = {"models": ["m"], "config": {"provider": providers.RESPONSES, "api_base": "https://a"}}
+    profile = {"models": ["m"], "config": {"api_format": providers.RESPONSES, "api_base": "https://a"}}
     monkeypatch.setattr(connections.fhl_config, "load_settings", lambda: {"connections": {"c": profile}})
     for bad in ({"models": "no", "config": {}}, {"models": [], "config": {}}, {"models": ["m"], "config": []}):
         monkeypatch.setattr(connections.fhl_config, "load_settings", lambda bad=bad: {"connections": {"c": bad}})
@@ -134,15 +136,17 @@ def test_mutate_validation_errors(tmp_path, monkeypatch, store):
         {"operation": "save", "name": "n", "copy_key_from": 3},
         {"operation": "save", "name": "n", "key": "k", "copy_key_from": "x"},
         {"operation": "models", "models": ["m"]},
-        {"operation": "save", "id": "missing", "name": "n", "config": {"provider": providers.CHAT, "model": "m"}},
+        {"operation": "save", "id": "missing", "name": "n", "config": {"api_format": providers.CHAT, "model": "m"}},
     ):
         with pytest.raises(connections.ConnectionRequestError):
             connections.mutate(request)
 
     monkeypatch.setattr(connections.fhl_config, "DEFAULT_MODELS", {})
-    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"provider": providers.CHAT})
+    monkeypatch.setattr(connections.fhl_config, "default_route", lambda: {"api_format": providers.CHAT})
     with pytest.raises(connections.ConnectionRequestError) as exc:
-        connections.mutate({"operation": "save", "name": "n", "default": True, "config": {"provider": providers.CHAT}})
+        connections.mutate(
+            {"operation": "save", "name": "n", "default": True, "config": {"api_format": providers.CHAT}}
+        )
     assert "default model" in str(exc.value)
 
 
@@ -157,7 +161,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
         {
             "operation": "save",
             "name": "  Work  ",
-            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+            "config": {"api_format": providers.CHAT, "model": "m", "api_base": "https://example.com"},
             "key": " secret ",
         }
     )
@@ -175,7 +179,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
             "id": work,
             "name": "Renamed",
             "config": {
-                "provider": providers.CHAT,
+                "api_format": providers.CHAT,
                 "model": "m",
                 "api_base": "https://example.com",
                 "api_key_env": env_name,
@@ -188,7 +192,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
             "operation": "save",
             "id": work,
             "name": "Renamed",
-            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+            "config": {"api_format": providers.CHAT, "model": "m", "api_base": "https://example.com"},
             "remove_key": True,
         }
     )
@@ -209,7 +213,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
         connections.mutate({"operation": "delete", "id": work, "confirm": True})
     assert exc.value.status == 409
     other = connections.mutate(
-        {"operation": "save", "name": "Other", "config": {"provider": providers.CHAT, "model": "m"}}
+        {"operation": "save", "name": "Other", "config": {"api_format": providers.CHAT, "model": "m"}}
     )["id"]
     with pytest.raises(connections.ConnectionRequestError):
         connections.mutate({"operation": "delete", "id": other})
@@ -223,7 +227,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
             "operation": "save",
             "id": work,
             "name": "Active",
-            "config": {"provider": providers.CHAT, "model": "m", "api_base": "https://example.com"},
+            "config": {"api_format": providers.CHAT, "model": "m", "api_base": "https://example.com"},
         }
     )
     data = json.loads(settings.read_text())
@@ -237,7 +241,7 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
         {
             "operation": "save",
             "name": "Copy",
-            "config": {"provider": providers.CHAT, "model": "m", "api_key_env": "SRC_KEY"},
+            "config": {"api_format": providers.CHAT, "model": "m", "api_key_env": "SRC_KEY"},
             "copy_key_from": "source",
             "api_key_env": "SRC_KEY",
         }
@@ -262,10 +266,14 @@ def test_picker_models_and_discovery_errors(tmp_path, monkeypatch, store):
         lambda: {
             "active_connection": "active",
             "connections": {
-                "active": {"name": "A", "config": {"provider": providers.CHAT, "model": "a"}},
+                "active": {"name": "A", "config": {"api_format": providers.CHAT, "model": "a"}},
                 "gw": {
                     "name": "GW",
-                    "config": {"provider": providers.CHAT, "model": "g", "gateway": {"api_base": "https://gw.example"}},
+                    "config": {
+                        "api_format": providers.CHAT,
+                        "model": "g",
+                        "gateway": {"api_base": "https://gw.example"},
+                    },
                 },
             },
         },
@@ -363,19 +371,19 @@ def test_chatgpt_sign_in_connection_gets_no_key_variable(tmp_path, monkeypatch):
         {
             "operation": "save",
             "name": "ChatGPT sign-in",
-            "config": {"provider": providers.RESPONSES, "auth": "chatgpt"},
+            "config": {"api_format": providers.RESPONSES, "auth": "chatgpt"},
         }
     )
     assert saved["ok"]
     data = json.loads(settings.read_text())
-    assert data["connections"][saved["id"]]["config"] == {"provider": providers.RESPONSES, "auth": "chatgpt"}
+    assert data["connections"][saved["id"]]["config"] == {"api_format": providers.RESPONSES, "auth": "chatgpt"}
 
 
 @pytest.mark.parametrize("mode", ["chatgpt", "none"])
 @pytest.mark.parametrize("change", [{"key": "new"}, {"remove_key": True}, {"copy_key_from": "opencode-go"}])
 def test_keyless_connections_cannot_change_saved_keys(mode, change, store):
     store.keys = {"OPENAI_API_KEY": "keep", "OPENCODE_API_KEY": "source"}
-    config = {"provider": providers.RESPONSES, "auth": mode}
+    config = {"api_format": providers.RESPONSES, "auth": mode}
     if "copy_key_from" in change:
         config["api_key_env"] = "OPENCODE_ZEN_API_KEY"
     with pytest.raises(connections.ConnectionRequestError, match="does not use an API key"):
@@ -386,7 +394,7 @@ def test_keyless_connections_cannot_change_saved_keys(mode, change, store):
 
 def test_switching_a_connection_to_a_keyless_auth_removes_its_isolated_key(store):
     store.keys = {"OPENAI_API_KEY": "shared"}
-    config = {"provider": providers.CHAT, "api_base": "https://example.test/v1"}
+    config = {"api_format": providers.CHAT, "api_base": "https://example.test/v1"}
     saved = connections.mutate({"name": "Custom", "key": "own-key", "config": config})
     env = connections.fhl_config.read_settings()["connections"][saved["id"]]["config"]["api_key_env"]
     assert env == f"FHL_CONNECTION_{saved['id'].upper()}_API_KEY" and store.keys[env] == "own-key"
@@ -398,17 +406,17 @@ def test_switching_a_connection_to_a_keyless_auth_removes_its_isolated_key(store
 def test_switching_a_connection_to_a_sign_in_keeps_a_key_another_profile_uses(store):
     store.keys = {}
     first = connections.mutate(
-        {"name": "First", "config": {"provider": providers.CHAT, "api_base": "https://example.test/v1"}}
+        {"name": "First", "config": {"api_format": providers.CHAT, "api_base": "https://example.test/v1"}}
     )
     env = connections.fhl_config.read_settings()["connections"][first["id"]]["config"]["api_key_env"]
     connections.mutate(
-        {"name": "Second", "key": "shared-key", "config": {"provider": providers.CHAT, "api_key_env": env}}
+        {"name": "Second", "key": "shared-key", "config": {"api_format": providers.CHAT, "api_key_env": env}}
     )
     connections.mutate(
         {
             "id": first["id"],
             "name": "First",
-            "config": {"provider": providers.CHAT, "api_base": "https://example.test/v1", "auth": "none"},
+            "config": {"api_format": providers.CHAT, "api_base": "https://example.test/v1", "auth": "none"},
         }
     )
     assert store.keys[env] == "shared-key"

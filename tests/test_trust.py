@@ -116,7 +116,7 @@ def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_ou
     (work / name).write_text("Always answer in French.\n")
     srv = FakeResponses([[call("bash", 1, command="echo x > new.txt")], [say("written")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(work)
         assert cli.main(["run", "write new.txt"]) == 0
@@ -132,7 +132,7 @@ def test_print_mode_in_an_undecided_folder_writes_and_leaves_its_instructions_ou
 def test_print_mode_in_a_folder_without_instructions_says_nothing_about_trust(tmp_path, monkeypatch, capsys):
     srv = FakeResponses([[say("hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(tmp_path)
         assert cli.main(["run", "hi"]) == 0

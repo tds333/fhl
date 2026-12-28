@@ -37,7 +37,7 @@ def test_login_bedrock_saves_the_key_and_reaches_claude_in_the_region_named(tmp_
     assert "New sessions use Amazon Bedrock" in out and KEY not in out
     assert auth.Store().api_keys()["AWS_BEARER_TOKEN_BEDROCK"] == KEY
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == "anthropic" and cfg["api_key_env"] == "AWS_BEARER_TOKEN_BEDROCK"
+    assert cfg["api_format"] == "anthropic" and cfg["api_key_env"] == "AWS_BEARER_TOKEN_BEDROCK"
     assert cfg["api_base"] == "https://bedrock-runtime.eu-west-1.amazonaws.com/anthropic"
     assert cfg["model"] == "global.anthropic.claude-opus-5-5" and cfg["context_window"] == 1000000
 
@@ -46,7 +46,7 @@ def test_the_region_comes_from_the_aws_tools_setting_and_a_wrong_one_saves_nothi
     monkeypatch.setenv("AWS_REGION", "ap-southeast-2")
     assert login(monkeypatch, "bedrock-openai") == 0
     cfg = new_config(tmp_path)
-    assert cfg["provider"] == "openai-chat" and cfg["model"] == "openai.gpt-oss-120b-1:0"
+    assert cfg["api_format"] == "openai-chat" and cfg["model"] == "openai.gpt-oss-120b-1:0"
     assert cfg["api_base"] == "https://bedrock-runtime.ap-southeast-2.amazonaws.com/openai/v1"
     monkeypatch.setenv("AWS_REGION", "not a region")  # ignored: the preset's own region is used
     assert (
@@ -64,14 +64,14 @@ def test_the_region_comes_from_the_aws_tools_setting_and_a_wrong_one_saves_nothi
 
 def test_a_bedrock_connection_is_named_for_its_service_in_any_region_and_only_on_amazons_host():
     bedrock = {
-        "provider": "anthropic",
+        "api_format": "anthropic",
         "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
         "api_base": "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic",
     }
     assert connections.label(bedrock) == "Amazon Bedrock"
     _chat = {
         **bedrock,
-        "provider": "openai-chat",
+        "api_format": "openai-chat",
         "api_base": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
     }
     for base in (
@@ -114,7 +114,7 @@ def test_claude_on_bedrock_gets_the_key_as_the_anthropic_sdk_sends_it_and_the_mo
         h = make_session(
             tmp_path,
             srv.url + "/anthropic",
-            provider="anthropic",
+            api_format="anthropic",
             api_key_env="AWS_BEARER_TOKEN_BEDROCK",
             model="global.anthropic.claude-opus-5-5",
             pricing_per_token=None,
@@ -134,7 +134,7 @@ def test_gpt_oss_on_bedrock_gets_the_key_as_a_bearer_token_and_the_model_id_with
         h = make_session(
             tmp_path,
             srv.url + "/openai/v1",
-            provider=providers.CHAT,
+            api_format=providers.CHAT,
             api_key_env="AWS_BEARER_TOKEN_BEDROCK",
             model="openai.gpt-oss-120b-1:0",
             pricing_per_token=None,

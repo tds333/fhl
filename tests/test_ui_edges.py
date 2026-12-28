@@ -856,7 +856,7 @@ def test_send_stopped_session_busy_errors_and_status_branches(tmp_path, monkeypa
 def test_interactive_credentials_command_copy_start_over_fork_adopt(tmp_path, monkeypatch):
     obj: Any = object.__new__(ui.Interactive)
     obj.agent = SimpleNamespace(
-        cfg={"provider": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"},
+        cfg={"api_format": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"},
         meta={"auth": "api_key"},
     )
     monkeypatch.setattr(
@@ -932,7 +932,7 @@ def test_interactive_credentials_command_copy_start_over_fork_adopt(tmp_path, mo
 
 def test_models_fetch_warm_diff_and_misc_helpers(tmp_path, monkeypatch):
     obj: Any = object.__new__(ui.Interactive)
-    obj.agent = SimpleNamespace(cfg={"provider": providers.RESPONSES, "api_base": "https://x", "model": "m"})
+    obj.agent = SimpleNamespace(cfg={"api_format": providers.RESPONSES, "api_base": "https://x", "model": "m"})
     obj.model_cache = {}
     monkeypatch.setattr(ui.connections, "saved_models", lambda cfg: ["saved"])
     assert ui.Interactive.models(obj) == ["saved"]
@@ -956,7 +956,7 @@ def test_models_fetch_warm_diff_and_misc_helpers(tmp_path, monkeypatch):
     assert ui.Interactive.models(obj) == ["listed"]
 
     # warm_models swallows a failed background fetch.
-    cfg = {"provider": providers.RESPONSES, "api_base": "https://warm"}
+    cfg = {"api_format": providers.RESPONSES, "api_base": "https://warm"}
     monkeypatch.setattr(ui, "WARM", True)
     monkeypatch.setattr(ui.threading, "Thread", lambda target, name, daemon: SimpleNamespace(start=target))
     monkeypatch.setattr(ui, "list_models", lambda c: (_ for _ in ()).throw(RuntimeError("offline")))
@@ -972,23 +972,23 @@ def test_models_fetch_warm_diff_and_misc_helpers(tmp_path, monkeypatch):
         "refresh_models",
         lambda *a, **k: [{"slug": "a", "visibility": "list"}, {"slug": "b", "visibility": "hidden"}, {"x": 1}],
     )
-    signin = {"provider": "openai-responses", "api_base": "https://api.openai.com/v1"}
+    signin = {"api_format": "openai-responses", "api_base": "https://api.openai.com/v1"}
     assert ui._fetch_models(signin) == ["a"]
 
     monkeypatch.setattr(ui.providers, "request_key", lambda env: "")
     with pytest.raises(ui.connections.DiscoveryGuidance):
-        ui._fetch_models({"provider": "anthropic", "api_base": "https://api.anthropic.com", "api_key_env": "K"})
+        ui._fetch_models({"api_format": "anthropic", "api_base": "https://api.anthropic.com", "api_key_env": "K"})
     monkeypatch.setattr(ui.providers, "request_key", lambda env: "key")
     monkeypatch.setattr(ui.fhl_config, "refresh_models", lambda *a, **k: [{"slug": "claude"}])
-    assert ui._fetch_models({"provider": "anthropic", "api_base": "https://api.anthropic.com", "api_key_env": "K"}) == [
-        "claude"
-    ]
+    assert ui._fetch_models(
+        {"api_format": "anthropic", "api_base": "https://api.anthropic.com", "api_key_env": "K"}
+    ) == ["claude"]
     monkeypatch.setattr(ui.auth, "list_models", lambda key, base: [{"slug": "generic"}])
     assert ui._fetch_models(
-        {"provider": "openai-chat", "api_base": "https://gw/v1", "api_key_env": "K", "auth": "api_key"}
+        {"api_format": "openai-chat", "api_base": "https://gw/v1", "api_key_env": "K", "auth": "api_key"}
     ) == ["generic"]
     monkeypatch.setattr(ui.providers, "request_key", lambda env: "")
-    assert ui._fetch_models({"provider": "custom", "api_base": "https://x", "auth": "api_key"}) == []
+    assert ui._fetch_models({"api_format": "custom", "api_base": "https://x", "auth": "api_key"}) == []
 
     # diff_view truncates a long diff and adds the remaining-lines note.
     diff = "diff --git a/f b/f\n" + "".join(f"+line{i}\n" for i in range(ui.DIFF_LINES + 5))
@@ -1432,7 +1432,7 @@ def test_choose_provider_updates_overrides(tmp_path, monkeypatch):
     from fhl import connections
 
     obj, _calls = make_ui(tmp_path, monkeypatch)
-    items = [{"id": "one", "name": "One", "config": {"provider": providers.RESPONSES, "model": "m"}}]
+    items = [{"id": "one", "name": "One", "config": {"api_format": providers.RESPONSES, "model": "m"}}]
     monkeypatch.setattr(connections, "overview", lambda: {"active": "one", "items": items})
     monkeypatch.setattr(connections, "mutate", lambda request: {"ok": True})
     monkeypatch.setattr(connections, "credential", lambda cfg: {"ready": True})
@@ -1441,7 +1441,7 @@ def test_choose_provider_updates_overrides(tmp_path, monkeypatch):
         ui.fhl_config,
         "new_config",
         lambda cwd, interactive=True: {
-            "provider": providers.RESPONSES,
+            "api_format": providers.RESPONSES,
             "model": "m2",
             "connection_id": "one",
             "connection_settings": None,
@@ -1503,7 +1503,7 @@ def test_command_model_route_without_existing_items(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "model_changes", lambda cfg, model: {})
     monkeypatch.setattr(config, "model_efforts", lambda cfg: [])
     monkeypatch.setattr(
-        config, "gateway_route", lambda model, gw: {"provider": providers.CHAT, "api_base": "https://x"}
+        config, "gateway_route", lambda model, gw: {"api_format": providers.CHAT, "api_base": "https://x"}
     )
     state.cfg["gateway"] = {"api_base": "https://gw"}
     state.items = []

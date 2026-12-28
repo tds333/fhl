@@ -22,7 +22,7 @@ def test_terminal_session_end_follows_the_session_being_left(tmp_path, monkeypat
     monkeypatch.setattr(ui.hooks, "run_event", record)
     srv = FakeResponses([[say("Hello.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         first = session.create(tmp_path, interactive=True)
         drv = Driver(first, tmp_path)

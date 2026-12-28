@@ -12,7 +12,7 @@ KIMI = "https://api.moonshot.ai/v1"
 
 def use_kimi(model="kimi-k3.1-pro", effort=None):
     for key, value in {
-        "provider": "openai-chat",
+        "api_format": "openai-chat",
         "api_base": KIMI,
         "api_key_env": "MOONSHOT_API_KEY",
         "model": model,
@@ -209,7 +209,7 @@ def test_mistral_medium_2604_cli_rejects_unsupported_efforts(tmp_path, monkeypat
 
 
 def test_mistral_small_2603_defaults_fit_without_changing_other_services(tmp_path):
-    overrides = {"provider": "openai-chat", "api_base": "https://api.mistral.ai/v1", "model": "mistral-small-2603"}
+    overrides = {"api_format": "openai-chat", "api_base": "https://api.mistral.ai/v1", "model": "mistral-small-2603"}
     cfg = fhl_config.new_config(tmp_path, interactive=False, overrides=overrides)
     assert cfg["reasoning_effort"] == "high"
     cfg = fhl_config.new_config(tmp_path, interactive=False, overrides={**overrides, "reasoning_effort": "none"})

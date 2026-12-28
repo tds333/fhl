@@ -71,7 +71,7 @@ def back(drv):
 
 def started(tmp_path, script, **settings):
     srv = FakeResponses(script)
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", srv.url)
     for k, v in settings.items():
         fhl_config.save_setting(k, v)
@@ -234,7 +234,7 @@ def test_your_own_long_command_folds_above_as_it_runs_and_stays_folded():
 def test_bang_command_shows_its_output_while_it_runs_and_only_once(tmp_path):
     srv = FakeResponses([[say("Seen.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         (tmp_path / "alpha.txt").write_text("FIRST-OUT\n", encoding="utf-8")
@@ -383,7 +383,7 @@ def test_a_refused_connection_to_this_machine_is_said_soon_with_what_to_start(tm
         tmp_path,
         interactive=True,
         overrides={
-            "provider": "openai-chat",
+            "api_format": "openai-chat",
             "api_base": f"http://127.0.0.1:{port}/v1",
             "model": "m",
             "api_key_env": None,
@@ -604,7 +604,7 @@ def test_status_names_the_key_in_use_the_way_the_credentials_list_does(tmp_path,
         tmp_path,
         interactive=True,
         overrides={
-            "provider": "anthropic",
+            "api_format": "anthropic",
             "api_base": "http://127.0.0.1:4000",
             "api_key_env": "GATEWAY_KEY",
             "model": "claude-haiku-4-5",
@@ -796,7 +796,7 @@ def test_the_history_puts_this_folders_messages_first(tmp_path):
 def test_the_headless_summary_is_one_line_the_terminal_wraps(tmp_path):
     srv = FakeResponses([[say("done")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=False)
         buf = io.StringIO()
@@ -1187,7 +1187,7 @@ def test_resume_lists_this_folder_then_every_folder_and_renames_and_deletes(tmp_
     other.mkdir()
     srv = FakeResponses([[say("there")], [say("here")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         elsewhere = Driver(session.create(other, interactive=True), other)
         elsewhere.turn("in the other folder")
@@ -1318,7 +1318,7 @@ def test_leaving_says_the_tokens_and_the_cost(tmp_path):
 def test_the_model_list_is_kept_and_fetched_again_behind_it_when_old(monkeypatch):
     calls = []
     monkeypatch.setattr(ui, "_fetch_models", lambda cfg: calls.append(1) or [f"m{len(calls)}"])
-    cfg = {"provider": "openai-responses", "api_base": "https://example.test/v1", "api_key_env": "K"}
+    cfg = {"api_format": "openai-responses", "api_base": "https://example.test/v1", "api_key_env": "K"}
     assert ui.models_now(cfg) == ["m1"] and ui.models_now(cfg) == ["m1"] and len(calls) == 1
     ui.warm_models(cfg)  # off in tests unless asked for
     monkeypatch.setattr(ui, "WARM", True)

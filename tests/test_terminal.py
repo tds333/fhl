@@ -682,7 +682,7 @@ def test_a_first_start_without_credentials_offers_the_ways_to_sign_in_and_takes_
     assert stat.S_IMODE((isolated_home / "auth.json").stat().st_mode) == 0o600
     assert "Anthropic API key saved in" in drv.out and "New sessions use Anthropic" in drv.out
     cfg = drv.app.agent.cfg  # the session that had no key gave way to one that has
-    assert cfg["provider"] == "anthropic" and fhl_config.credentials_problem(cfg) is None
+    assert cfg["api_format"] == "anthropic" and fhl_config.credentials_problem(cfg) is None
     assert cfg["project_instructions"] is False  # an untrusted folder stays untrusted
     assert drv.app.dir != first and not first.exists()
     drv.quit()
@@ -704,7 +704,7 @@ def test_a_first_start_can_pick_a_service_like_deepseek_and_the_session_uses_it(
     drv.back()
     assert providers.api_key("DEEPSEEK_API_KEY") == "sk-deepseek-never-shown"
     cfg = drv.app.agent.cfg  # no second question: it was picked by name
-    assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
+    assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://api.deepseek.com/v1"
     assert cfg["model"] == fhl_config.SERVICES["deepseek"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "This session now uses" in drv.out and "sk-deepseek-never-shown" not in drv.out
     drv.quit()
@@ -722,7 +722,7 @@ def test_a_first_start_can_pick_aimlapi_and_the_session_uses_it(tmp_path, isolat
     drv.back()
     assert providers.api_key("AIMLAPI_API_KEY") == "aimlapi-key-never-shown"
     cfg = drv.app.agent.cfg
-    assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://api.aimlapi.com/v1"
+    assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://api.aimlapi.com/v1"
     assert cfg["model"] == fhl_config.SERVICES["aimlapi"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "This session now uses" in drv.out and "aimlapi-key-never-shown" not in drv.out
     drv.quit()
@@ -740,7 +740,7 @@ def test_a_first_start_can_pick_opencode_go_and_the_session_uses_it(tmp_path, is
     drv.back()
     assert providers.api_key("OPENCODE_API_KEY") == "opencode-go-key-never-shown"
     cfg = drv.app.agent.cfg
-    assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/inference/go/openai/v1"
+    assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/inference/go/openai/v1"
     assert cfg["model"] == fhl_config.SERVICES["opencode-go"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "This session now uses" in drv.out and "opencode-go-key-never-shown" not in drv.out
     drv.quit()
@@ -763,7 +763,7 @@ def test_a_first_start_can_copy_the_opencode_go_key_for_opencode_zen(tmp_path, i
     assert providers.api_key("OPENCODE_ZEN_API_KEY") == "opencode-go-key-never-shown"
     assert providers.api_key("OPENCODE_API_KEY") == "opencode-go-key-never-shown"
     cfg = drv.app.agent.cfg
-    assert cfg["provider"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/zen/v1"
+    assert cfg["api_format"] == "openai-chat" and cfg["api_base"] == "https://opencode.ai/zen/v1"
     assert cfg["api_key_env"] == "OPENCODE_ZEN_API_KEY"
     assert cfg["model"] == fhl_config.SERVICES["opencode-zen"]["model"] and fhl_config.credentials_problem(cfg) is None
     assert "New sessions use OpenCode Zen." in drv.out
@@ -786,7 +786,7 @@ def test_a_first_start_can_pick_amazon_bedrock_and_name_its_region(tmp_path, iso
     drv.back()
     assert providers.api_key("AWS_BEARER_TOKEN_BEDROCK") == "bedrock-key-never-shown"
     cfg = drv.app.agent.cfg
-    assert cfg["provider"] == "anthropic" and cfg["model"] == "global.anthropic.claude-opus-5-5"
+    assert cfg["api_format"] == "anthropic" and cfg["model"] == "global.anthropic.claude-opus-5-5"
     assert cfg["api_base"] == "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic"
     assert "bedrock-key-never-shown" not in drv.out
     drv.quit()
@@ -808,7 +808,7 @@ def test_a_first_start_can_pick_azure_openai_and_name_its_resource_and_deploymen
     drv.back()
     assert providers.api_key("AZURE_OPENAI_API_KEY") == "azure-key-never-shown"
     cfg = drv.app.agent.cfg
-    assert cfg["provider"] == "openai-responses" and cfg["model"] == "prod-gpt"
+    assert cfg["api_format"] == "openai-responses" and cfg["model"] == "prod-gpt"
     assert cfg["api_base"] == "https://contoso-ai.openai.azure.com/openai/v1"
     assert "azure-key-never-shown" not in drv.out
     drv.quit()
@@ -876,8 +876,8 @@ def test_a_second_key_asks_before_it_changes_the_provider_of_new_sessions(tmp_pa
     drv.asked("Use Anthropic for new sessions?")
     drv.send("\x1b[B\r")  # No
     drv.back()
-    assert providers.api_key("ANTHROPIC_API_KEY") == "sk-ant-second" and "provider" not in fhl_config.load_settings()
-    assert drv.app.agent.cfg["provider"] == "openai-chat"
+    assert providers.api_key("ANTHROPIC_API_KEY") == "sk-ant-second" and "api_format" not in fhl_config.load_settings()
+    assert drv.app.agent.cfg["api_format"] == "openai-chat"
     assert drv.app.agent.cfg["api_key_env"] == "OPENCODE_API_KEY"
     drv.quit()
 
@@ -958,7 +958,7 @@ def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path
 def test_mcp_lists_the_servers_and_the_tools_of_the_one_picked(tmp_path, monkeypatch):
     script = tmp_path / "fake_mcp.py"
     script.write_text(STDIO_SERVER)
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", "http://127.0.0.1:9/v1")
     drv = Session(session.create(tmp_path, interactive=True), tmp_path)
     drv.back()
@@ -1004,7 +1004,7 @@ def test_diff_shows_what_the_files_changed_since_the_last_message(tmp_path):
         ]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(work, interactive=True), work)
         drv.send("/diff\r")
@@ -1037,7 +1037,7 @@ def test_copy_puts_the_models_last_reply_on_the_clipboard(tmp_path, monkeypatch)
     monkeypatch.setattr(tui, "copy_to_clipboard", lambda text, output: copied.append(text))  # not the real one
     srv = FakeResponses([[say("Let me look."), call("bash", 1, command="echo hi")], [say("The **answer** is 42.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         drv = Driver(session.create(tmp_path, interactive=True), tmp_path)
         drv.send("/copy\r")
@@ -1054,7 +1054,7 @@ def test_copy_puts_the_models_last_reply_on_the_clipboard(tmp_path, monkeypatch)
 def test_a_new_session_keeps_the_folders_trust_and_a_mistyped_command_is_not_sent_to_the_model(tmp_path):
     srv = FakeResponses([[say("never asked")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True, overrides={"project_instructions": False})
         drv = Driver(d, tmp_path)

@@ -1928,10 +1928,10 @@ class Anthropic:
         return self.usage(data)
 
 
-PROVIDERS = {RESPONSES: Responses, CHAT: Chat, ANTHROPIC: Anthropic}
+API_FORMATS = {RESPONSES: Responses, CHAT: Chat, ANTHROPIC: Anthropic}
 
 # ---- switching APIs mid-session (/model across Responses, Anthropic Messages and Chat Completions) ----------------- #
-FORMAT_NAMES = {RESPONSES: "OpenAI Responses", ANTHROPIC: "Anthropic Messages", CHAT: "Chat Completions"}
+API_FORMAT_NAMES = {RESPONSES: "OpenAI Responses", ANTHROPIC: "Anthropic Messages", CHAT: "Chat Completions"}
 _OTHER_URL_IMAGE = "[harness] an image that was not inline data was left out when the transcript changed format"
 _ANTHROPIC_TOOL_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
@@ -2187,7 +2187,7 @@ def chat_to_responses(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def convert(items: list[dict[str, Any]], src: str, dst: str) -> list[dict[str, Any]] | None:
     """*items* in the transcript format of *dst*, or None when *src* or *dst* is unknown."""
-    if src == dst and src in PROVIDERS:
+    if src == dst and src in API_FORMATS:
         return items
     to_resp = {RESPONSES: lambda x: x, ANTHROPIC: to_responses, CHAT: chat_to_responses}.get(src)
     from_resp = {RESPONSES: lambda x: x, ANTHROPIC: to_anthropic, CHAT: responses_to_chat}.get(dst)
@@ -2196,9 +2196,9 @@ def convert(items: list[dict[str, Any]], src: str, dst: str) -> list[dict[str, A
 
 def get(name: str | None) -> Any:
     try:
-        return PROVIDERS[name or RESPONSES]()
+        return API_FORMATS[name or RESPONSES]()
     except KeyError:
-        raise ValueError(f"unknown provider {name!r}; choose one of {', '.join(PROVIDERS)}") from None
+        raise ValueError(f"unknown API format {name!r}; choose one of {', '.join(API_FORMATS)}") from None
 
 
 def key_env(cfg: dict[str, Any], provider: Any) -> str | None:

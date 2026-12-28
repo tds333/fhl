@@ -33,7 +33,7 @@ def upstream(request, monkeypatch):
             empty,
             {"content": "Finished."},
             {"tool_calls": [("bash", {"command": "echo checked"})]},
-            {"provider": "openai-chat", "model": "gw-gemini-4-carbon"},
+            {"api_format": "openai-chat", "model": "gw-gemini-4-carbon"},
             "messages",
         )
     if case.startswith("responses"):
@@ -43,7 +43,7 @@ def upstream(request, monkeypatch):
             empty,
             [say("Finished.")],
             [call("bash", 1, command="echo checked")],
-            {"provider": "openai-responses"},
+            {"api_format": "openai-responses"},
             "input",
         )
     empty = [] if case == "anthropic-empty" else [thinking("Still thinking.", "sig")]
@@ -53,7 +53,7 @@ def upstream(request, monkeypatch):
         empty,
         [text("Finished.")],
         [tool_use("bash", 1, command="echo checked")],
-        {"provider": "anthropic", "model": "claude-opus-5-5", "auth": "api_key", "api_key_env": "FH_EMPTY_TEST_KEY"},
+        {"api_format": "anthropic", "model": "claude-opus-5-5", "auth": "api_key", "api_key_env": "FH_EMPTY_TEST_KEY"},
         "messages",
     )
 
@@ -119,7 +119,7 @@ def test_three_empty_replies_fail_instead_of_reporting_success(tmp_path, upstrea
 def test_another_tool_resets_the_empty_reply_count(tmp_path):
     srv = FakeChat([{}, {}, {"tool_calls": [("bash", {"command": "echo checked"})]}, {}, {}, {"content": "Finished."}])
     try:
-        h, agent = agent_for(tmp_path, srv, {"provider": "openai-chat"})
+        h, agent = agent_for(tmp_path, srv, {"api_format": "openai-chat"})
         assert agent.run() == 0
     finally:
         srv.close()
@@ -159,7 +159,7 @@ def test_explicit_refusals_are_not_retried_as_empty_replies(tmp_path, kind):
         msg = say("")
         msg["content"] = [{"type": "refusal", "refusal": "Declined."}]
         srv = FakeResponses([[msg]])
-        config = {"provider": "openai-responses"}
+        config = {"api_format": "openai-responses"}
     else:
         finish = "content_filter" if "filter" in kind else "stop"
         delta = {} if "filter" in kind else {"refusal": "Declined."}
@@ -179,7 +179,7 @@ def test_explicit_refusals_are_not_retried_as_empty_replies(tmp_path, kind):
                 _sse(handler, [(None, {"choices": [{"delta": delta, "finish_reason": finish}]}), (None, "[DONE]")])
 
         srv = _Server(respond)
-        config = {"provider": "openai-chat"}
+        config = {"api_format": "openai-chat"}
     try:
         h, agent = agent_for(tmp_path, srv, config)
         agent.start()

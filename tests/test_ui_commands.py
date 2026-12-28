@@ -13,7 +13,7 @@ def make_interactive(tmp_path, monkeypatch):
     state = SimpleNamespace(
         cfg={
             "model": "m",
-            "provider": providers.RESPONSES,
+            "api_format": providers.RESPONSES,
             "reasoning_effort": "low",
             "context_window": 1000,
             "project_instructions": True,
@@ -130,7 +130,7 @@ def test_ui_command_model_effort_thinking_theme_and_toggles(tmp_path, monkeypatc
     state.cfg["gateway"] = {"api_base": "https://gw"}
     obj.select = lambda *a, **k: 1
     monkeypatch.setattr(
-        config, "gateway_route", lambda model, gw: {"provider": providers.CHAT, "api_base": "https://x"}
+        config, "gateway_route", lambda model, gw: {"api_format": providers.CHAT, "api_base": "https://x"}
     )
     state.switch_api = lambda *a, **k: (_ for _ in ()).throw(ValueError("cannot switch"))
     obj.command("/model next")

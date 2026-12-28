@@ -215,7 +215,7 @@ def test_the_model_reaches_a_server_with_a_command(stdio_server, tmp_path):
     command = session.own_command() + """ mcp call files echo '{"text": "from the model"}'"""
     srv = FakeResponses([[call("bash", 1, command=command)], [say("Called it.")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         session.set_trust(work, True)
         assert cli.run_print("use the echo tool", work, {}) == 0

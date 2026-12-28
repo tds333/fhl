@@ -28,7 +28,7 @@ def require(condition: Any, message: str, status: int = 400) -> None:
 
 
 KEYS = {
-    name: (f"{spec['label']} API key", spec["provider"], spec["api_key_env"])
+    name: (f"{spec['label']} API key", spec["api_format"], spec["api_key_env"])
     for name, spec in fhl_config.SERVICES.items()
     if spec.get("api_key_env")
 }
@@ -49,9 +49,9 @@ def label(config: dict) -> str:
 
 
 def identity(config: dict) -> tuple:
-    if not config.get("provider") and not config.get("api_base"):
+    if not config.get("api_format") and not config.get("api_base"):
         config = {**fhl_config.default_route(), **config}
-    name = config.get("provider") or fhl_config.default_provider()
+    name = config.get("api_format") or fhl_config.default_api_format()
     prov = providers.get(name)
     base = str(config.get("api_base") or prov.api_base).rstrip("/")
     mode = config.get("auth") or "auto"
@@ -94,16 +94,16 @@ def activate(data: dict, cid: str) -> None:
     for key in fhl_config.CONNECTION_SETTINGS:
         data.pop(key, None)
     data.update(deepcopy(data["connections"][cid]["config"]))
-    if not data.get("provider") and not data.get("api_base"):
+    if not data.get("api_format") and not data.get("api_base"):
         data.update(fhl_config.default_route())
     data["active_connection"] = cid
 
 
-def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[str]]:
+def switch_api_format(settings: dict, name: str, extra: dict) -> tuple[dict, list[str]]:
     data = materialize(settings)
-    config = {"provider": name, **{k: v for k, v in extra.items() if v is not None}}
+    config = {"api_format": name, **{k: v for k, v in extra.items() if v is not None}}
     changed = identity(config) != identity(config_of(data))
-    dropped = [k for k in fhl_config.PROVIDER_SETTINGS if k in data and k not in extra] if changed else []
+    dropped = [k for k in fhl_config.API_FORMAT_SETTINGS if k in data and k not in extra] if changed else []
     found = next((cid for cid, p in data["connections"].items() if identity(p["config"]) == identity(config)), None)
     if found:
         activate(data, found)
@@ -115,7 +115,7 @@ def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[
 
 
 def credential(config: dict) -> dict:
-    prov = providers.get(config.get("provider") or providers.RESPONSES)
+    prov = providers.get(config.get("api_format") or providers.RESPONSES)
     mode = config.get("auth") or "auto"
     env = (config.get("gateway") or {}).get("api_key_env") or providers.key_env(config, prov) or ""
     source = ""
@@ -176,7 +176,7 @@ def overview() -> dict:
             "name": p["name"],
             "config": p["config"],
             "credential": credential(p["config"]),
-            "default_model": fhl_config.DEFAULT_MODELS.get(p["config"].get("provider") or providers.RESPONSES),
+            "default_model": fhl_config.DEFAULT_MODELS.get(p["config"].get("api_format") or providers.RESPONSES),
             "models": p.get("models") if isinstance(p.get("models"), list) else None,
         }
         for cid, p in data["connections"].items()
@@ -185,18 +185,18 @@ def overview() -> dict:
         {
             "id": "custom",
             "name": "Custom compatible service",
-            "config": {"provider": providers.CHAT, "auth": "api_key"},
+            "config": {"api_format": providers.CHAT, "auth": "api_key"},
         },
-        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"provider": providers.RESPONSES, "auth": "chatgpt"}},
+        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"api_format": providers.RESPONSES, "auth": "chatgpt"}},
         {
             "id": "ollama",
             "name": "Ollama (local)",
-            "config": {"provider": providers.CHAT, "api_base": "http://localhost:11434/v1", "auth": "none"},
+            "config": {"api_format": providers.CHAT, "api_base": "http://localhost:11434/v1", "auth": "none"},
         },
         {
             "id": "lmstudio",
             "name": "LM Studio (local)",
-            "config": {"provider": providers.CHAT, "api_base": "http://localhost:1234/v1", "auth": "none"},
+            "config": {"api_format": providers.CHAT, "api_base": "http://localhost:1234/v1", "auth": "none"},
         },
     ]
     return {"active": data["active_connection"], "items": items, "presets": presets}
@@ -254,10 +254,10 @@ def validate_advanced(values: dict) -> None:
                 isinstance(key_env, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env),
                 "Choose the environment variable containing the gateway key.",
             )
-        elif key == "provider":
+        elif key == "api_format":
             from fhl.runtime import providers
 
-            require(value in providers.PROVIDERS, "Unknown provider.")
+            require(value in providers.API_FORMATS, "Unknown API format.")
         elif key == "auth":
             require(value in ("auto", "chatgpt", "api_key", "google", "none"), "Unknown authentication method.")
         elif key == "api_key_env":
@@ -317,15 +317,15 @@ def validate(config: Any) -> dict:
     require(len(json.dumps(config)) <= 100_000, "Connection is too large.")
     validate_advanced(config)
     config = {k: deepcopy(v) for k, v in config.items() if v is not None}
-    if not config.get("provider"):
+    if not config.get("api_format"):
         config = {**fhl_config.default_route(), **config}
     require(
-        config.get("auth") != "none" or config["provider"] != providers.ANTHROPIC,
+        config.get("auth") != "none" or config["api_format"] != providers.ANTHROPIC,
         "Anthropic Messages currently requires an API key; use an API-key connection.",
     )
     if config.get("auth") == "chatgpt":
         require(
-            config["provider"] == providers.RESPONSES
+            config["api_format"] == providers.RESPONSES
             and not config.get("gateway")
             and (config.get("api_base") or "https://api.openai.com/v1").rstrip("/") == "https://api.openai.com/v1",
             "ChatGPT sign-in requires the official OpenAI Responses endpoint.",
@@ -422,7 +422,7 @@ def mutate(request: dict) -> dict:
             assert config is not None
             if cid == data["active_connection"] or request.get("default") is True:
                 require(
-                    config.get("model") or fhl_config.DEFAULT_MODELS.get(config["provider"]),
+                    config.get("model") or fhl_config.DEFAULT_MODELS.get(config["api_format"]),
                     "Choose a default model before using this connection for new conversations.",
                 )
             require(cid or len(profiles) < 100, "At most 100 connections may be saved.")
@@ -470,7 +470,7 @@ def mutate(request: dict) -> dict:
             )
             if key or request.get("remove_key"):
                 env = (config.get("gateway") or {}).get("api_key_env")
-                env = env or providers.key_env(config, providers.get(config["provider"]))
+                env = env or providers.key_env(config, providers.get(config["api_format"]))
                 # never under the provider's own name for another address: that would replace the provider's key
                 require(env, "Name the environment variable that holds the key for this address.")
                 assert isinstance(env, str)
@@ -501,7 +501,7 @@ def mutate(request: dict) -> dict:
                 config["model"] = request["model"].strip()
                 profiles[cid]["config"] = config
             require(
-                config.get("model") or fhl_config.DEFAULT_MODELS.get(config.get("provider") or providers.RESPONSES),
+                config.get("model") or fhl_config.DEFAULT_MODELS.get(config.get("api_format") or providers.RESPONSES),
                 "Choose a default model before using this connection for new conversations.",
             )
             activate(data, cid)
@@ -541,13 +541,13 @@ def picker_config(cid: str | None, cwd: Path) -> dict:
     cfg = fhl_config.new_config(
         cwd,
         interactive=True,
-        overrides={"provider": config.get("provider") or fhl_config.default_provider()},
+        overrides={"api_format": config.get("api_format") or fhl_config.default_api_format()},
     )
     # Do not let the active connection's gateway or model overrides leak into the selected connection.
     for key in (*fhl_config.CONNECTION_SETTINGS, "accounts", "model_defaults", "connection_id"):
         cfg.pop(key, None)
-    prov = providers.get(config.get("provider") or fhl_config.default_provider())
-    cfg.update(provider=prov.name, api_base=prov.api_base, api_key_env=None, auth="auto", gateway=None)
+    prov = providers.get(config.get("api_format") or fhl_config.default_api_format())
+    cfg.update(api_format=prov.name, api_base=prov.api_base, api_key_env=None, auth="auto", gateway=None)
     cfg.update(config)
     cfg["api_key_env"] = providers.key_env(cfg, prov)  # the provider's own key only at the provider's own address
     # A profile without an explicit model runs the provider's default (new_config sets it); current answers it.
@@ -650,7 +650,7 @@ def credentials() -> list[dict[str, Any]]:
                 "present": bool(source),
                 "source": source,
                 "detail": env,
-                "provider": prov,
+                "api_format": prov,
                 "primary": name in ("openai", "anthropic"),
             }
         )

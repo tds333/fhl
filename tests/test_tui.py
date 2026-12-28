@@ -82,7 +82,7 @@ def test_html_export_has_messages_commands_output_and_images(tmp_path):
         [[say("Let me check."), call("bash", 1, command="echo from-the-command")], [say("All **good**.")]]
     )
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         app = ui.Interactive(d, tmp_path, pt_output=DummyOutput())
@@ -106,7 +106,7 @@ def test_replay_keeps_long_replies_and_pasted_context_tags(tmp_path):
 
     srv = FakeResponses([[say(long_reply)], [say("ok")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         agent = Agent(d)

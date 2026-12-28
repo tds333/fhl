@@ -47,7 +47,7 @@ def stop_at_the_first_command(kind, data):
 def test_submit_tidies_a_stopped_turn_before_it_lets_the_lock_go(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="echo one")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         agent = Agent(d)
@@ -74,7 +74,7 @@ def test_submit_tidies_a_stopped_turn_before_it_lets_the_lock_go(tmp_path):
 def test_a_message_run_without_the_interface_is_tidied_once_under_the_lock(tmp_path, monkeypatch):
     srv = FakeResponses([[say("first")], [call("bash", 1, command="echo one")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         console = Console(file=io.StringIO(), width=80, force_terminal=False)
@@ -100,7 +100,7 @@ def test_a_message_run_without_the_interface_is_tidied_once_under_the_lock(tmp_p
 def test_only_one_of_two_windows_gets_to_run_a_turn_at_a_time(tmp_path):
     srv = FakeResponses([[call("bash", 1, command="sleep 30")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         here, there = Agent(d), Agent(d)
@@ -122,7 +122,7 @@ def test_only_one_of_two_windows_gets_to_run_a_turn_at_a_time(tmp_path):
 def test_a_turn_stopped_before_it_began_keeps_what_another_window_did(tmp_path):
     srv = FakeResponses([[say("hi")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         d = session.create(tmp_path, interactive=True)
         here, there = Agent(d), Agent(d)

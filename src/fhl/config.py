@@ -1,7 +1,6 @@
 """User settings and global defaults: config.json, service presets, and model metadata cache."""
 
 import contextlib
-import copy
 import json
 import os
 import re
@@ -18,7 +17,7 @@ except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
 from fhl import modelmetadata
-from fhl.runtime import anthropic, auth, providers
+from fhl.runtime import anthropic, auth, providers, sessionconfig
 from fhl.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs, supports_persistent
 
 # Default model and service presets.
@@ -63,7 +62,7 @@ USER_SETTINGS = (
 
 RETRY_BUDGET_S = None
 
-PROVIDER_SETTINGS = (
+API_FORMAT_SETTINGS = (
     "model",
     "api_base",
     "auth",
@@ -76,133 +75,133 @@ PROVIDER_SETTINGS = (
     "service_tier",
 )
 
-# Built-in service presets for `fhl login <service>` (label, provider, api_key_env, api_base, default_model).
+# Built-in service presets for `fhl login <service>` (label, api_format, api_key_env, api_base, default_model).
 SERVICES: dict[str, dict[str, Any]] = {
     "openai": {
         "label": "OpenAI",
-        "provider": providers.RESPONSES,
+        "api_format": providers.RESPONSES,
         "api_key_env": "OPENAI_API_KEY",
     },
     "anthropic": {
         "label": "Anthropic",
-        "provider": providers.ANTHROPIC,
+        "api_format": providers.ANTHROPIC,
         "api_key_env": "ANTHROPIC_API_KEY",
     },
     "openrouter": {
         "label": "OpenRouter",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "OPENROUTER_API_KEY",
         "api_base": "https://openrouter.ai/api/v1",
         "model": "anthropic/claude-opus-5.5",
     },
     "aimlapi": {
         "label": "AI/ML API",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "AIMLAPI_API_KEY",
         "api_base": "https://api.aimlapi.com/v1",
         "model": "anthropic/claude-opus-5.5",
     },
     "opencode-go": {
         "label": "OpenCode Go",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "OPENCODE_API_KEY",
         "api_base": "https://opencode.ai/inference/go/openai/v1",
         "model": DEFAULT_FREE_MODEL,
     },
     "opencode-zen": {
         "label": "OpenCode Zen",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "OPENCODE_ZEN_API_KEY",
         "api_base": "https://opencode.ai/zen/v1",
         "model": DEFAULT_FREE_MODEL,
     },
     "gemini": {
         "label": "Google Gemini",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "GEMINI_API_KEY",
         "api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
         "model": "gemini-4-neon",
     },
     "deepseek": {
         "label": "DeepSeek",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "DEEPSEEK_API_KEY",
         "api_base": "https://api.deepseek.com/v1",
         "model": "deepseek-v4-pro",
     },
     "kimi": {
         "label": "Moonshot Kimi",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "MOONSHOT_API_KEY",
         "api_base": "https://api.moonshot.ai/v1",
         "model": "kimi-k3.1-pro",
     },
     "kimi-cn": {
         "label": "Moonshot Kimi (CN)",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "MOONSHOT_API_KEY",
         "api_base": "https://api.moonshot.cn/v1",
         "model": "kimi-k3.1-pro",
     },
     "qwen": {
         "label": "Alibaba Qwen",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "DASHSCOPE_API_KEY",
         "api_base": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
         "model": "qwen3.8-max",
     },
     "qwen-cn": {
         "label": "Alibaba Qwen (CN)",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "DASHSCOPE_API_KEY",
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "model": "qwen3.8-max",
     },
     "zai": {
         "label": "Z.ai GLM",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "ZAI_API_KEY",
         "api_base": "https://api.z.ai/api/paas/v4",
         "model": "glm-5.3",
     },
     "zhipu": {
         "label": "Zhipu GLM (CN)",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "ZHIPU_API_KEY",
         "api_base": "https://open.bigmodel.cn/api/paas/v4",
         "model": "glm-5.3",
     },
     "minimax": {
         "label": "MiniMax",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "MINIMAX_API_KEY",
         "api_base": "https://api.minimax.io/v1",
         "model": "MiniMax-M3",
     },
     "minimax-cn": {
         "label": "MiniMax (CN)",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "MINIMAX_API_KEY",
         "api_base": "https://api.minimax.cn/v1",
         "model": "MiniMax-M3",
     },
     "xai": {
         "label": "xAI",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "XAI_API_KEY",
         "api_base": "https://api.x.ai/v1",
         "model": "grok-4.7",
     },
     "groq": {
         "label": "Groq",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "GROQ_API_KEY",
         "api_base": "https://api.groq.com/openai/v1",
         "model": "openai/gpt-oss-120b",
     },
     "mistral": {
         "label": "Mistral",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "MISTRAL_API_KEY",
         "api_base": "https://api.mistral.ai/v1",
         "model": "mistral-large-4",
@@ -211,7 +210,7 @@ SERVICES: dict[str, dict[str, Any]] = {
     # which models an account may call depends on the account and its region, so the model is only a starting point.
     "bedrock": {
         "label": "Amazon Bedrock",
-        "provider": providers.ANTHROPIC,
+        "api_format": providers.ANTHROPIC,
         "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
         "api_base": "https://bedrock-runtime.{region}.amazonaws.com/anthropic",
         "region": "us-east-1",
@@ -219,7 +218,7 @@ SERVICES: dict[str, dict[str, Any]] = {
     },
     "bedrock-openai": {
         "label": "Bedrock (OpenAI API)",
-        "provider": providers.CHAT,
+        "api_format": providers.CHAT,
         "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
         "api_base": "https://bedrock-runtime.{region}.amazonaws.com/openai/v1",
         "region": "us-east-1",
@@ -229,7 +228,7 @@ SERVICES: dict[str, dict[str, Any]] = {
     # preset's is only the name offered first. Each key variable is the one its vendor's own API reads.
     "azure": {
         "label": "Azure OpenAI",
-        "provider": providers.RESPONSES,
+        "api_format": providers.RESPONSES,
         "api_key_env": "AZURE_OPENAI_API_KEY",
         "api_base": "https://{resource}.openai.azure.com/openai/v1",
         "model": DEFAULT_MODEL,
@@ -237,7 +236,7 @@ SERVICES: dict[str, dict[str, Any]] = {
     },
     "azure-claude": {
         "label": "Azure Foundry Claude",
-        "provider": providers.ANTHROPIC,
+        "api_format": providers.ANTHROPIC,
         "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
         "api_base": "https://{resource}.services.ai.azure.com/anthropic",
         "model": "claude-opus-5-5",
@@ -351,21 +350,6 @@ def settings_path() -> Path:
     return auth.config_home() / "config.json"
 
 
-def _format_keys(data: dict[str, Any], *, writing: bool) -> None:
-    """Only user settings use api_format; runtime and session dictionaries use provider."""
-    configs = [data]
-    profiles = data.get("connections")
-    if isinstance(profiles, dict):
-        for profile in profiles.values():
-            if isinstance(profile, dict) and isinstance(profile.get("config"), dict):
-                configs.append(profile["config"])
-    for config in configs:
-        if writing and "provider" in config:
-            config.setdefault("api_format", config.pop("provider"))
-        elif not writing and "api_format" in config:
-            config["provider"] = config.pop("api_format")
-
-
 def read_settings() -> dict[str, Any]:
     """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
     that nothing goes on as if the settings were the defaults (and nothing writes over what is in the file)."""
@@ -397,7 +381,12 @@ def read_settings() -> dict[str, Any]:
     disabled = data.get("disabled_skills")
     if disabled is not None and (not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)):
         raise SettingsError(f'{path}: "disabled_skills" must be a list of skill names (strings).')
-    _format_keys(data, writing=False)
+    sessionconfig.normalize(data)
+    profiles = data.get("connections")
+    if isinstance(profiles, dict):
+        for profile in profiles.values():
+            if isinstance(profile, dict) and isinstance(profile.get("config"), dict):
+                sessionconfig.normalize(profile["config"])
     return data
 
 
@@ -431,13 +420,13 @@ def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
     }
     if "claude-" in model:
         return {
-            "provider": providers.ANTHROPIC,
+            "api_format": providers.ANTHROPIC,
             **route,
             "api_base": gw.get("anthropic_api_base") or (base.removesuffix("/v1")),
         }
     if "gemini-" in model:
-        return {"provider": providers.CHAT, "api_base": base, **route}
-    return {"provider": providers.RESPONSES, "api_base": base, **route}
+        return {"api_format": providers.CHAT, "api_base": base, **route}
+    return {"api_format": providers.RESPONSES, "api_base": base, **route}
 
 
 @contextlib.contextmanager
@@ -464,12 +453,10 @@ def _atomic_write_json(path: Path, data: Any) -> None:
 
 def write_settings(data: dict[str, Any]) -> None:
     """Through a temporary file, so that an interrupted write leaves the old settings."""
-    saved = copy.deepcopy(data)
-    _format_keys(saved, writing=True)
-    _atomic_write_json(settings_path(), saved)
+    _atomic_write_json(settings_path(), data)
 
 
-CONNECTION_SETTINGS = ("provider", "gateway", "reasoning_effort", *PROVIDER_SETTINGS)
+CONNECTION_SETTINGS = ("api_format", "gateway", "reasoning_effort", *API_FORMAT_SETTINGS)
 
 
 def sync_connection(data: dict[str, Any]) -> None:
@@ -544,7 +531,7 @@ def save_setting(key: str, value: Any) -> None:
     """Set one key. Raises SettingsError rather than replace a file it could not read."""
     with _settings_lock():
         data = read_settings()
-        data["provider" if key == "api_format" else key] = value
+        data[key] = value
         sync_connection(data)
         write_settings(data)
 
@@ -562,7 +549,7 @@ def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
 
             if identity(config) != identity(data):
                 return
-        data["provider" if key == "api_format" else key] = value
+        data[key] = value
         sync_connection(data)
         write_settings(data)
 
@@ -626,36 +613,36 @@ def default_service() -> str:
 def default_route() -> dict[str, Any]:
     service = default_service()
     return {
-        "provider": SERVICES[service]["provider"],
+        "api_format": SERVICES[service]["api_format"],
         **service_settings(service),
     }
 
 
-def default_provider() -> str:
-    return str(default_route()["provider"])
+def default_api_format() -> str:
+    return str(default_route()["api_format"])
 
 
-def service_of(provider: str, api_base: str) -> str | None:
+def service_of(api_format: str, api_base: str) -> str | None:
     """The preset an address belongs to, in whichever region it names; None for an address of the person's own."""
     base = str(api_base or "").rstrip("/")
     for name, spec in SERVICES.items():
-        own = str(spec.get("api_base") or providers.get(spec["provider"]).api_base).rstrip("/")
+        own = str(spec.get("api_base") or providers.get(spec["api_format"]).api_base).rstrip("/")
         pattern = re.escape(own)
         for place, (allowed, _) in PLACES.items():
             pattern = pattern.replace(re.escape("{" + place + "}"), allowed.pattern)
-        if spec["provider"] == provider and re.fullmatch(pattern, base):
+        if spec["api_format"] == api_format and re.fullmatch(pattern, base):
             return name
     return None
 
 
-def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list[str]:
-    """Make *name* the provider of new sessions (with optional preset keys like api_base / api_key_env / model).
+def set_default_api_format(name: str, extra: dict[str, Any] | None = None) -> list[str]:
+    """Make *name* the API format for new sessions (with optional preset keys like api_base / api_key_env / model).
     Prior connections are retained as profiles; removed active keys are returned for the CLI notice."""
     from fhl import connections
 
     with _settings_lock():
         data = read_settings()
-        updated, dropped = connections.switch_provider(data, name, extra or {})
+        updated, dropped = connections.switch_api_format(data, name, extra or {})
         write_settings(updated)
         return dropped
 
@@ -663,7 +650,7 @@ def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list
 def credentials_problem(cfg: dict[str, Any]) -> str | None:
     """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
     has, and for any service but the two public ones: a gateway or a local server may need no key at all."""
-    name = str(cfg.get("provider") or default_provider())
+    name = str(cfg.get("api_format") or default_api_format())
     prov = providers.get(name)
     mode = str(cfg.get("auth") or "auto")
     base = str(cfg.get("api_base") or prov.api_base).rstrip("/")
@@ -750,10 +737,10 @@ def _clear_pricing_cache() -> None:
 
 
 def refresh_models(
-    token: str | None, api_base: str, provider: str = providers.RESPONSES, timeout: float = 60
+    token: str | None, api_base: str, api_format: str = providers.RESPONSES, timeout: float = 60
 ) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it under this service."""
-    if provider == providers.ANTHROPIC:
+    if api_format == providers.ANTHROPIC:
         # One page is enough for discovery; following pagination could issue unbounded requests.
         key = token if token is not None else providers.api_key(providers.Anthropic.api_key_env)
         models = anthropic.list_models(key or "", api_base, timeout=timeout)
@@ -1029,24 +1016,24 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     ov = overrides or {}
     gw = settings.get("gateway")
     gw = gw if isinstance(gw, dict) and gw.get("api_base") else None
-    if ov.get("provider"):
+    if ov.get("api_format"):
         gw = None
     route = None
     if gw:
         model = str(ov.get("model") or settings.get("model") or DEFAULT_MODEL)
         route = {"model": model, **gateway_route(model, gw)}
-    explicit_provider = (route or {}).get("provider") or ov.get("provider") or settings.get("provider")
+    explicit_api_format = (route or {}).get("api_format") or ov.get("api_format") or settings.get("api_format")
     default_extra: dict[str, Any] = {}
-    if not explicit_provider:
+    if not explicit_api_format:
         service = default_service()
         default_extra = {
-            "provider": SERVICES[service]["provider"],
+            "api_format": SERVICES[service]["api_format"],
             **service_settings(service),
         }
-    name = explicit_provider or default_extra["provider"]
+    name = explicit_api_format or default_extra["api_format"]
     prov = providers.get(name)
     config: dict[str, Any] = {
-        "provider": name,
+        "api_format": name,
         "model": DEFAULT_MODELS.get(name),
         "reasoning_effort": DEFAULT_CONFIG["reasoning_effort"],
         "workdir": str(cwd),
@@ -1057,8 +1044,8 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     if prov.api_base:
         config["api_base"] = prov.api_base
     config.update(default_extra)
-    same = bool(route) or not explicit_provider or (settings.get("provider") or providers.RESPONSES) == name
-    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)})
+    same = bool(route) or not explicit_api_format or (settings.get("api_format") or providers.RESPONSES) == name
+    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in API_FORMAT_SETTINGS)})
     config.update(route or {})
     if interactive:
         config.update(max_turns=None, reasoning_summary="auto")  # no turn cap: the person can interrupt any time
@@ -1088,5 +1075,5 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     if config.get("reasoning_effort") != "persistent":
         config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
     # Last, once the address is settled: the provider's own key only goes to the provider's own address.
-    config["api_key_env"] = providers.key_env(config, providers.get(config.get("provider") or default_provider()))
+    config["api_key_env"] = providers.key_env(config, providers.get(config.get("api_format") or default_api_format()))
     return config

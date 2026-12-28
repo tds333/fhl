@@ -69,7 +69,7 @@ def create(
         config.update(workdir=str(cwd), project_instructions=False)
     # Copied once like the other settings: a session keeps its own list, and editing it there changes that session only.
     config.setdefault("disabled_skills", list(fhl_config.load_settings().get("disabled_skills") or []))
-    sessionconfig.write_path(d).write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
+    sessionconfig.write(d, config)
     info = {
         "id": sid,
         "cwd": str(cwd),
@@ -203,7 +203,7 @@ def fork(
     )
     src_config = sessionconfig.path(d)
     if src_config.exists():
-        shutil.copy2(src_config, sessionconfig.write_path(new))
+        sessionconfig.write(new, sessionconfig.read(d))
     for name in ("prompt.md", "snapshots.json"):
         if (d / name).exists():
             shutil.copy2(d / name, new / name)
@@ -330,14 +330,14 @@ def auto_title(d: Path) -> str | None:
     said = next((e["text"] for e in entries if e["kind"] == "assistant"), "").strip()
     if not asked:
         return None
-    cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
+    cfg = sessionconfig.read(d)
     with tempfile.TemporaryDirectory(prefix="fhl-title-") as td:
         h = Path(td) / "title"
         h.mkdir()
         cfg.update(
             {"workdir": td, "reasoning_effort": "low", "max_turns": 1, "status_line": False, "progress_updates": False}
         )
-        sessionconfig.write_path(h).write_text(json.dumps(cfg), encoding="utf-8")
+        sessionconfig.write(h, cfg)
         (h / "prompt.md").write_text(TITLE_PROMPT, encoding="utf-8")
         agent = Agent(h)
         agent.log_to_stderr = False
@@ -382,14 +382,14 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     meta = s.get("meta") or {}
     cfg: dict[str, Any] = {}
     try:
-        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
+        cfg = sessionconfig.read(d)
     except FileNotFoundError, ValueError:
         pass
     out = [
         f"# {s.get('title') or d.name}",
         "",
         (
-            f"fhl session `{d.name}` · {s.get('cwd')} · {cfg.get('provider', 'openai-responses')} "
+            f"fhl session `{d.name}` · {s.get('cwd')} · {cfg.get('api_format', 'openai-responses')} "
             f"{cfg.get('model')} · started {s.get('created')}"
         ),
         "",

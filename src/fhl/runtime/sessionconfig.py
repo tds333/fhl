@@ -4,7 +4,9 @@ New sessions keep it in session_config.json. Older sessions used config.json; re
 they keep their settings. Writes always go to the new name.
 """
 
+import json
 from pathlib import Path
+from typing import Any
 
 CONFIG_NAME = "session_config.json"
 LEGACY_NAME = "config.json"
@@ -22,3 +24,21 @@ def path(d: Path) -> Path:
 def write_path(d: Path) -> Path:
     """The file to write in session directory *d*."""
     return d / CONFIG_NAME
+
+
+def normalize(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Accept the legacy key on read, preferring an explicit api_format."""
+    if "provider" in cfg:
+        cfg.setdefault("api_format", cfg.pop("provider"))
+    return cfg
+
+
+def read(d: Path) -> dict[str, Any]:
+    cfg = normalize(json.loads(path(d).read_text(encoding="utf-8")))
+    if isinstance(cfg.get("_doc"), dict):
+        normalize(cfg["_doc"])
+    return cfg
+
+
+def write(d: Path, cfg: dict[str, Any]) -> None:
+    write_path(d).write_text(json.dumps(cfg, indent=1) + "\n", encoding="utf-8")

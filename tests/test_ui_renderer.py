@@ -26,16 +26,16 @@ def make_renderer(tmp_path, live=False):
 
 def test_ui_pure_helpers_provider_plan_user_and_said(monkeypatch):
     monkeypatch.setattr(ui.providers, "get", lambda name: (_ for _ in ()).throw(ValueError("bad")))
-    assert ui.provider_text({"provider": "unknown"}) == "unknown"
+    assert ui.provider_text({"api_format": "unknown"}) == "unknown"
 
     monkeypatch.setattr(ui.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example/v1"))
     monkeypatch.setattr(ui.fhl_config, "service_of", lambda name, base: "openai")
     monkeypatch.setattr(ui.fhl_config, "SERVICES", {"openai": {"label": "OpenAI"}})
-    assert ui.provider_text({"provider": providers.RESPONSES}) == "OpenAI"
+    assert ui.provider_text({"api_format": providers.RESPONSES}) == "OpenAI"
 
     monkeypatch.setattr(ui.fhl_config, "service_of", lambda name, base: "")
-    assert "host.example" in ui.provider_text({"provider": providers.CHAT, "api_base": "https://host.example/v1"})
-    assert ui.provider_text({"provider": providers.CHAT}) == ui.providers.FORMAT_NAMES[providers.CHAT]
+    assert "host.example" in ui.provider_text({"api_format": providers.CHAT, "api_base": "https://host.example/v1"})
+    assert ui.provider_text({"api_format": providers.CHAT}) == ui.providers.API_FORMAT_NAMES[providers.CHAT]
 
     assert ui.user_item_text(None) == ""
     assert ui.user_item_text({"role": "assistant", "content": "x"}) == ""
@@ -51,31 +51,31 @@ def test_ui_pure_helpers_provider_plan_user_and_said(monkeypatch):
 
     monkeypatch.setattr(ui.providers, "get", lambda name: SimpleNamespace(api_base="https://api.example/v1"))
     monkeypatch.setenv("OPENAI_API_KEY", "x")
-    agent = SimpleNamespace(cfg={"provider": "anthropic", "api_key_env": "OPENAI_API_KEY"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": "anthropic", "api_key_env": "OPENAI_API_KEY"}, meta={})
     assert "Anthropic API" in ui.plan_text(cast(Any, agent))
-    agent = SimpleNamespace(cfg={"provider": "anthropic", "api_base": "https://gw.example"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": "anthropic", "api_base": "https://gw.example"}, meta={})
     assert "no API key via gw.example" in ui.plan_text(cast(Any, agent))
     monkeypatch.delenv("OPENAI_API_KEY")
     monkeypatch.setattr(ui.providers, "api_key", lambda env: "")
-    agent = SimpleNamespace(cfg={"provider": "anthropic"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": "anthropic"}, meta={})
     assert "no key: fhl login anthropic" in ui.plan_text(cast(Any, agent))
-    agent = SimpleNamespace(cfg={"provider": "openai-chat", "api_base": "https://x", "api_key_env": "K"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": "openai-chat", "api_base": "https://x", "api_key_env": "K"}, meta={})
     assert "https://x" in ui.plan_text(cast(Any, agent))
-    agent = SimpleNamespace(cfg={"provider": "openai-chat"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": "openai-chat"}, meta={})
     assert "set api_base" in ui.plan_text(cast(Any, agent))
 
     monkeypatch.setattr(ui, "plan_signs", lambda cfg: True)
-    agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": providers.RESPONSES}, meta={})
     assert "Using ChatGPT plan" in ui.plan_text(cast(Any, agent))
 
     monkeypatch.setattr(ui, "plan_signs", lambda cfg: False)
     monkeypatch.setenv("OPENAI_API_KEY", "x")
-    agent = SimpleNamespace(cfg={"provider": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"}, meta={})
     assert "Using OPENAI_API_KEY in the environment" in ui.plan_text(cast(Any, agent))
     monkeypatch.delenv("OPENAI_API_KEY")
-    agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={"auth": "api_key"})
+    agent = SimpleNamespace(cfg={"api_format": providers.RESPONSES}, meta={"auth": "api_key"})
     assert ui.plan_text(cast(Any, agent)) == "Using an API key"
-    agent = SimpleNamespace(cfg={"provider": providers.RESPONSES}, meta={})
+    agent = SimpleNamespace(cfg={"api_format": providers.RESPONSES}, meta={})
     assert "Not signed in" in ui.plan_text(cast(Any, agent))
 
     assert ui.command_kind("cat > out.txt") == "run"

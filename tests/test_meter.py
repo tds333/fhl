@@ -207,7 +207,7 @@ def test_the_footer_omits_the_provider_and_status_names_the_service(tmp_path):
             tmp_path,
             interactive=True,
             overrides={
-                "provider": "openai-chat",
+                "api_format": "openai-chat",
                 "api_base": "https://opencode.ai/inference/go/openai/v1",
                 "model": "some-model",
                 "api_key_env": "OPENCODE_API_KEY",

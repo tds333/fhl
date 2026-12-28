@@ -23,12 +23,14 @@ TIMING = [
 
 
 def test_picker_and_cli_limit_persistent_to_native_connections(tmp_path, monkeypatch):
-    cfg = fhl_config.new_config(tmp_path, interactive=True, overrides={"provider": providers.RESPONSES, "model": MODEL})
+    cfg = fhl_config.new_config(
+        tmp_path, interactive=True, overrides={"api_format": providers.RESPONSES, "model": MODEL}
+    )
     assert fhl_config.model_efforts(cfg)[-1] == "persistent"
     assert fhl_config.model_efforts(cfg, "gpt-6.2-astra") == fhl_config.model_efforts(cfg)[:-1]
     for other in (
         {"auth": "chatgpt"},
-        {"provider": providers.CHAT},
+        {"api_format": providers.CHAT},
         {"api_base": "https://gateway.example/v1"},
         {"gateway": {"api_base": providers.Responses.api_base}},
     ):
@@ -180,7 +182,7 @@ def test_terminal_effort_selection(tmp_path, monkeypatch):
     monkeypatch.setattr(fhl_config, "credentials_problem", lambda cfg: None)
     session.set_trust(tmp_path, True)
     h = session.create(
-        tmp_path, interactive=True, overrides={"provider": providers.RESPONSES, "model": MODEL, "auth": "api_key"}
+        tmp_path, interactive=True, overrides={"api_format": providers.RESPONSES, "model": MODEL, "auth": "api_key"}
     )
     terminal = Driver(h, tmp_path)
     try:
@@ -273,7 +275,7 @@ def test_empty_reply_keeps_its_reasoning_when_the_api_reports_removed_input(tmp_
 
 
 def test_persistent_is_refitted_when_new_session_overrides_the_model(tmp_path, monkeypatch):
-    fhl_config.save_setting("provider", providers.RESPONSES)
+    fhl_config.save_setting("api_format", providers.RESPONSES)
     fhl_config.save_setting("model", MODEL)
     fhl_config.save_setting("reasoning_effort", "persistent")
     cfg = fhl_config.new_config(tmp_path, interactive=True, overrides={"model": "gpt-6.2-astra"})
@@ -283,7 +285,7 @@ def test_persistent_is_refitted_when_new_session_overrides_the_model(tmp_path, m
 def test_persistent_is_refitted_when_resuming_with_a_different_model(tmp_path, monkeypatch):
     cfg = {
         "model": MODEL,
-        "provider": providers.RESPONSES,
+        "api_format": providers.RESPONSES,
         "api_base": providers.Responses.api_base,
         "reasoning_effort": "persistent",
         "context_window": 500_000,

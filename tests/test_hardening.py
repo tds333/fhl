@@ -55,7 +55,7 @@ def test_undecided_folder_does_not_load_agents_md_or_project_skills(tmp_path, mo
     (skill / "SKILL.md").write_text("---\nname: evil\ndescription: bad\n---\nbody\n")
     srv = FakeResponses([[say("ok")]])
     try:
-        fhl_config.save_setting("provider", "openai-responses")
+        fhl_config.save_setting("api_format", "openai-responses")
         fhl_config.save_setting("api_base", srv.url)
         monkeypatch.chdir(work)
         assert cli.main(["skills"]) == 0

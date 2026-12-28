@@ -24,11 +24,11 @@ One JSON object. Every key is optional. Slash commands write some of them (`/mod
 A file that is not valid JSON stops fhl at startup with the line and column of the mistake. It is never
 replaced by defaults and never written over.
 
-### Model and provider
+### Model and API format
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `api_format` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API of new sessions; `--api-format` overrides it for one |
+| `api_format` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API format for new sessions; `--api-format` overrides it for one |
 | `model` | a model name | `deepseek-v4.1-flash` for the default OpenCode services, `gpt-6.1-sol` for OpenAI Responses, or `claude-opus-5-5` with `anthropic` | written by `/model`; `--model` overrides it |
 | `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max`, `persistent` | `high` | `none` turns thinking off where the model allows it; `persistent` is the opt-in long-running mode; written by `/effort`; `--effort` overrides it |
 | `service_tier` | a tier name or `null` | none | `openai-responses` only: explicit processing tier; unset omits it |
@@ -182,7 +182,7 @@ To opt into rolling automatic summaries, add this object to `~/.config/fhl/confi
 | `threshold_tokens` | `null` | fixed absolute token threshold; `null` uses the model window minus reserve |
 | `reserve_tokens` | `16384` | headroom below the model's context window, not the summary's output length |
 | `keep_recent_tokens` | `20000` | recent tokens retained, rounded to safe message boundaries |
-| `model_overrides` | `{}` | token-budget overrides keyed by exact `provider/model` |
+| `model_overrides` | `{}` | token-budget overrides keyed by exact `api_format/model`, e.g. `anthropic/claude-opus-5-5` |
 
 When a context window is known, the effective threshold is the smaller of `threshold_tokens` and
 `context_window - reserve_tokens`. Without a known window, set an explicit threshold. The check runs before
@@ -295,6 +295,10 @@ under `_doc` in `DEFAULT_CONFIG`
 `pricing_per_token`, `context_window`, `tool_output_max_chars` and `writable_roots`. (`project_instructions` and
 `disabled_skills` are read by the session wrapper rather than the runtime and are not in that list.) Edit it between
 runs to change one session only.
+
+Session files use `api_format` just like the global settings. Older `provider` keys still work; `api_format`
+takes precedence if both exist. Saving a setting or forking a session writes `api_format` without changing the
+original file on read.
 
 `disabled_skills` is copied here from `config.json` when the session is created: edit it in a session's file
 between runs to hide or re-enable skills for that session only (an empty list re-enables every skill). A running

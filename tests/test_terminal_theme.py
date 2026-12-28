@@ -154,7 +154,7 @@ DARK_DIM, LIGHT_DIM = "38;2;156;156;161", "38;2;102;102;107"
 
 def configure(tmp_path, theme="auto", api_base="http://127.0.0.1:1"):
     fhl_config.save_setting("auth", "none")
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", api_base)
     fhl_config.save_setting("theme", theme)
     session.set_trust(tmp_path, True)
@@ -311,7 +311,7 @@ class ColorTerminal(Pty):
 
 def test_a_late_background_answer_recolours_the_trust_prompt_and_does_not_cancel_it(tmp_path, isolated_home):
     fhl_config.save_setting("auth", "none")
-    fhl_config.save_setting("provider", "openai-responses")
+    fhl_config.save_setting("api_format", "openai-responses")
     fhl_config.save_setting("api_base", "http://127.0.0.1:1")
     fhl_config.save_setting("theme", "auto")
     env = environment(

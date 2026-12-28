@@ -167,7 +167,7 @@ def test_export_markdown_reads_a_legacy_config_json(tmp_path):
     (d / "session.json").write_text(
         json.dumps({"id": d.name, "cwd": str(tmp_path), "created": "2026-01-01T00:00:00"}), encoding="utf-8"
     )
-    (d / "config.json").write_text(json.dumps({"provider": "openai-chat", "model": "legacy-model"}), encoding="utf-8")
+    (d / "config.json").write_text(json.dumps({"api_format": "openai-chat", "model": "legacy-model"}), encoding="utf-8")
     assert "openai-chat legacy-model" in session.export_markdown(d)
 
 
@@ -274,11 +274,14 @@ def test_fork_copies_a_legacy_config_to_the_new_name(tmp_path):
     src = session.create(work, interactive=True)
     cfg = json.loads((src / "session_config.json").read_text())
     cfg["model"] = "legacy-model"
+    cfg.pop("api_format", None)
+    cfg["provider"] = "anthropic"
     (src / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     (src / "session_config.json").unlink()
 
     branch = session.fork(src)
     assert json.loads((branch / "session_config.json").read_text())["model"] == "legacy-model"
+    assert json.loads((branch / "session_config.json").read_text())["api_format"] == "anthropic"
     assert not (branch / "config.json").exists()
 
 
@@ -434,12 +437,12 @@ def test_config_credentials_problem_messages(monkeypatch):
     monkeypatch.setattr(config.providers, "CHAT", providers.CHAT)
     monkeypatch.setattr(config.providers, "RESPONSES", providers.RESPONSES)
     monkeypatch.setattr(config.providers, "ANTHROPIC", providers.ANTHROPIC)
-    assert "Anthropic API key" in (config.credentials_problem({"provider": providers.ANTHROPIC}) or "")
+    assert "Anthropic API key" in (config.credentials_problem({"api_format": providers.ANTHROPIC}) or "")
     assert "Not signed in with ChatGPT" in (
-        config.credentials_problem({"provider": providers.RESPONSES, "auth": "chatgpt"}) or ""
+        config.credentials_problem({"api_format": providers.RESPONSES, "auth": "chatgpt"}) or ""
     )
-    assert "Not signed in." in (config.credentials_problem({"provider": providers.RESPONSES, "auth": "auto"}) or "")
-    assert config.credentials_problem({"provider": providers.CHAT}) is None
+    assert "Not signed in." in (config.credentials_problem({"api_format": providers.RESPONSES, "auth": "auto"}) or "")
+    assert config.credentials_problem({"api_format": providers.CHAT}) is None
 
 
 def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
@@ -454,7 +457,7 @@ def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
             {"slug": "m1", "display_name": "M1", "context_window": 1000, "visibility": "list"}
         ],
     )
-    models = config.refresh_models("token", "https://api.anthropic.com", provider=providers.ANTHROPIC)
+    models = config.refresh_models("token", "https://api.anthropic.com", api_format=providers.ANTHROPIC)
     assert models[0]["slug"] == "m1"
     assert (tmp_path / "models.json").exists()
 
@@ -465,7 +468,7 @@ def test_config_refresh_models_and_catalog_branches(tmp_path, monkeypatch):
         "list_models",
         lambda token, base, timeout=60: seen_tokens.append(token) or [],
     )
-    assert config.refresh_models(None, "https://api.anthropic.com", provider=providers.ANTHROPIC) == []
+    assert config.refresh_models(None, "https://api.anthropic.com", api_format=providers.ANTHROPIC) == []
     assert seen_tokens == ["env-key"]
 
     monkeypatch.setattr(config.auth, "get_json", lambda url, token, timeout=60: {"data": [{"id": None}]})
@@ -698,3 +701,27 @@ def test_session_own_command_without_fhl_on_path_or_frozen(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.delattr(sys, "frozen", raising=False)
     assert session.own_command() == f"{shlex.quote(sys.executable)} -m fhl"
+
+
+@pytest.mark.parametrize(
+    "fields, expected",
+    [({"provider": "anthropic"}, "anthropic"), ({"api_format": "openai-chat", "provider": "anthropic"}, "openai-chat")],
+)
+def test_session_api_format_migrates_on_save(tmp_path, fields, expected):
+    from fhl.runtime.agent import Agent
+    from fhl.ui import Interactive
+
+    d = session.create(tmp_path, interactive=True)
+    path = d / "session_config.json"
+    assert "api_format" in json.loads(path.read_text())
+    path.write_text(json.dumps(fields))
+    agent = Agent(d)
+    agent.load_config()
+    assert agent.cfg["api_format"] == expected
+    assert "provider" not in agent.cfg
+    assert json.loads(path.read_text()) == fields
+    app = Interactive.__new__(Interactive)
+    app.dir = d
+    app.agent = agent
+    app.set_session_config("model", "test-model")
+    assert json.loads(path.read_text()) == {"api_format": expected, "model": "test-model"}
