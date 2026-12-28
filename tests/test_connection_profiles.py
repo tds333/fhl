@@ -403,3 +403,45 @@ def test_switching_a_connection_to_a_sign_in_keeps_a_key_another_profile_uses(st
         }
     )
     assert store.keys[env] == "shared-key"
+
+
+def test_gateway_identity_and_key_storage(store):
+    gateway = {"api_base": "https://gw.example/v1", "api_key_env": "CUSTOM_KEY"}
+    config = {"gateway": gateway, "model": "demo"}
+    assert connections.identity(config) == (None, gateway["api_base"], "CUSTOM_KEY", "api_key", gateway)
+    connections.mutate({"operation": "save", "name": "Gateway", "config": config, "key": "present"})
+    assert set(store.keys) == {"CUSTOM_KEY"}
+
+
+def test_custom_key_at_provider_address_keeps_current_name():
+    config = {"api_format": providers.RESPONSES, "api_key_env": "TEAM_KEY"}
+    settings = {
+        **config,
+        "active_connection": "current",
+        "connections": {"current": {"name": "current", "config": config}},
+    }
+    updated, dropped = connections.switch_api_format(settings, providers.RESPONSES, {"api_key_env": "TEAM_KEY"})
+    assert updated["active_connection"] == "current" and not dropped
+    assert list(updated["connections"]) == ["current"]
+
+
+def test_switch_to_inactive_legacy_profile_assigns_service_id():
+    settings = {
+        "api_format": providers.CHAT,
+        "active_connection": "other",
+        "connections": {
+            "other": {"name": "Other", "config": {}},
+            "current": {"name": "Personal", "config": {"api_format": providers.RESPONSES, "auth": "chatgpt"}},
+        },
+    }
+    updated, _ = connections.switch_api_format(settings, providers.RESPONSES, {"auth": "chatgpt"})
+    assert updated["active_connection"] == "chatgpt"
+    assert updated["connections"]["chatgpt"]["name"] == "Personal"
+    assert "current" not in updated["connections"]
+
+
+def test_remove_missing_connection_before_or_after_lock(monkeypatch):
+    assert not connections.remove("missing")
+    reads = iter([{"connections": {"gone": {"name": "Gone", "config": {}}}}, {}])
+    monkeypatch.setattr(connections.fhl_config, "read_settings", lambda: next(reads))
+    assert not connections.remove("gone")

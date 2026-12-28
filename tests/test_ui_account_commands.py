@@ -440,3 +440,39 @@ def test_ui_provider_refreshes_gateway_accounts_in_the_session(tmp_path, monkeyp
     obj.choose_provider("Gateway")
     assert obj.agent.cfg["accounts"] == accounts
     assert json.loads(path.read_text())["accounts"] == accounts
+
+
+def test_legacy_session_documentation_migrates_with_settings(tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"provider": providers.CHAT, "_doc": {"provider": "Wire format"}}))
+    assert ui.sessionconfig.read(tmp_path) == {"api_format": providers.CHAT, "_doc": {"api_format": "Wire format"}}
+
+
+def test_credentials_include_environment_keys_for_logout(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    monkeypatch.setenv("OPENCODE_API_KEY", "present")
+    assert "OPENCODE_API_KEY in the environment" in ui.Interactive.credentials(obj)
+    assert not ui.Interactive.credentials(obj, active_only=True)
+
+
+def test_key_only_login_does_not_switch_connection(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "KEY_SERVICES", {"custom": ("Custom", None, "CUSTOM_KEY")})
+    ui.Interactive.login_key(obj, "custom")
+    assert "CUSTOM_KEY" in auth.Store().api_keys()
+    assert any("Name it in the settings" in call[1] for call in calls)
+    assert not any(call[0] == "switch" for call in calls)
+
+
+def test_unused_session_adopts_usable_default_connection(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.agent.cfg.update(
+        api_base=providers.get(providers.RESPONSES).api_base, api_key_env="MISSING_KEY", auth="api_key"
+    )
+    monkeypatch.delenv("MISSING_KEY", raising=False)
+    fhl_config.write_settings(
+        {"api_format": providers.CHAT, "api_base": "http://localhost:9000/v1", "auth": "none", "model": "local"}
+    )
+    assert ui.Interactive.adopt_credentials(obj)
+    assert not obj.dir.exists()
+    assert calls[0][0] == "open" and ui.sessionconfig.read(calls[0][1])["model"] == "local"
+    assert "now uses local" in calls[1][1]

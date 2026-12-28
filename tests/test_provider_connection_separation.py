@@ -270,3 +270,42 @@ def test_shared_sign_in_is_not_revoked(tmp_path, monkeypatch):
     obj, _ = make_ui(tmp_path, monkeypatch)
     obj.command("/logout Second")
     assert not revoked
+
+
+def test_logout_skips_malformed_profiles_and_lists_unattached_credentials(tmp_path, monkeypatch, capsys):
+    fhl_config.write_settings({"connections": {"broken": {}}})
+    assert not connections.key_references("TEAM_KEY")
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.logout()
+    assert "Nothing to remove" in calls[-1][1]
+    assert cli.cmd_logout(args()) == 0
+    assert "Nothing to remove" in capsys.readouterr().out
+    monkeypatch.setattr(auth.Store, "api_keys", lambda self: {"TEAM_KEY": "present"})
+    assert cli.cmd_logout(args()) == 0
+    out = capsys.readouterr().out
+    assert "TEAM_KEY" in out and "Saved connections" not in out
+    monkeypatch.setattr(auth.Store, "active", lambda self: {"refresh_token": True})
+    assert cli.cmd_logout(args()) == 0
+    assert "ChatGPT sign-in" in capsys.readouterr().out
+
+
+def test_logout_refuses_ambiguous_names_and_referenced_keys(capsys):
+    profile = {"name": "Team", "config": {"api_format": providers.CHAT, "api_key_env": "TEAM_KEY"}}
+    fhl_config.write_settings({"connections": {"one": profile, "two": profile}})
+    assert cli.cmd_logout(args(service="Team")) == 1
+    assert "one (Team), two (Team)" in capsys.readouterr().err
+    assert cli.cmd_logout(args(api_key_env="TEAM_KEY")) == 0
+    assert "still used by Team" in capsys.readouterr().out
+
+
+def test_interactive_logout_revokes_last_sign_in_only_once(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    config = {"api_format": providers.RESPONSES, "auth": "chatgpt"}
+    fhl_config.write_settings(
+        {**config, "active_connection": "personal", "connections": {"personal": {"name": "Personal", "config": config}}}
+    )
+    obj.revoke_chatgpt = lambda store: calls.append(("revoke",))
+    obj.logout()
+    obj.remove_connection("personal")
+    assert calls.count(("revoke",)) == 1
+    assert not fhl_config.read_settings().get("connections")

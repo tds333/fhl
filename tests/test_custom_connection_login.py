@@ -3,6 +3,7 @@
 import argparse
 import io
 
+import pytest
 from test_ui_account_commands import make_ui
 
 from fhl import cli, ui
@@ -252,3 +253,95 @@ def test_gateway_rejects_chatgpt_sign_in():
 
     with pytest.raises(connections.ConnectionRequestError, match="official OpenAI"):
         connections.validate({"auth": "chatgpt", "gateway": {"api_base": "https://gw.example/v1"}})
+
+
+def test_custom_login_rejects_incomplete_or_conflicting_options(capsys):
+    assert cli.cmd_login(args(api_format=providers.CHAT)) == 1
+    assert "--api-base is required" in capsys.readouterr().err
+    assert cli.cmd_login(args(service="openai", api_base="http://localhost")) == 1
+    assert "either a service preset" in capsys.readouterr().err
+
+
+def test_custom_login_aborted_or_invalid_key_does_not_save(monkeypatch, capsys):
+    def cancel(prompt):
+        raise EOFError
+
+    options = args(api_base="https://gw.example", api_key_env="CUSTOM_KEY")
+    monkeypatch.delenv("CUSTOM_KEY", raising=False)
+    monkeypatch.setattr(cli, "read_secret", cancel)
+    assert cli.cmd_login(options) == 1
+    monkeypatch.setattr(cli, "read_secret", lambda prompt: "")
+    assert cli.cmd_login(options) == 1
+    assert "No key given" in capsys.readouterr().err
+    options.api_key_env = "bad-name"
+    monkeypatch.setattr(cli, "read_secret", lambda prompt: "present")
+    assert cli.cmd_login(options) == 1
+    assert "environment variable" in capsys.readouterr().err
+    assert not auth.Store().api_keys() and not fhl_config.read_settings().get("connections")
+
+
+LOCAL = "http://localhost:9000/v1"
+
+
+@pytest.mark.parametrize(
+    ("picks", "answers", "message"),
+    [
+        ([None], [], ""),
+        ([1], [" "], ""),
+        ([2, None], [], ""),
+        ([2, 0], [None], ""),
+        ([2, 0], ["http://remote.example"], "HTTPS"),
+        ([2, 0], [LOCAL, None], ""),
+        ([2, 0, None], [LOCAL, "Local"], ""),
+        ([2, 1, None], [LOCAL, "Local"], ""),
+        ([2, 0, 2], [LOCAL, "Local", ""], ""),
+        ([2, 1, 1], [LOCAL, "Local", "bad-name"], "environment variable"),
+        ([2, 1, 1], [LOCAL, "Local", "CUSTOM_KEY"], "No key given"),
+        ([2, 1, 0], [LOCAL, "Local", " "], ""),
+    ],
+)
+def test_cancelled_or_invalid_server_setup_saves_nothing(tmp_path, monkeypatch, picks, answers, message):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    monkeypatch.delenv("CUSTOM_KEY", raising=False)
+    obj.select = lambda *a, **k: picks.pop(0)
+    obj.ask = lambda *a, **k: answers.pop(0)
+    obj.secret = lambda *a: ""
+    obj.login_server()
+    assert not picks and not answers
+    assert not fhl_config.read_settings().get("connections") and not auth.Store().api_keys()
+    if message:
+        assert any(message in text for _, text, _ in calls)
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_existing_key_requires_confirmation(tmp_path, monkeypatch, confirm):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    monkeypatch.setenv("CUSTOM_KEY", "present")
+    picks = iter([0, 2, int(confirm)])
+    answers = iter([LOCAL, "Local", "CUSTOM_KEY", "model"])
+    obj.select = lambda *a, **k: next(picks)
+    obj.ask = lambda *a, **k: next(answers)
+    obj.secret = lambda *a: ""
+    obj.login_custom_server()
+    if confirm:
+        assert active_profile()[0]["config"]["api_key_env"] == "CUSTOM_KEY"
+    else:
+        assert not fhl_config.read_settings().get("connections")
+    assert not auth.Store().api_keys()
+
+
+def test_guided_local_server_without_key(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    picks = iter([0, 0, 0])
+    answers = iter([LOCAL, "", "demo"])
+    obj.select = lambda *a, **k: next(picks)
+    obj.ask = lambda *a, **k: next(answers)
+    obj.login_custom_server()
+    profile, _ = active_profile()
+    assert profile["name"] == "localhost:9000" and profile["config"]["auth"] == "none"
+
+
+def test_save_invalid_server_reports_error_before_storing_key(tmp_path, monkeypatch):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    obj.save_server("Invalid", {"api_base": "http://remote.example"}, ("CUSTOM_KEY", "present"))
+    assert calls[-1][2] == "err" and not auth.Store().api_keys()
