@@ -1475,7 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
         "--api-format",
         dest="provider",
         choices=list(providers.PROVIDERS),
-        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
+        help="the API format: OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
         "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
     )
     parser.add_argument(
@@ -1496,7 +1496,8 @@ def main(argv: list[str] | None = None) -> int:
         help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key",
     )
     p.add_argument(
-        "--key-env",
+        "--api-key-env",
+        dest="key_env",
         metavar="NAME",
         help="save a key under this variable's name instead, for a gateway "
         'or another service that config.json names with "api_key_env"',
@@ -1511,7 +1512,9 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_login)
     p = sub.add_parser("logout", help="revoke and remove the ChatGPT sign-in, or remove a saved API key")
     p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES])
-    p.add_argument("--key-env", metavar="NAME", help="remove the key saved under this variable's name")
+    p.add_argument(
+        "--api-key-env", dest="key_env", metavar="NAME", help="remove the key saved under this variable's name"
+    )
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
     p = sub.add_parser("models", help="list the models you can use, or sync pricing/context windows")
@@ -1650,7 +1653,7 @@ def main(argv: list[str] | None = None) -> int:
         dest="provider",
         choices=list(providers.PROVIDERS),
         default=argparse.SUPPRESS,
-        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
+        help="the API format: OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
         "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
     )
     p.add_argument(

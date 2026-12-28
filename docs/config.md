@@ -240,7 +240,7 @@ or status-line format is changed by this setting.
 ### Credentials
 
 A key is looked up by the name in `api_key_env`: first in the environment, then among the keys saved with
-`fhl login openai`, `fhl login anthropic` or `fhl login --key-env NAME`. A saved key sits in
+`fhl login openai`, `fhl login anthropic` or `fhl login --api-key-env NAME`. A saved key sits in
 `auth.json`, which only your account can read; a key in the environment is passed on to every command the model
 runs (unless `shell_environment_policy` leaves it out). `fhl status` shows which credentials are there without showing them.
 

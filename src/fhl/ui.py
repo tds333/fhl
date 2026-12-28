@@ -3595,7 +3595,7 @@ class Interactive:
             self.say(
                 "A gateway (LiteLLM, OpenRouter) or a local server (Ollama, vLLM) is named in "
                 f'{short_path(fhl_config.settings_path())}: "api_base" and "provider", or "gateway" for one '
-                "that serves several model families. `fhl login --key-env NAME` saves its key.\n"
+                "that serves several model families. `fhl login --api-key-env NAME` saves its key.\n"
                 f"How to: docs/gateway.md · {GATEWAY_DOC}"
             )
             ready = not missing

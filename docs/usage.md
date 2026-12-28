@@ -43,7 +43,7 @@ local server) and sends nothing until one is there; a pasted key is typed unseen
 | OpenCode Zen (fallback default, free DeepSeek model) | none after `fhl login opencode-zen` | `OPENCODE_ZEN_API_KEY` |
 | OpenAI Responses | none | `fhl login` (ChatGPT plan), `fhl login openai` or `OPENAI_API_KEY` |
 | Anthropic Messages | `--api-format anthropic` | `fhl login anthropic` or `ANTHROPIC_API_KEY` |
-| OpenAI-compatible Chat Completions | `--api-format openai-chat --api-base <url> --api-key-env <VAR>` | the variable you name, or `fhl login --key-env <VAR>` |
+| OpenAI-compatible Chat Completions | `--api-format openai-chat --api-base <url> --api-key-env <VAR>` | the variable you name, or `fhl login --api-key-env <VAR>` |
 
 OpenCode Go uses `https://opencode.ai/inference/go/openai/v1` and OpenCode Zen uses
 `https://opencode.ai/zen/v1`; `fhl models --sync` refreshes their model metadata.

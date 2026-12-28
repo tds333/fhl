@@ -129,10 +129,12 @@ def test_the_only_credential_decides_the_provider_of_new_sessions(tmp_path, monk
 
 def test_a_key_for_another_service_is_saved_under_the_name_config_json_uses(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("gw-key\n"))
-    assert cli.main(["login", "--key-env", "GATEWAY_API_KEY"]) == 0
+    assert cli.main(["login", "--api-key-env", "GATEWAY_API_KEY"]) == 0
     assert providers.api_key("GATEWAY_API_KEY") == "gw-key"
     assert '"api_key_env": "GATEWAY_API_KEY"' in capsys.readouterr().out
-    assert cli.main(["logout", "--key-env", "GATEWAY_API_KEY"]) == 0 and providers.api_key("GATEWAY_API_KEY") is None
+    assert (
+        cli.main(["logout", "--api-key-env", "GATEWAY_API_KEY"]) == 0 and providers.api_key("GATEWAY_API_KEY") is None
+    )
 
 
 def test_a_message_without_credentials_is_kept_in_the_input_and_nothing_is_sent(tmp_path, monkeypatch):
