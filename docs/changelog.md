@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10.0 - 2026-12-28
+
+### Added
+
+- HTTP MCP servers can sign in with OAuth automatically or with `fhl mcp login`; `fhl mcp logout` forgets the sign-in.
+- Opt-in `persistent` effort runs supported OpenAI Responses tasks for up to 24 hours and may cost substantially more.
+- The `on_session_end` lifecycle hook runs when a session ends.
+
+### Changed
+
+- Interactive sessions check for new releases and refresh the model catalog in the background; both can be disabled.
+- The model picker shows standard prices, and bundled model metadata was refreshed.
+- `@` path completion supports absolute paths and paths outside the project via `../`.
+- Undo preserves later, non-conflicting edits and asks before overwriting conflicts.
+- Headless JSON runs report structured errors for startup failures.
+
+### Fixed
+
+- Transcript edits, compaction recovery, and exports preserve the right history, tool results, and images after rewinds
+  or rejected requests.
+- Snapshot handling protects ignored files and nested repositories and keeps checkpoints safe across interrupted writes.
+- Mouse selection handles wide characters and copying more reliably.
+
 ## 0.9.0 - 2026-12-27
 
 ### Added
