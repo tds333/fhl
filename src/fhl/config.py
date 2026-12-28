@@ -1,6 +1,7 @@
 """User settings and global defaults: config.json, service presets, and model metadata cache."""
 
 import contextlib
+import copy
 import json
 import os
 import re
@@ -350,6 +351,21 @@ def settings_path() -> Path:
     return auth.config_home() / "config.json"
 
 
+def _format_keys(data: dict[str, Any], *, writing: bool) -> None:
+    """Only user settings use api_format; runtime and session dictionaries use provider."""
+    configs = [data]
+    profiles = data.get("connections")
+    if isinstance(profiles, dict):
+        for profile in profiles.values():
+            if isinstance(profile, dict) and isinstance(profile.get("config"), dict):
+                configs.append(profile["config"])
+    for config in configs:
+        if writing and "provider" in config:
+            config.setdefault("api_format", config.pop("provider"))
+        elif not writing and "api_format" in config:
+            config["provider"] = config.pop("api_format")
+
+
 def read_settings() -> dict[str, Any]:
     """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
     that nothing goes on as if the settings were the defaults (and nothing writes over what is in the file)."""
@@ -381,6 +397,7 @@ def read_settings() -> dict[str, Any]:
     disabled = data.get("disabled_skills")
     if disabled is not None and (not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)):
         raise SettingsError(f'{path}: "disabled_skills" must be a list of skill names (strings).')
+    _format_keys(data, writing=False)
     return data
 
 
@@ -447,7 +464,9 @@ def _atomic_write_json(path: Path, data: Any) -> None:
 
 def write_settings(data: dict[str, Any]) -> None:
     """Through a temporary file, so that an interrupted write leaves the old settings."""
-    _atomic_write_json(settings_path(), data)
+    saved = copy.deepcopy(data)
+    _format_keys(saved, writing=True)
+    _atomic_write_json(settings_path(), saved)
 
 
 CONNECTION_SETTINGS = ("provider", "gateway", "reasoning_effort", *PROVIDER_SETTINGS)
@@ -525,7 +544,7 @@ def save_setting(key: str, value: Any) -> None:
     """Set one key. Raises SettingsError rather than replace a file it could not read."""
     with _settings_lock():
         data = read_settings()
-        data[key] = value
+        data["provider" if key == "api_format" else key] = value
         sync_connection(data)
         write_settings(data)
 
@@ -543,7 +562,7 @@ def save_session_setting(config: dict[str, Any], key: str, value: Any) -> None:
 
             if identity(config) != identity(data):
                 return
-        data[key] = value
+        data["provider" if key == "api_format" else key] = value
         sync_connection(data)
         write_settings(data)
 

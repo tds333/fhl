@@ -483,3 +483,27 @@ def test_signing_in_over_ssh_says_how_the_browser_gets_back_and_opens_none(monke
     monkeypatch.delenv("SSH_TTY", raising=False)
     sign_in = cli.remote_sign_in()
     assert sign_in is None or "container" in sign_in
+
+
+@pytest.mark.parametrize(
+    "fields, expected",
+    [
+        ({"provider": "anthropic"}, "anthropic"),
+        ({"api_format": "openai-chat"}, "openai-chat"),
+        ({"provider": "anthropic", "api_format": "openai-responses"}, "openai-responses"),
+    ],
+)
+def test_api_format_config_round_trip(isolated_home, fields, expected):
+    isolated_home.mkdir(exist_ok=True)
+    path = isolated_home / "config.json"
+    data = {**fields, "connections": {"one": {"config": fields}}, "request_extra": {"provider": "unchanged"}}
+    path.write_text(json.dumps(data))
+    settings = fhl_config.read_settings()
+    assert settings["provider"] == settings["connections"]["one"]["config"]["provider"] == expected
+    assert json.loads(path.read_text()) == data
+    fhl_config.save_setting("theme", "light")
+    saved = json.loads(path.read_text())
+    for config in (saved, saved["connections"]["one"]["config"]):
+        assert config["api_format"] == expected
+        assert "provider" not in config
+    assert saved["request_extra"] == data["request_extra"]

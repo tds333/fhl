@@ -65,7 +65,7 @@ Choose a frontier model, such as GPT-6-astra, Claude Opus 5.5 or Gemini 4 Carbon
 model; with lower-tier models (GPT-6 Sol, Claude Sonnet 5.5, DeepSeek V4.1 Flash) the paper found each model's
 first-party harness scoring higher.
 
-`"provider": "anthropic"` in `~/.config/fhl/config.json` makes a provider the default, and so does
+`"api_format": "anthropic"` in `~/.config/fhl/config.json` sets the default API format, and so does
 `fhl login anthropic --default`. The first credential you add decides it by itself. A saved key is kept in
 `~/.config/fhl/auth.json`, which only your account can read; a key in the environment is passed on to commands.
 Every setting is in [config.md](config.md).

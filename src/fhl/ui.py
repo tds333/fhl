@@ -3594,7 +3594,7 @@ class Interactive:
         else:
             self.say(
                 "A gateway (LiteLLM, OpenRouter) or a local server (Ollama, vLLM) is named in "
-                f'{short_path(fhl_config.settings_path())}: "api_base" and "provider", or "gateway" for one '
+                f'{short_path(fhl_config.settings_path())}: "api_base" and "api_format", or "gateway" for one '
                 "that serves several model families. `fhl login --api-key-env NAME` saves its key.\n"
                 f"How to: docs/gateway.md · {GATEWAY_DOC}"
             )
