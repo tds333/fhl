@@ -44,3 +44,4 @@ parallel suite to GitHub CI rather than running `uv run pytest -q` after every e
 - After implementing a feature, verify that the tests pass and that type checks and lint are clean.
 - Leave unrelated or pre-existing changes untouched unless explicitly asked to include them.
 - Do not commit, push or tag unless asked.
+- Keep test coverage `make test-cov` at 100%.

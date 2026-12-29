@@ -60,6 +60,21 @@ def test_set_session_config_migrates_a_legacy_session(tmp_path, monkeypatch):
     assert obj.agent.cfg["model"] == "new"
 
 
+def test_provider_picker_marks_session_connection_not_default(tmp_path, monkeypatch):
+    obj, _ = make_ui(tmp_path, monkeypatch)
+    obj.agent.cfg["connection_id"] = "work"
+    items = [{"id": key, "name": key, "config": {"api_format": providers.RESPONSES}} for key in ("personal", "work")]
+    monkeypatch.setattr(connections, "overview", lambda: {"active": "personal", "items": items})
+
+    def cancel(title, rows, *, initial, subtitle):
+        assert initial == 1
+        assert "current" not in rows[0][1]
+        assert "current" in rows[1][1]
+
+    obj.select = cancel
+    obj.choose_provider()
+
+
 def test_ui_choose_provider_paths(tmp_path, monkeypatch):
     obj, calls = make_ui(tmp_path, monkeypatch)
     items = [

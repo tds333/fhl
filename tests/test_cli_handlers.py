@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 import os
 import re
 import time
@@ -638,7 +639,7 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert "unrecognized arguments: two" in capsys.readouterr().err
 
     # openai-chat needs address and model.
-    assert cli.main(["--api-format", "openai-chat"]) == 2
+    assert cli.main(["run", "task", "--api-format", "openai-chat"]) == 2
     assert "needs --api-base and --model" in capsys.readouterr().err
 
     # Effort validation.
@@ -655,10 +656,73 @@ def test_first_message_parse_main_guards_and_pick(monkeypatch, capsys):
     assert cli.main(["run", "hello"]) == 6
 
 
+@pytest.fixture
+def provider_settings(isolated_home):
+    profile = {
+        "api_format": "openai-chat",
+        "api_base": "https://work.example/v1",
+        "api_key_env": "WORK_KEY",
+        "model": "saved",
+    }
+    settings = {
+        "gateway": {"api_base": "https://default.example/v1"},
+        "connections": {"work": {"name": "Office", "config": profile}},
+    }
+    path = cli.fhl_config.settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings))
+    return path
+
+
+@pytest.mark.parametrize("extra, model", [([], "saved"), (["--model", "other", "--effort", "high"], "other")])
+@pytest.mark.parametrize("before_run", [False, True])
+def test_run_provider(provider_settings, monkeypatch, extra, model, before_run):
+    before = provider_settings.read_bytes()
+    monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: None)
+    monkeypatch.setattr(
+        cli.fhl_config,
+        "model_efforts",
+        lambda cfg, model=None: ["low", "high"] if cfg.get("connection_id") == "work" else [],
+    )
+
+    def headless(d, **kwargs):
+        cfg = session.sessionconfig.read(d)
+        assert cfg["connection_id"] == "work"
+        assert cfg["api_base"] == "https://work.example/v1"
+        assert cfg["api_key_env"] == "WORK_KEY"
+        assert cfg["gateway"] is None
+        assert cfg["model"] == model
+        if extra:
+            assert cfg["reasoning_effort"] == "high"
+        return 0, "done"
+
+    monkeypatch.setattr("fhl.ui.run_headless", headless)
+    args = ["--provider", "work"]
+    args.insert(2 if before_run else 0, "run")
+    assert cli.main([*args, "hello", *extra]) == 0
+    assert provider_settings.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [[], ["-c"], ["--resume", "abc"], ["--api-format", "anthropic"], ["--api-base", "url"], ["--api-key-env", "ENV"]],
+)
+@pytest.mark.parametrize("before_run", [False, True])
+def test_run_provider_errors(provider_settings, monkeypatch, capsys, extra, before_run):
+    monkeypatch.setattr(cli, "run_print", lambda *a, **k: pytest.fail("unexpected run"))
+    key = "work" if extra else "Office"
+    args = ["--provider", key]
+    args.insert(2 if before_run else 0, "run")
+    assert cli.main([*args, "hello", "--json", *extra]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["error_code"] == "invalid_request"
+    assert (extra[0] if extra else "work") in result["summary"]
+
+
 def test_run_command_is_print_mode(monkeypatch, capsys):
     seen = {}
 
-    def run_print(task, cwd, overrides, as_json=False, *, cont=False, resume=None, fork=False):
+    def run_print(task, cwd, overrides, as_json=False, *, cont=False, resume=None, fork=False, settings=None):
         seen.update(task=task, overrides=overrides, as_json=as_json, cont=cont, resume=resume, fork=fork)
         return 6
 
@@ -1242,7 +1306,7 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
 
 
 @pytest.mark.parametrize("option", ["--api-format"])
-@pytest.mark.parametrize("prefix", [[], ["run", "task"], ["check"]])
+@pytest.mark.parametrize("prefix", [["run", "task"], ["check"]])
 def test_api_format_option_reaches_command(option, prefix, monkeypatch, isolated_home):
     seen = []
     monkeypatch.setattr(cli, "cmd_models", lambda args: seen.append(args.api_format) or 0)
@@ -1259,8 +1323,108 @@ def test_api_format_before_first_message_is_not_mistaken_for_message():
     assert cli.first_message(args, {"run"}) == (["--api-format", "anthropic"], "hello")
 
 
-@pytest.mark.parametrize("prefix", [[], ["run", "task"], ["models"], ["check"]])
-def test_old_provider_option_is_rejected(prefix, isolated_home):
+def test_interactive_provider(provider_settings, monkeypatch):
+    before = provider_settings.read_bytes()
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(session, "trust", lambda cwd: True)
+
+    class App:
+        def __init__(self, d, cwd, first, overrides):
+            cfg = session.sessionconfig.read(d)
+            assert first == "hello"
+            assert cfg["connection_id"] == "work"
+            assert cfg["api_base"] == "https://work.example/v1"
+            assert cfg["model"] == "other"
+            assert overrides == {"model": "other"}
+
+        def run(self):
+            return 0
+
+    monkeypatch.setattr("fhl.ui.Interactive", App)
+    assert cli.main(["--provider", "work", "--model", "other", "hello"]) == 0
+    assert provider_settings.read_bytes() == before
+
+
+@pytest.mark.parametrize("flag", ["-c", "--resume"])
+def test_interactive_provider_rejects_resume(flag, capsys):
+    assert cli.main(["--provider", "work", flag]) == 2
+    assert "--provider cannot be used" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["--api-format", "--api-base", "--api-key-env"])
+def test_interactive_rejects_api_flags(flag, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([flag, "anthropic", "hello"])
+    assert exc.value.code == 2
+    assert flag in capsys.readouterr().err
+
+
+def test_interactive_provider_help(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    help_text = capsys.readouterr().out
+    assert "--provider KEY" in help_text and "--api-" not in help_text
+
+
+def test_provider_before_unrelated_command_is_rejected(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--provider", "work", "status"])
+    assert "--provider" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flat", ["matching", "missing", "conflicting"])
+def test_explicit_active_provider_uses_saved_route(provider_settings, monkeypatch, flat):
+    settings = json.loads(provider_settings.read_text())
+    settings["active_connection"] = "work"
+    if flat != "conflicting":
+        del settings["gateway"]
+    if flat == "matching":
+        settings.update(settings["connections"]["work"]["config"])
+    provider_settings.write_text(json.dumps(settings))
+
+    def run_print(task, cwd, overrides, *args, settings, **kwargs):
+        cfg = cli.fhl_config.new_config(cwd, interactive=False, settings=settings)
+        assert cfg["api_base"] == "https://work.example/v1"
+        assert cfg["api_key_env"] == "WORK_KEY"
+        return 0
+
+    monkeypatch.setattr(cli, "run_print", run_print)
+    assert cli.main(["run", "--provider", "work", "hello"]) == 0
+    assert json.loads(provider_settings.read_text()) == settings
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"api_format": "bad"},
+        {"api_format": []},
+        {"api_format": "anthropic", "model_options": "bad"},
+        {"gateway": "bad"},
+        {},
+    ],
+)
+def test_invalid_provider_rejected_before_dispatch(provider_settings, monkeypatch, capsys, config):
+    settings = json.loads(provider_settings.read_text())
+    settings["connections"]["work"]["config"] = config
+    provider_settings.write_text(json.dumps(settings))
+    monkeypatch.setattr(cli, "run_print", lambda *a, **k: pytest.fail("unexpected run"))
+    assert cli.main(["run", "--provider", "work", "hello", "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["error_code"] == "invalid_settings"
+
+
+def test_provider_invalid_profiles(provider_settings, capsys):
+    provider_settings.write_text('{"connections": []}')
+    assert cli.main(["--provider", "work"]) == 2
+    assert "Invalid connection profiles" in capsys.readouterr().err
+
+
+def test_run_provider_requires_saved_key_not_api_format(capsys):
+    assert cli.main(["run", "task", "--provider", "anthropic"]) == 2
+    assert "Unknown connection key 'anthropic'. Available keys: none." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("prefix", [["models"], ["check"]])
+def test_provider_option_is_rejected_on_other_commands(prefix, isolated_home):
     with pytest.raises(SystemExit) as exc:
         cli.main(prefix + ["--provider", "anthropic"])
     assert exc.value.code == 2
@@ -1283,14 +1447,12 @@ def test_models_api_format_option_placement(args, expected, monkeypatch, isolate
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--api-format", "anthropic"],
         ["--api-format", "anthropic", "run", "task"],
         ["run", "task", "--api-format", "anthropic"],
     ],
 )
 def test_api_format_reaches_session_dispatch(argv, monkeypatch, isolated_home):
     seen = []
-    monkeypatch.setattr(cli, "run_interactive", lambda cwd, args, overrides: seen.append(overrides) or 0)
     monkeypatch.setattr(cli, "run_print", lambda task, cwd, overrides, *a, **k: seen.append(overrides) or 0)
     assert cli.main(argv) == 0
     assert seen == [{"api_format": "anthropic"}]

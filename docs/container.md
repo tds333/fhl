@@ -43,13 +43,25 @@ docker build -t fhl .
 
 ## Signing in
 
-**With an API key** (the simplest): pass it from your environment.
+**With an API key:** sign in once. Enter the key at the prompt. The saved connection and key stay in the
+`fhl-home` volume, so use the same volume for later sessions.
 
 ```bash
-docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl
+docker run --rm -it -v fhl-home:/fhl-home fhl login openai
 ```
 
-Use `-e ANTHROPIC_API_KEY` and `--api-format anthropic` for Claude, or the variable your gateway uses.
+For Claude, use `login anthropic` instead. If you have saved both connections, use `--provider anthropic`
+to start a Claude session without changing the default:
+
+```bash
+docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home fhl --provider anthropic
+```
+
+For a single task without saving a key, pass the environment variable to Docker and the API format to `fhl run`:
+
+```bash
+docker run --rm -v "$PWD":/work -e ANTHROPIC_API_KEY fhl run --api-format anthropic "review the changes"
+```
 
 **With ChatGPT:** the sign-in returns to a port on 127.0.0.1, which the browser on your machine cannot reach inside a
 container. Sign in on your machine into a fhl home kept only for the container, and mount that:
@@ -68,9 +80,9 @@ the container can write to its settings (hooks among them).
 Everything after the image name goes to `fhl`:
 
 ```bash
-docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl          # a session
-docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl -c       # continue it
-docker run --rm -v "$PWD":/work -v fhl-home:/fhl-home -e OPENAI_API_KEY fhl run "fix the failing test"
+docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home fhl          # a session
+docker run --rm -it -v "$PWD":/work -v fhl-home:/fhl-home fhl -c       # continue it
+docker run --rm -v "$PWD":/work -v fhl-home:/fhl-home fhl run "fix the failing test"
 ```
 
 The sessions, the folder's trust answer and `/undo` snapshots stay in the `fhl-home` volume between runs.

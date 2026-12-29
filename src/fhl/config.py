@@ -1020,9 +1020,12 @@ def model_metadata(model: str, *, api_base: Any = None, cache: dict[str, Any] | 
     return modelmetadata.clean(metadata)
 
 
-def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+def new_config(
+    cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None, settings: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The config.json a session started in *cwd* now would get: the settings, the gateway's route, the overrides."""
-    settings = load_settings()
+    if settings is None:
+        settings = load_settings()
     ov = overrides or {}
     gw = settings.get("gateway")
     gw = gw if isinstance(gw, dict) and gw.get("api_base") else None

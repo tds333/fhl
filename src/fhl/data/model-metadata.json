@@ -226,6 +226,7 @@
       "deepseek-v4-flash-vision-exp": "none low high max",
       "deepseek-v4-pro-0813": "none high max",
       "deepseek-v4.1-flash": "none low high max",
+      "deepseek-v4.1-flash-1214": "none low high max",
       "doubao-seed-2-0-code-preview": "none low medium high",
       "doubao-seed-2-0-lite-260428": "none low medium high",
       "doubao-seed-2-0-mini-260428": "none low medium high",
@@ -258,6 +259,7 @@
       "glm-5.2": "high max",
       "glm-5.3": "low high max",
       "glm-5.3-flash": "low high max",
+      "glm-5.4": "low high max",
       "glm-5v-turbo": "none high",
       "gpt-5": "low medium high",
       "gpt-5.1": "none low medium high",
@@ -326,7 +328,9 @@
       "qwen3.8-max": "none low medium xhigh",
       "qwen3.8-max-free": "none low medium xhigh",
       "qwen3.8-omni-flash": "none low medium xhigh",
+      "qwen4-35b-a3b": "none high",
       "step-3.7-flash": "low medium high",
+      "step-5": "low medium high xhigh max",
       "step-5-preview": "low medium high"
     },
     "aki.io": {
@@ -2006,6 +2010,7 @@
       "accounts/fireworks/routers/glm-5p3-spot": "low high max",
       "accounts/fireworks/routers/glm-5p3-us": "low high max",
       "accounts/fireworks/routers/glm-5p3-us-spot": "low high max",
+      "accounts/fireworks/routers/glm-5p4-spot": "low high max",
       "accounts/fireworks/routers/glm-fast-latest": "low high max",
       "accounts/fireworks/routers/glm-flash-latest": "low high max",
       "accounts/fireworks/routers/glm-latest": "low high max",
@@ -2468,7 +2473,7 @@
       "bytedance-seed/seed-2.0-lite": "none low medium high",
       "bytedance-seed/seed-2.0-mini": "none low medium high",
       "callstack/apex": "none low medium xhigh",
-      "cohere/command-a-plus": "none high",
+      "cohere/command-a-plus": "",
       "deepseek/deepseek-chat-v3.1": "none high",
       "deepseek/deepseek-r1": "none low high max",
       "deepseek/deepseek-r1-0528": "high",
@@ -2500,12 +2505,9 @@
       "google/gemini-3-flash": "none low medium high",
       "google/gemini-3-flash-preview": "none low medium high",
       "google/gemini-3-pro-image": "high",
-      "google/gemini-3-pro-image-preview": "high",
       "google/gemini-3.1-flash-image": "none high",
-      "google/gemini-3.1-flash-image-preview": "none high",
       "google/gemini-3.1-flash-lite": "none low medium high",
       "google/gemini-3.1-flash-lite-image": "none high",
-      "google/gemini-3.1-flash-lite-preview": "none low medium high",
       "google/gemini-3.1-pro-preview": "low medium high",
       "google/gemini-3.1-pro-preview-customtools": "low medium high",
       "google/gemini-3.5-flash": "low medium high",
@@ -3093,6 +3095,7 @@
       "deepinfra/glm-5.3-flash": "low high max",
       "deepinfra/hy4": "low medium high xhigh max",
       "deepinfra/hy4-flash": "none low medium high xhigh max",
+      "deepinfra/hy4.1-flash": "none low medium high xhigh",
       "deepinfra/inkling-2-mini": "none low medium high xhigh max",
       "deepinfra/inkling-2-small": "none low medium high xhigh max",
       "deepinfra/ling-3.2-flash": "none low medium high",
@@ -3304,6 +3307,7 @@
       "kimi-k3.1-pro-cyber": "none low medium high xhigh max",
       "kimi-k3.1-pro-highspeed": "none low medium high max",
       "kimi-k3.1-pro-prime": "none low medium high xhigh max",
+      "kimi-k3.2-flash": "low medium high xhigh max",
       "kolibri-1": "none low medium high xhigh max",
       "ling-3.0-flash": "none",
       "ling-3.1-flash": "none low medium high",
@@ -3358,6 +3362,7 @@
       "moonshot/kimi-k3": "low high max",
       "moonshot/kimi-k3.1-pro": "low high max",
       "moonshot/kimi-k3.1-pro-highspeed": "low high max",
+      "moonshot/kimi-k3.2-flash": "low medium high xhigh max",
       "morph/deepseek-v4-flash-0731": "none low medium high xhigh max",
       "morph/deepseek-v4.1-flash": "none low high max",
       "morph/deepseek-v4.1-flash-1017": "none low high max",
@@ -3792,7 +3797,8 @@
       "kimi-k2.7-code-highspeed": "",
       "kimi-k3": "low high max",
       "kimi-k3.1-pro": "low high max",
-      "kimi-k3.1-pro-highspeed": "low high max"
+      "kimi-k3.1-pro-highspeed": "low high max",
+      "kimi-k3.2-flash": "low medium high xhigh max"
     },
     "api.moonshot.cn": {
       "kimi-k2.6": "none high",
@@ -3800,7 +3806,8 @@
       "kimi-k2.7-code-highspeed": "",
       "kimi-k3": "low high max",
       "kimi-k3.1-pro": "low high max",
-      "kimi-k3.1-pro-highspeed": "low high max"
+      "kimi-k3.1-pro-highspeed": "low high max",
+      "kimi-k3.2-flash": "low medium high xhigh max"
     },
     "api.morphllm.com": {
       "morph-dsv41flash": "none low high xhigh max",
@@ -3894,6 +3901,7 @@
       "inclusionai/ling-3.0-flash-sante": "none high",
       "inclusionai/ling-3.0-flash-vl": "none high",
       "inclusionai/ling-3.1-flash": "none high",
+      "inclusionai/ling-3.3-flash": "none high",
       "mindai/macaron-v1-tall": "none high",
       "mindai/macaron-v1-venti": "none high max",
       "minimax/minimax-m2.5": "",
@@ -3981,8 +3989,10 @@
       "google/gemini-3.7-flash": "low medium high",
       "google/gemini-3.8-flash": "low medium high",
       "google/gemini-4-argon": "low medium high",
+      "google/gemini-4-carbon": "low medium high",
       "google/gemini-4-helium": "low medium high xhigh",
       "google/gemini-4-hydrogen": "low medium high xhigh",
+      "google/gemini-4-neon": "low medium high xhigh",
       "minimax/minimax-m2.5": "",
       "minimax/minimax-m2.7": "",
       "minimax/minimax-m3": "",
@@ -5578,7 +5588,7 @@
       "gpt-5.6-luna": "none low medium high xhigh max",
       "gpt-5.6-sol": "none low medium high xhigh max",
       "gpt-5.6-terra": "none low medium high xhigh max",
-      "gpt-6-astra": "none low medium high xhigh max",
+      "gpt-6-astra": "low medium high xhigh max",
       "gpt-6-luna": "none low medium high xhigh max",
       "gpt-6-sol": "none low medium high xhigh max",
       "gpt-6.1-sol": "low medium high xhigh max",
@@ -5659,7 +5669,7 @@
       "gpt-5.6-luna": "none low medium high xhigh max",
       "gpt-5.6-sol": "none low medium high xhigh max",
       "gpt-5.6-terra": "none low medium high xhigh max",
-      "gpt-6-astra": "none low medium high xhigh max",
+      "gpt-6-astra": "low medium high xhigh max",
       "gpt-6-luna": "none low medium high xhigh max",
       "gpt-6-sol": "none low medium high xhigh max",
       "gpt-6.1-sol": "low medium high xhigh max",
@@ -7788,12 +7798,9 @@
       "google/gemini-2.5-flash-lite": "none high",
       "google/gemini-3-flash-preview": "none low medium high",
       "google/gemini-3-pro-image": "",
-      "google/gemini-3-pro-image-preview": "",
       "google/gemini-3.1-flash-image": "none high",
-      "google/gemini-3.1-flash-image-preview": "none high",
       "google/gemini-3.1-flash-lite": "none low medium high",
       "google/gemini-3.1-flash-lite-image": "none high",
-      "google/gemini-3.1-flash-lite-preview": "none low medium high",
       "google/gemini-3.1-pro-preview": "low medium high",
       "google/gemini-3.1-pro-preview-customtools": "low medium high",
       "google/gemini-3.5-flash": "low medium high",
@@ -8216,7 +8223,7 @@
     },
     "router.huggingface.co": {
       "Amazon-FMR/Ergo": "low medium high xhigh max",
-      "CohereLabs/command-a-plus-05-2026-bf16": "none high",
+      "CohereLabs/command-a-plus-05-2026-bf16": "",
       "LiquidAI/LFM2.5-24B-A2B": "",
       "LiquidAI/LFM3-1.7B": "",
       "MiniMaxAI/MiniMax-M2.5": "",
@@ -8296,6 +8303,7 @@
       "deepseek-v4-flash-0731": "none low high max",
       "deepseek-v4.1-flash": "none low high max",
       "deepseek-v4.1-flash-1017": "none low high max",
+      "deepseek-v4.1-flash-1214": "none low high max",
       "glm-5.2": "high max",
       "glm-5.3": "low high max",
       "glm-5.3-flash": "low high max",
@@ -14386,6 +14394,15 @@
         "text"
       ],
       "max_output_tokens": 262144,
+      "reasoning": true
+    },
+    "accounts/fireworks/routers/glm-5p4-spot": {
+      "context_window": 1048573,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 131072,
       "reasoning": true
     },
     "accounts/fireworks/routers/glm-fast-latest": {
@@ -22342,6 +22359,15 @@
       "max_output_tokens": 131072,
       "reasoning": true
     },
+    "deepinfra/hy4.1-flash": {
+      "context_window": 1048576,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 131072,
+      "reasoning": true
+    },
     "deepinfra/inkling-2-mini": {
       "context_window": 1048576,
       "input_modalities": [
@@ -23547,7 +23573,7 @@
         "image",
         "text"
       ],
-      "max_output_tokens": 1048576,
+      "max_output_tokens": 384000,
       "reasoning": true
     },
     "deepseek-v4.1-flash-1214-abliterated:thinking": {
@@ -25536,7 +25562,7 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 1048576,
+      "max_output_tokens": 131072,
       "reasoning": true
     },
     "ergo-1.0-tee": {
@@ -25592,7 +25618,7 @@
       "input_modalities": [
         "text"
       ],
-      "max_output_tokens": 1048576,
+      "max_output_tokens": 1024000,
       "reasoning": true
     },
     "ernie-light-dt-1-0": {
@@ -25783,12 +25809,12 @@
       "reasoning": true
     },
     "eu.mistral.pixtral-large-2502-v1:0": {
-      "context_window": 128000,
+      "context_window": 131072,
       "input_modalities": [
         "image",
         "text"
       ],
-      "max_output_tokens": 8192,
+      "max_output_tokens": 131072,
       "reasoning": false
     },
     "evon-v3.5": {
@@ -26781,17 +26807,6 @@
         "video"
       ],
       "max_output_tokens": 65535,
-      "reasoning": true
-    },
-    "gemini-2.5-pro-preview": {
-      "context_window": 1048576,
-      "input_modalities": [
-        "audio",
-        "image",
-        "pdf",
-        "text"
-      ],
-      "max_output_tokens": 65536,
       "reasoning": true
     },
     "gemini-2.5-pro-preview-tts": {
@@ -29170,6 +29185,15 @@
       "max_output_tokens": 131072,
       "reasoning": true
     },
+    "glm-5p4-spot": {
+      "context_window": 1048573,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "max_output_tokens": 131072,
+      "reasoning": true
+    },
     "glm-5v-turbo": {
       "max_output_tokens": 131072,
       "reasoning": true
@@ -30040,17 +30064,6 @@
     "google/gemini-2.5-pro": {
       "reasoning": true
     },
-    "google/gemini-2.5-pro-preview": {
-      "context_window": 1048576,
-      "input_modalities": [
-        "audio",
-        "image",
-        "pdf",
-        "text"
-      ],
-      "max_output_tokens": 65536,
-      "reasoning": true
-    },
     "google/gemini-3-8-flash": {
       "context_window": 1048576,
       "input_modalities": [
@@ -30085,6 +30098,10 @@
     },
     "google/gemini-3-pro-image-preview": {
       "context_window": 65536,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
       "max_output_tokens": 32768,
       "reasoning": true
     },
@@ -30106,6 +30123,11 @@
     },
     "google/gemini-3.1-flash-image-preview": {
       "context_window": 65536,
+      "input_modalities": [
+        "image",
+        "pdf",
+        "text"
+      ],
       "max_output_tokens": 65536,
       "reasoning": true
     },
@@ -33477,6 +33499,7 @@
       "reasoning": true
     },
     "hy4.1-flash": {
+      "context_window": 1048576,
       "input_modalities": [
         "image",
         "text"
@@ -33856,11 +33879,6 @@
       "reasoning": true
     },
     "inclusionai/ling-3.3-flash": {
-      "context_window": 262144,
-      "input_modalities": [
-        "image",
-        "text"
-      ],
       "max_output_tokens": 262144,
       "reasoning": true
     },
@@ -35088,11 +35106,6 @@
     },
     "kimi-k3.2-flash": {
       "context_window": 1048576,
-      "input_modalities": [
-        "image",
-        "text",
-        "video"
-      ],
       "max_output_tokens": 1048576,
       "reasoning": true
     },
@@ -38212,12 +38225,12 @@
       "reasoning": false
     },
     "mistral.pixtral-large-2502-v1:0": {
-      "context_window": 128000,
+      "context_window": 131072,
       "input_modalities": [
         "image",
         "text"
       ],
-      "max_output_tokens": 8192,
+      "max_output_tokens": 131072,
       "reasoning": false
     },
     "mistral.voxtral-mini-3b-2507": {
@@ -39003,6 +39016,16 @@
       "input_modalities": [
         "image",
         "text"
+      ],
+      "max_output_tokens": 1048576,
+      "reasoning": true
+    },
+    "moonshot/kimi-k3.2-flash": {
+      "context_window": 1048576,
+      "input_modalities": [
+        "image",
+        "text",
+        "video"
       ],
       "max_output_tokens": 1048576,
       "reasoning": true
@@ -51137,12 +51160,12 @@
       "reasoning": false
     },
     "us.mistral.pixtral-large-2502-v1:0": {
-      "context_window": 128000,
+      "context_window": 131072,
       "input_modalities": [
         "image",
         "text"
       ],
-      "max_output_tokens": 8192,
+      "max_output_tokens": 131072,
       "reasoning": false
     },
     "us.moonshotai.kimi-k3": {
@@ -57776,6 +57799,15 @@
         "max_output_tokens": 384000,
         "reasoning": true
       },
+      "deepseek-v4.1-flash-1214": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 384000,
+        "reasoning": true
+      },
       "doubao-seed-2-0-code-preview": {
         "context_window": 256000,
         "input_modalities": [
@@ -58125,6 +58157,17 @@
         "context_window": 1000000,
         "input_modalities": [
           "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "glm-5.4": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "pdf",
           "text",
           "video"
         ],
@@ -58896,6 +58939,16 @@
         "max_output_tokens": 131072,
         "reasoning": true
       },
+      "qwen4-35b-a3b": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 262144,
+        "reasoning": true
+      },
       "step-3.7-flash": {
         "context_window": 256000,
         "input_modalities": [
@@ -58904,6 +58957,16 @@
           "video"
         ],
         "max_output_tokens": 256000,
+        "reasoning": true
+      },
+      "step-5": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 64000,
         "reasoning": true
       },
       "step-5-preview": {
@@ -59634,12 +59697,12 @@
         "reasoning": true
       },
       "eu.mistral.pixtral-large-2502-v1:0": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 131072,
         "reasoning": false
       },
       "global.amazon.ergo-1.0": {
@@ -60339,12 +60402,12 @@
         "reasoning": false
       },
       "mistral.pixtral-large-2502-v1:0": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 131072,
         "reasoning": false
       },
       "mistral.voxtral-mini-3b-2507": {
@@ -60943,12 +61006,12 @@
         "reasoning": false
       },
       "us.mistral.pixtral-large-2502-v1:0": {
-        "context_window": 128000,
+        "context_window": 131072,
         "input_modalities": [
           "image",
           "text"
         ],
-        "max_output_tokens": 8192,
+        "max_output_tokens": 131072,
         "reasoning": false
       },
       "us.moonshotai.kimi-k3": {
@@ -83703,6 +83766,15 @@
         "max_output_tokens": 262144,
         "reasoning": true
       },
+      "accounts/fireworks/routers/glm-5p4-spot": {
+        "context_window": 1048573,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
       "accounts/fireworks/routers/glm-fast-latest": {
         "context_window": 1048572,
         "input_modalities": [
@@ -84216,6 +84288,15 @@
         "reasoning": true
       },
       "glm-5p4": {
+        "context_window": 1048573,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
+      "glm-5p4-spot": {
         "context_window": 1048573,
         "input_modalities": [
           "image",
@@ -92108,16 +92189,6 @@
         "max_output_tokens": 32768,
         "reasoning": true
       },
-      "gemini-3-pro-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
-      },
       "gemini-3.1-flash-image": {
         "context_window": 131072,
         "input_modalities": [
@@ -92126,16 +92197,6 @@
           "text"
         ],
         "max_output_tokens": 32768,
-        "reasoning": true
-      },
-      "gemini-3.1-flash-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-3.1-flash-lite": {
@@ -92158,18 +92219,6 @@
           "text"
         ],
         "max_output_tokens": 4096,
-        "reasoning": true
-      },
-      "gemini-3.1-flash-lite-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-3.1-pro-preview": {
@@ -92852,16 +92901,6 @@
         "max_output_tokens": 32768,
         "reasoning": true
       },
-      "google/gemini-3-pro-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
-      },
       "google/gemini-3.1-flash-image": {
         "context_window": 131072,
         "input_modalities": [
@@ -92870,16 +92909,6 @@
           "text"
         ],
         "max_output_tokens": 32768,
-        "reasoning": true
-      },
-      "google/gemini-3.1-flash-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-3.1-flash-lite": {
@@ -92902,18 +92931,6 @@
           "text"
         ],
         "max_output_tokens": 4096,
-        "reasoning": true
-      },
-      "google/gemini-3.1-flash-lite-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-3.1-pro-preview": {
@@ -97341,7 +97358,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 16384,
         "reasoning": false
       },
       "qwen/qwen3-vl-30b-a3b-instruct:tee": {
@@ -97777,7 +97794,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 32768,
+        "max_output_tokens": 16384,
         "reasoning": false
       },
       "qwen3-vl-30b-a3b-instruct:tee": {
@@ -102588,6 +102605,15 @@
         "max_output_tokens": 131072,
         "reasoning": true
       },
+      "deepinfra/hy4.1-flash": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 131072,
+        "reasoning": true
+      },
       "deepinfra/inkling-2-mini": {
         "context_window": 1048576,
         "input_modalities": [
@@ -102833,7 +102859,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-1214-uncensored": {
@@ -102841,7 +102867,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 384000,
         "reasoning": true
       },
       "deepseek-v4.1-flash-abliterated": {
@@ -102973,7 +102999,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 131072,
         "reasoning": true
       },
       "ernie-5.5-flash-preview": {
@@ -102981,7 +103007,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 1048576,
+        "max_output_tokens": 1024000,
         "reasoning": true
       },
       "fireworks/deepseek-v4.1-flash": {
@@ -104544,7 +104570,7 @@
         "reasoning": true
       },
       "hy4.1-flash": {
-        "context_window": 1000000,
+        "context_window": 1048576,
         "input_modalities": [
           "image",
           "text"
@@ -104837,6 +104863,15 @@
         "reasoning": true
       },
       "kimi-k3.1-pro-prime": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 1048576,
+        "reasoning": true
+      },
+      "kimi-k3.2-flash": {
         "context_window": 1048576,
         "input_modalities": [
           "image",
@@ -105502,6 +105537,16 @@
         "input_modalities": [
           "image",
           "text"
+        ],
+        "max_output_tokens": 1048576,
+        "reasoning": true
+      },
+      "moonshot/kimi-k3.2-flash": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
         ],
         "max_output_tokens": 1048576,
         "reasoning": true
@@ -110700,6 +110745,16 @@
         ],
         "max_output_tokens": 1048576,
         "reasoning": true
+      },
+      "kimi-k3.2-flash": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 1048576,
+        "reasoning": true
       }
     },
     "api.moonshot.cn": {
@@ -110754,6 +110809,16 @@
         "reasoning": true
       },
       "kimi-k3.1-pro-highspeed": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 1048576,
+        "reasoning": true
+      },
+      "kimi-k3.2-flash": {
         "context_window": 1048576,
         "input_modalities": [
           "image",
@@ -111906,6 +111971,16 @@
         "max_output_tokens": 262144,
         "reasoning": true
       },
+      "inclusionai/ling-3.3-flash": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 262144,
+        "reasoning": true
+      },
       "kimi-k2-0905": {
         "context_window": 262144,
         "input_modalities": [
@@ -112018,6 +112093,16 @@
         "context_window": 1000000,
         "input_modalities": [
           "text"
+        ],
+        "max_output_tokens": 262144,
+        "reasoning": true
+      },
+      "ling-3.3-flash": {
+        "context_window": 1000000,
+        "input_modalities": [
+          "image",
+          "text",
+          "video"
         ],
         "max_output_tokens": 262144,
         "reasoning": true
@@ -113483,6 +113568,18 @@
         "max_output_tokens": 65536,
         "reasoning": true
       },
+      "gemini-4-carbon": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "audio",
+          "image",
+          "pdf",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
       "gemini-4-helium": {
         "context_window": 1048576,
         "input_modalities": [
@@ -113496,6 +113593,18 @@
         "reasoning": true
       },
       "gemini-4-hydrogen": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "audio",
+          "image",
+          "pdf",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
+      "gemini-4-neon": {
         "context_window": 1048576,
         "input_modalities": [
           "audio",
@@ -113735,6 +113844,18 @@
         "max_output_tokens": 65536,
         "reasoning": true
       },
+      "google/gemini-4-carbon": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "audio",
+          "image",
+          "pdf",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
       "google/gemini-4-helium": {
         "context_window": 1048576,
         "input_modalities": [
@@ -113748,6 +113869,18 @@
         "reasoning": true
       },
       "google/gemini-4-hydrogen": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "audio",
+          "image",
+          "pdf",
+          "text",
+          "video"
+        ],
+        "max_output_tokens": 65536,
+        "reasoning": true
+      },
+      "google/gemini-4-neon": {
         "context_window": 1048576,
         "input_modalities": [
           "audio",
@@ -172677,17 +172810,6 @@
         "max_output_tokens": 65535,
         "reasoning": true
       },
-      "gemini-2.5-pro-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 65536,
-        "reasoning": true
-      },
       "gemini-3-flash-preview": {
         "context_window": 1048576,
         "input_modalities": [
@@ -172709,15 +172831,6 @@
         "max_output_tokens": 32768,
         "reasoning": true
       },
-      "gemini-3-pro-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
-      },
       "gemini-3.1-flash-image": {
         "context_window": 131072,
         "input_modalities": [
@@ -172725,15 +172838,6 @@
           "text"
         ],
         "max_output_tokens": 32768,
-        "reasoning": true
-      },
-      "gemini-3.1-flash-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-3.1-flash-lite": {
@@ -172755,18 +172859,6 @@
           "text"
         ],
         "max_output_tokens": 4096,
-        "reasoning": true
-      },
-      "gemini-3.1-flash-lite-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "gemini-3.1-pro-preview": {
@@ -173341,17 +173433,6 @@
         "max_output_tokens": 65535,
         "reasoning": true
       },
-      "google/gemini-2.5-pro-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text"
-        ],
-        "max_output_tokens": 65536,
-        "reasoning": true
-      },
       "google/gemini-3-flash-preview": {
         "context_window": 1048576,
         "input_modalities": [
@@ -173373,15 +173454,6 @@
         "max_output_tokens": 32768,
         "reasoning": true
       },
-      "google/gemini-3-pro-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 32768,
-        "reasoning": true
-      },
       "google/gemini-3.1-flash-image": {
         "context_window": 131072,
         "input_modalities": [
@@ -173389,15 +173461,6 @@
           "text"
         ],
         "max_output_tokens": 32768,
-        "reasoning": true
-      },
-      "google/gemini-3.1-flash-image-preview": {
-        "context_window": 65536,
-        "input_modalities": [
-          "image",
-          "text"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-3.1-flash-lite": {
@@ -173419,18 +173482,6 @@
           "text"
         ],
         "max_output_tokens": 4096,
-        "reasoning": true
-      },
-      "google/gemini-3.1-flash-lite-preview": {
-        "context_window": 1048576,
-        "input_modalities": [
-          "audio",
-          "image",
-          "pdf",
-          "text",
-          "video"
-        ],
-        "max_output_tokens": 65536,
         "reasoning": true
       },
       "google/gemini-3.1-pro-preview": {
@@ -180653,7 +180704,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "DeepSeek-V4-Flash": {
@@ -180678,7 +180729,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "DeepSeek-V4-Pro": {
@@ -181290,14 +181341,6 @@
         "max_output_tokens": 16384,
         "reasoning": true
       },
-      "Qwen/Qwen3-30B-A3B-Instruct-2507": {
-        "context_window": 262144,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 16384,
-        "reasoning": false
-      },
       "Qwen/Qwen3-32B": {
         "context_window": 40960,
         "input_modalities": [
@@ -181507,14 +181550,6 @@
         ],
         "max_output_tokens": 16384,
         "reasoning": true
-      },
-      "Qwen3-30B-A3B-Instruct-2507": {
-        "context_window": 262144,
-        "input_modalities": [
-          "text"
-        ],
-        "max_output_tokens": 16384,
-        "reasoning": false
       },
       "Qwen3-32B": {
         "context_window": 40960,
@@ -181816,7 +181851,7 @@
         "input_modalities": [
           "text"
         ],
-        "max_output_tokens": 65536,
+        "max_output_tokens": 32768,
         "reasoning": true
       },
       "deepseek-ai/DeepSeek-V4-Flash": {
@@ -181841,7 +181876,7 @@
           "image",
           "text"
         ],
-        "max_output_tokens": 384000,
+        "max_output_tokens": 262144,
         "reasoning": true
       },
       "deepseek-ai/DeepSeek-V4-Pro": {
@@ -182456,6 +182491,15 @@
         "reasoning": true
       },
       "deepseek-v4.1-flash-1017": {
+        "context_window": 1048576,
+        "input_modalities": [
+          "image",
+          "text"
+        ],
+        "max_output_tokens": 384000,
+        "reasoning": true
+      },
+      "deepseek-v4.1-flash-1214": {
         "context_window": 1048576,
         "input_modalities": [
           "image",
@@ -199901,6 +199945,6 @@
       }
     }
   },
-  "sha256": "3dcdf597d9aee0c855a56989ad8a9680507902f39a2255771d780ca5de6b2605",
+  "sha256": "6264aeff99b3c3feb767ae02c56b57eeb48aff536738eb8059bfebc78cc07245",
   "source": "https://models.dev/api.json"
 }

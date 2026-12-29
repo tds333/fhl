@@ -28,7 +28,7 @@ replaced by defaults and never written over.
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `api_format` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API format for new sessions; `--api-format` overrides it for one |
+| `api_format` | `openai-responses`, `anthropic`, `openai-chat` | OpenCode Go or Zen (`openai-chat`) when unset | the API format for new sessions; `fhl run --api-format` overrides it for one task |
 | `model` | a model name | `deepseek-v4.1-flash` for the default OpenCode services, `gpt-6.1-sol` for OpenAI Responses, or `claude-opus-5-5` with `anthropic` | written by `/model`; `--model` overrides it |
 | `reasoning_effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max`, `persistent` | `high` | `none` turns thinking off where the model allows it; `persistent` is the opt-in long-running mode; written by `/effort`; `--effort` overrides it |
 | `service_tier` | a tier name or `null` | none | `openai-responses` only: explicit processing tier; unset omits it |
@@ -63,8 +63,13 @@ example `localhost-11434`). `fhl logout` without arguments lists saved connectio
 sign-in and unreferenced keys without removing them; `fhl logout <key or name>` (or `/logout`) removes the chosen
 connection and deletes its API key only when no other saved connection still uses it.
 
-`model`, `api_base`, `api_key_env`, `auth`, `request_extra` and `service_tier` belong to the `api_format` in the same
-file; a session started with another `--api-format` does not take them.
+Use `fhl --provider work` or `fhl run --provider work TASK` to select `connections.work` for a new session
+without changing the default. Use the exact key, not the display name. To switch the current session and change
+the default, use `/provider`.
+
+For a one-off task, `fhl run` also accepts `--api-format`, `--api-base` and `--api-key-env` instead of `--provider`.
+When you select a different API format, the run does not inherit `model`, `api_base`, `api_key_env`, `auth`,
+`request_extra` or `service_tier` from the default connection.
 
 ### Responses processing tier
 

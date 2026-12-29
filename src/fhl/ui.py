@@ -88,7 +88,7 @@ COMMAND_GROUPS = [
     (
         "Model",
         {
-            "/provider": "switch saved connections",
+            "/provider": "switch saved provider connections",
             "/model": "switch the model",
             "/effort": "reasoning effort, among those the model takes",
             "/usage": "this session's tokens and cost (and your ChatGPT plan's page)",
@@ -3428,7 +3428,8 @@ class Interactive:
     def choose_provider(self, arg: str = "") -> None:
         """Switch this session and new sessions to another saved connection."""
         data = connections.overview()
-        items, active = data["items"], data["active"]
+        items = data["items"]
+        active = self.agent.cfg.get("connection_id") or data["active"]
         if not items:
             self.say("No saved connections yet: /login creates one for a provider.", "dim")
             return

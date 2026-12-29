@@ -838,6 +838,7 @@ def run_print(
     cont: bool = False,
     resume: str | None = None,
     fork: bool = False,
+    settings: dict[str, Any] | None = None,
 ) -> int:
     """Headless: one task, activity on stderr, the model's final reply on stdout. With *cont* or *resume* the
     task is the next message of an earlier session; `-` reads the task from standard input."""
@@ -892,7 +893,7 @@ def run_print(
         if not trusted and (session.project_files(cwd) or session.skills(cwd) != session.skills(cwd, project=False)):
             # Nobody is asked here, so without this line the project's instructions would just quietly be missing.
             print(UNTRUSTED_HEADLESS, file=sys.stderr)
-        d = session.create(cwd, interactive=False, overrides=overrides)
+        d = session.create(cwd, interactive=False, overrides=overrides, settings=settings)
         agent = runtime.Agent(d)
         agent.load_config()
         problem = fhl_config.credentials_problem(agent.cfg)
@@ -914,7 +915,7 @@ def run_print(
     return rc
 
 
-VALUE_OPTIONS = {"--model", "--effort", "--api-format", "--api-base", "--api-key-env"}
+VALUE_OPTIONS = {"--provider", "--model", "--effort", "--api-format", "--api-base", "--api-key-env"}
 
 
 def first_message(argv: list[str], commands: set[str]) -> tuple[list[str], str | None]:
@@ -973,7 +974,9 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     return found[pick]["path"] if pick is not None else None
 
 
-def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, Any]) -> int:
+def run_interactive(
+    cwd: Path, args: argparse.Namespace, overrides: dict[str, Any], *, settings: dict[str, Any] | None = None
+) -> int:
     if not sys.stdin.isatty():
         print('The interactive session needs a terminal; use `fhl run "<task>"` for scripts.', file=sys.stderr)
         return 2
@@ -988,7 +991,7 @@ def run_interactive(cwd: Path, args: argparse.Namespace, overrides: dict[str, An
     if d is None:
         if session.trust(cwd) is None and ask_trust(cwd) is None:
             return 0
-        d = session.create(cwd, interactive=True, overrides=overrides)
+        d = session.create(cwd, interactive=True, overrides=overrides, settings=settings)
     app = ui.Interactive(d, cwd, first=getattr(args, "first", None), overrides=overrides)
     if resumed:
         bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
@@ -1618,7 +1621,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--fork",
-        "--fork-session",
         dest="fork",
         action="store_true",
         help="with --resume or -c: go on in a copy of the session, leaving it as it was",
@@ -1628,19 +1630,13 @@ def main(argv: list[str] | None = None) -> int:
         "--effort",
         dest="session_effort",
         choices=["none", "low", "medium", "high", "xhigh", "max", "persistent"],
-        help="reasoning effort for this session (none: thinking off; persistent: up to 24h, potentially higher "
-        "cost, on supported models only)",
+        help="reasoning effort for this session",
     )
-    parser.add_argument(
-        "--api-format",
-        choices=list(providers.API_FORMATS),
-        help="the API format: OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
-        "(ANTHROPIC_API_KEY), or OpenAI-compatible Chat Completions (--api-base)",
-    )
-    parser.add_argument(
-        "--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --api-format openai-chat"
-    )
-    parser.add_argument("--api-key-env", help="environment variable that holds the API key")
+    parser.add_argument("--provider", metavar="KEY", help="start session with this saved provider connection key")
+    # Keep accepting API options before subcommands, but not for interactive sessions.
+    parser.add_argument("--api-format", choices=list(providers.API_FORMATS), help=argparse.SUPPRESS)
+    parser.add_argument("--api-base", help=argparse.SUPPRESS)
+    parser.add_argument("--api-key-env", help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser(
         "login",
@@ -1801,11 +1797,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--fork",
-        "--fork-session",
         dest="fork",
         action="store_true",
         default=argparse.SUPPRESS,
         help="with --resume or -c: go on in a copy of the session, leaving it as it was",
+    )
+    p.add_argument(
+        "--provider",
+        metavar="KEY",
+        default=argparse.SUPPRESS,
+        help="saved provider connection key for a new run (does not change the default)",
     )
     p.add_argument("--model", dest="session_model", default=argparse.SUPPRESS, help="model for this session")
     p.add_argument(
@@ -1813,8 +1814,7 @@ def main(argv: list[str] | None = None) -> int:
         dest="session_effort",
         choices=["none", "low", "medium", "high", "xhigh", "max", "persistent"],
         default=argparse.SUPPRESS,
-        help="reasoning effort for this session (none: thinking off; persistent: up to 24h, potentially higher "
-        "cost, on supported models only)",
+        help="reasoning effort for this session",
     )
     p.add_argument(
         "--api-format",
@@ -1845,6 +1845,12 @@ def main(argv: list[str] | None = None) -> int:
     rest, first = first_message(sys.argv[1:] if argv is None else list(argv), commands)
     args = parse(parser, rest)
     args.first = first
+    if args.command is None:
+        for name in ("api_format", "api_base", "api_key_env"):
+            if getattr(args, name) is not None:
+                parser.error(f"--{name.replace('_', '-')} is not available interactively; use --provider KEY instead")
+    elif args.command != "run" and args.provider is not None:
+        parser.error("--provider is only available for interactive sessions and run")
     if args.command == "run":
         if first is not None:
             parser.error("give the task once")
@@ -1852,11 +1858,25 @@ def main(argv: list[str] | None = None) -> int:
         args.command = None
     json_run = getattr(args, "task", None) is not None and getattr(args, "json", False) and not args.command
     try:
-        fhl_config.read_settings()
+        settings = fhl_config.read_settings()
     except fhl_config.SettingsError as exc:  # going on would mean the defaults, and writing over the file
         return startup_error(str(exc), "invalid_settings", json_run)
     if args.command:
         return int(args.func(args))
+    session_settings = None
+    if args.provider is not None:
+        from fhl import connections
+
+        if args.cont or args.resume is not None:
+            return startup_error("--provider cannot be used with -c or --resume.", "invalid_request", json_run)
+        if any(value is not None for value in (args.api_format, args.api_base, args.api_key_env)):
+            return startup_error(
+                "--provider cannot be used with --api-format, --api-base or --api-key-env.", "invalid_request", json_run
+            )
+        try:
+            session_settings = connections.settings_for_session(settings, args.provider)
+        except connections.ConnectionRequestError as exc:
+            return startup_error(str(exc), "invalid_request" if exc.status == 404 else "invalid_settings", json_run)
     cwd = Path.cwd()
     overrides = {
         k: v
@@ -1878,7 +1898,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.session_effort and not (args.cont or args.resume is not None):
         probe = fhl_config.new_config(
-            cwd, interactive=False, overrides={k: v for k, v in overrides.items() if k != "reasoning_effort"}
+            cwd,
+            interactive=False,
+            settings=session_settings,
+            overrides={k: v for k, v in overrides.items() if k != "reasoning_effort"},
         )
         offered = fhl_config.model_efforts(probe)
         if args.session_effort not in offered:
@@ -1890,9 +1913,16 @@ def main(argv: list[str] | None = None) -> int:
             return startup_error(problem, "invalid_request", json_run)
     if getattr(args, "task", None) is not None:
         return run_print(
-            args.task, cwd, overrides, getattr(args, "json", False), cont=args.cont, resume=args.resume, fork=args.fork
+            args.task,
+            cwd,
+            overrides,
+            getattr(args, "json", False),
+            cont=args.cont,
+            resume=args.resume,
+            fork=args.fork,
+            settings=session_settings,
         )
-    return run_interactive(cwd, args, overrides)
+    return run_interactive(cwd, args, overrides, settings=session_settings)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,7 @@ def create(
     *,
     interactive: bool,
     overrides: dict[str, Any] | None = None,
+    settings: dict[str, Any] | None = None,
     project: bool = True,
     worktree: dict[str, Any] | None = None,
 ) -> Path:
@@ -59,7 +60,7 @@ def create(
     sync_bundled_skills()
     prompt = bundled.read("prompt.md")
     (d / "prompt.md").write_text(prompt + (INTERACTIVE_NOTE if interactive else ""), encoding="utf-8")
-    config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides)
+    config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides, settings=settings)
     # Decided once, when the session starts: a folder the person has not said they trust keeps its AGENTS.md and
     # project skills out of the context, wherever the session was started from.
     # a worktree of a project (its own branch and folder) is trusted as the project's main folder is

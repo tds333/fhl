@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `fhl --provider KEY` and `fhl run --provider KEY TASK` select a saved connection for a new session without
+  changing the default. `KEY` is a connection key, not an API format.
+- **Breaking:** Interactive startup no longer accepts `--api-format`, `--api-base` or `--api-key-env`.
+  Use `fhl login` to save a connection, then select it with `--provider`. `fhl run` still accepts the API flags.
+- **Breaking:** Use `--fork` instead of the removed `--fork-session` alias.
+
 ## 0.11.0 - 2026-12-28
 
 ### Changed

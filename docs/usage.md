@@ -17,8 +17,7 @@ fhl run "..." --json  # headless with one JSON event per line on stdout
 fhl run -c "and now the tests"   # headless: the next message of the last session here (--resume ID for another)
 git diff | fhl run -  # headless: the task is read from standard input
 fhl check            # a few small live requests that confirm the sign-in works end to end
-fhl --api-format anthropic        # Claude through the Anthropic API (ANTHROPIC_API_KEY)
-fhl --api-format openai-chat --api-base https://openrouter.ai/api/v1 --model <id> --api-key-env OPENROUTER_API_KEY
+fhl --provider work  # use saved connection work for this session only
 fhl models           # the models you can use (--sync to refresh catalog)
 fhl skills           # the skills a session here is told about (`--sync` copies the bundled ones)
 fhl mcp              # MCP servers: list, add (--persistent for long-lived stdio), remove (see below)
@@ -43,8 +42,15 @@ connection in `config.json`.
 ## Providers
 
 A **provider** is a service that offers models. A **connection** specifies how to reach it, including the
-API format, address, credentials and model. Use `/provider` to switch connections. The `--api-format` flag
-selects the protocol, not a saved connection.
+API format, address, credentials and model. `fhl --provider KEY` selects a saved connection for a new session
+without changing your default. Use the exact key from `connections` in `config.json`, not the display name or
+API format. To switch connections and change the default, use `/provider`.
+
+You can combine `--provider` with `--model` and `--effort`, but not with `-c` or `--resume`. To configure an
+endpoint, use `fhl login`. Interactive startup does not accept `--api-format`, `--api-base` or `--api-key-env`.
+
+For both `fhl` and `fhl run`, `--effort none` turns off thinking where supported. On supported models,
+`--effort persistent` lets a task run for up to 24 hours and can cost substantially more.
 
 | Provider or service | API format | Credentials |
 |---|---|---|
@@ -239,10 +245,13 @@ this client asks a server for; a server's own requests (sampling, roots, elicita
 stderr. The exit status is 0 when the run ended normally, 1 on an error or a reached usage limit, 2 when it could
 not start (no credentials, no task) and 130 when interrupted.
 
+- `fhl run --provider work TASK` uses the saved connection with key `work` for a new session without changing
+  the default. You can override its `--model` and `--effort`. Do not combine `--provider` with `-c`, `--resume`,
+  `--api-format`, `--api-base` or `--api-key-env`.
 - `fhl run -` reads the task from standard input. Standard input is read only when asked for like this.
 - `fhl run -c TASK` sends TASK as the next message of the most recent session in this directory, and
-  `fhl run --resume ID TASK` of a given one. The session keeps its provider; `--model` and `--effort` apply to this
-  run.
+  `fhl run --resume ID TASK` selects a specific session. Add `--fork` to work in a copy and leave the original
+  unchanged. The session keeps its provider; `--model` and `--effort` apply to this run.
 - Nobody is asked whether to trust the folder, so a folder you have not trusted runs without its project
   instructions (`AGENTS.md`, `.agents/AGENTS.md`) and skills, and stderr says so when it has them.
 - A task or message that is a slash command of the kind that is a message (a skill by name; `/init`, `/review`,

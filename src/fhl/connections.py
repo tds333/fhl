@@ -125,6 +125,26 @@ def materialize(settings: dict) -> dict:
     return data
 
 
+def settings_for_session(settings: dict, cid: str) -> dict:
+    """Use the saved profile as-is: materialize would overwrite the active profile with flat defaults."""
+    profiles = settings.get("connections", {})
+    require(isinstance(profiles, dict), "Invalid connection profiles.")
+    if cid not in profiles:
+        available = ", ".join(sorted(profiles)) or "none"
+        raise ConnectionRequestError(f"Unknown connection key {cid!r}. Available keys: {available}.", 404)
+    profile = profiles[cid]
+    require(isinstance(profile, dict) and isinstance(profile.get("name"), str), "Invalid connection profile.")
+    config = profile.get("config")
+    require(
+        isinstance(config, dict) and (config.get("api_format") or config.get("gateway")),
+        "A saved connection needs an API format or gateway.",
+    )
+    data = {key: value for key, value in settings.items() if key not in fhl_config.CONNECTION_SETTINGS}
+    data.update(validate(config))
+    data["active_connection"] = cid
+    return data
+
+
 def activate(data: dict, cid: str) -> None:
     require(cid in data["connections"], "Connection not found.", 404)
     # Only the outgoing active connection's profile is brought in step with the flat settings; the incoming one
@@ -375,7 +395,7 @@ def validate_advanced(values: dict) -> None:
         elif key == "api_format":
             from fhl.runtime import providers
 
-            require(value in providers.API_FORMATS, "Unknown API format.")
+            require(isinstance(value, str) and value in providers.API_FORMATS, "Unknown API format.")
         elif key == "auth":
             require(value in ("auto", "chatgpt", "api_key", "google", "none"), "Unknown authentication method.")
         elif key == "api_key_env":
