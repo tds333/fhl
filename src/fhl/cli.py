@@ -829,6 +829,14 @@ def startup_error(problem: str, code: str, as_json: bool) -> int:
     return 2
 
 
+def _without_session_trust(overrides: dict[str, Any], *, resumed: bool) -> dict[str, Any]:
+    if not overrides.get("project_instructions"):
+        return overrides
+    if resumed:
+        print("Ignored for a resumed session: --trust.", file=sys.stderr)
+    return {k: v for k, v in overrides.items() if k != "project_instructions"}
+
+
 def run_print(
     task: str,
     cwd: Path,
@@ -877,6 +885,7 @@ def run_print(
     console = Console(stderr=True, highlight=False)
     json_out = sys.stdout if as_json else None
     if d is not None:
+        overrides = _without_session_trust(overrides, resumed=True)
         bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
         if bound:  # a session keeps the API it was started with
             flags = ", ".join("--" + k.replace("_", "-") for k in bound)
@@ -889,7 +898,7 @@ def run_print(
             overrides={k: v for k, v in overrides.items() if k not in bound},
         )
     else:
-        trusted = session.trust(cwd) is True
+        trusted = overrides.get("project_instructions") is True or session.trust(cwd) is True
         if not trusted and (session.project_files(cwd) or session.skills(cwd) != session.skills(cwd, project=False)):
             # Nobody is asked here, so without this line the project's instructions would just quietly be missing.
             print(UNTRUSTED_HEADLESS, file=sys.stderr)
@@ -989,9 +998,10 @@ def run_interactive(
         d = session.fork(d)
         print(f"Forked {before} into {d.name}.", file=sys.stderr)
     if d is None:
-        if session.trust(cwd) is None and ask_trust(cwd) is None:
+        if not overrides.get("project_instructions") and session.trust(cwd) is None and ask_trust(cwd) is None:
             return 0
         d = session.create(cwd, interactive=True, overrides=overrides, settings=settings)
+    overrides = _without_session_trust(overrides, resumed=resumed)
     app = ui.Interactive(d, cwd, first=getattr(args, "first", None), overrides=overrides)
     if resumed:
         bound = [k for k in ("api_format", "api_base", "api_key_env") if k in overrides]
@@ -1604,6 +1614,8 @@ def main(argv: list[str] | None = None) -> int:
         description="An agent harness that leaves the decisions to the model. "
         "Run without a command for an interactive session in the current directory.",
     )
+    trust_help = "load project instructions and skills for a new session without saving folder trust"
+    parser.add_argument("--trust", action="store_true", help=trust_help)
     parser.add_argument("--version", action="version", version=f"fhl {package_version('fhl')}")
     parser.add_argument(
         "-c",
@@ -1773,6 +1785,7 @@ def main(argv: list[str] | None = None) -> int:
         "run",
         help="run TASK without the interactive UI, activity on stderr and the summary on stdout",
     )
+    p.add_argument("--trust", action="store_true", default=argparse.SUPPRESS, help=trust_help)
     p.add_argument("run_task", metavar="TASK", help="the task; `-` reads it from standard input")
     p.add_argument(
         "--json",
@@ -1881,6 +1894,7 @@ def main(argv: list[str] | None = None) -> int:
     overrides = {
         k: v
         for k, v in (
+            ("project_instructions", args.trust),
             ("model", args.session_model),
             ("reasoning_effort", args.session_effort),
             ("api_format", args.api_format),

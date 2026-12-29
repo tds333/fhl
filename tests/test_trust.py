@@ -167,3 +167,52 @@ def test_looking_at_a_repository_does_not_run_its_fsmonitor(tmp_path):
     snaps = Snapshots(tmp_path / "session", work)
     assert snaps.checkpoint("before") is not None
     assert not ran.exists()
+
+
+def test_trust_flag_run_only_enables_project_context_for_the_new_session(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    session.set_trust(tmp_path, False)
+    (tmp_path / "AGENTS.md").write_text("Always answer in French.")
+    srv = FakeResponses([[say("oui")], [say("hi")], [say("again")]])
+    try:
+        fhl_config.save_setting("api_format", "openai-responses")
+        fhl_config.save_setting("api_base", srv.url)
+        assert cli.main(["run", "--trust", "hello"]) == 0
+        assert "not trusted" not in capsys.readouterr().err
+        assert "Always answer in French." in json.dumps(srv.requests[0]["input"])
+        assert session.trust(tmp_path) is False
+        assert cli.main(["run", "hello"]) == 0
+        assert "not trusted" in capsys.readouterr().err
+        assert "Always answer in French." not in json.dumps(srv.requests[1]["input"])
+        assert cli.main(["run", "-c", "--trust", "again"]) == 0
+        assert "Ignored for a resumed session: --trust" in capsys.readouterr().err
+        assert "Always answer in French." not in json.dumps(srv.requests[2]["input"])
+    finally:
+        srv.close()
+
+
+def test_trust_flag_interactive_skips_prompt_and_preserves_session_decision(tmp_path, monkeypatch, capsys):
+    from fhl import ui
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "ask_trust", lambda cwd: pytest.fail("unexpected trust prompt"))
+    seen = []
+
+    def run(app):
+        seen.append(app.trusted())
+        if len(seen) == 3:
+            app.command("/new")
+            seen.append(app.trusted())
+        return 0
+
+    monkeypatch.setattr(ui.Interactive, "run", run)
+    assert cli.main(["--trust"]) == 0
+    assert session.trust(tmp_path) is None
+    (d,) = session.sessions_dir().iterdir()
+    assert cli.main(["--resume", d.name]) == 0
+    assert cli.main(["--resume", d.name, "--trust"]) == 0
+    assert "Ignored for a resumed session: --trust" in capsys.readouterr().err
+    assert seen == [True, True, True, True]
+    fork = session.fork(d)
+    assert json.loads((fork / "session_config.json").read_text())["project_instructions"]
