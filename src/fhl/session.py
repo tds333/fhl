@@ -47,7 +47,6 @@ def create(
     overrides: dict[str, Any] | None = None,
     settings: dict[str, Any] | None = None,
     project: bool = True,
-    worktree: dict[str, Any] | None = None,
 ) -> Path:
     sid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     d = sessions_dir() / sid
@@ -63,10 +62,9 @@ def create(
     config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides, settings=settings)
     # Decided once, when the session starts: a folder the person has not said they trust keeps its AGENTS.md and
     # project skills out of the context, wherever the session was started from.
-    # a worktree of a project (its own branch and folder) is trusted as the project's main folder is
-    trusted_in = Path(worktree["project"]) if worktree else cwd
-    config.setdefault("project_instructions", trust(trusted_in) is True if project else False)
-    if not project:
+    if project:
+        config.setdefault("project_instructions", trust(cwd) is True)
+    else:
         config.update(workdir=str(cwd), project_instructions=False)
     # Copied once like the other settings: a session keeps its own list, and editing it there changes that session only.
     config.setdefault("disabled_skills", list(fhl_config.load_settings().get("disabled_skills") or []))
@@ -78,10 +76,6 @@ def create(
         "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "interactive": interactive,
     }
-    if worktree and project:
-        info.update(
-            project=str(worktree["project"]), worktree={k: str(worktree.get(k) or "") for k in ("branch", "base")}
-        )
     (d / "session.json").write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
     return d
 

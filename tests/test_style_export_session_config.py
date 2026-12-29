@@ -250,18 +250,10 @@ def test_export_html_handles_missing_and_relative_paths(tmp_path, monkeypatch):
 # ---- session -------------------------------------------------------------------------------------------------------- #
 
 
-def test_session_create_without_project_worktree_and_lists(tmp_path, monkeypatch):
+def test_session_create_without_project_and_missing_session_lists(tmp_path, monkeypatch):
     d = session.create(None, interactive=False)
     assert (d / "session.json").is_file()
     assert json.loads((d / "session.json").read_text())["project"] is None
-
-    work = tmp_path / "work"
-    work.mkdir()
-    project = tmp_path / "project"
-    project.mkdir()
-    wt = session.create(work, interactive=True, worktree={"project": str(project), "branch": "b", "base": "main"})
-    info = json.loads((wt / "session.json").read_text())
-    assert info["project"] == str(project) and info["worktree"] == {"branch": "b", "base": "main"}
 
     monkeypatch.setattr(session, "sessions_dir", lambda: tmp_path / "missing")
     assert session.all_sessions() == []
