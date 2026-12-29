@@ -353,7 +353,7 @@ def test_doctor_shows_a_malformed_proxy_instead_of_failing(tmp_path, isolated_ho
 
 
 def test_gc_retention_starts_when_session_moves_to_trash(tmp_path, isolated_home):
-    folder = session.create(None, interactive=True)
+    folder = session.create(tmp_path, interactive=True)
     old_ts = time.time() - 45 * 86400
     dest = session.trash(folder)
 
@@ -371,7 +371,7 @@ def test_gc_keeps_a_recent_snapshot_of_a_missing_workdir_and_the_trace_of_a_tras
     unmounted = isolated_home / "snapshots" / "usb-1234"  # a project on a drive that is not plugged in
     unmounted.mkdir(parents=True)
     (unmounted / "workdir").write_text(str(tmp_path / "Volumes" / "usb" / "project") + "\n")
-    folder = session.create(None, interactive=True)
+    folder = session.create(tmp_path, interactive=True)
     trace = isolated_home / "trace" / folder.name
     trace.mkdir(parents=True)
     session.trash(folder)
@@ -389,10 +389,10 @@ def test_gc_keeps_a_recent_snapshot_of_a_missing_workdir_and_the_trace_of_a_tras
 
 
 @pytest.mark.parametrize("has_lock_file", [True, False], ids=["ran", "never-ran"])
-def test_trash_keeps_the_session_lock_until_the_folder_has_moved(has_lock_file, isolated_home, monkeypatch):
+def test_trash_keeps_the_session_lock_until_the_folder_has_moved(has_lock_file, tmp_path, isolated_home, monkeypatch):
     import fcntl
 
-    folder = session.create(None, interactive=True)
+    folder = session.create(tmp_path, interactive=True)
     lock = folder / ".state" / "session.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.unlink(missing_ok=True)

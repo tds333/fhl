@@ -1,23 +1,31 @@
-"""No project is a persistent workspace, not a server launch directory or a temporary folder."""
+"""Older sessions could have a workspace without a project."""
 
 import json
-from pathlib import Path
+
+import pytest
 
 from fhl import session
 
 
-def test_workspace_is_unique_persistent_and_separate_from_session_metadata(isolated_home):
-    first = session.create(None, interactive=True, overrides={"workdir": "/", "project_instructions": True})
-    second = session.create(None, interactive=True)
-    a, b = session.info(first), session.info(second)
-    assert a["project"] is b["project"] is None
-    assert Path(a["cwd"]) == isolated_home / "workspaces" / first.name
-    assert Path(b["cwd"]) == isolated_home / "workspaces" / second.name
-    assert a["cwd"] != b["cwd"] and Path(a["cwd"]).is_dir() and Path(b["cwd"]).is_dir()
-    cfg = json.loads((first / "session_config.json").read_text())
-    assert cfg["workdir"] == a["cwd"] and cfg["project_instructions"] is False
-    assert not (Path(a["cwd"]) / "transcript.json").exists()
-    output = Path(a["cwd"]) / "kept.txt"
+@pytest.mark.parametrize("has_config", [True, False])
+def test_legacy_workspace_fork_keeps_files_and_disabled_instructions(isolated_home, has_config):
+    work = isolated_home / "workspaces" / "legacy"
+    work.mkdir(parents=True)
+    output = work / "kept.txt"
     output.write_text("keep this")
-    session.trash(first)
+    original = session.create(work, interactive=True)
+    metadata = original / "session.json"
+    metadata.write_text(json.dumps({**json.loads(metadata.read_text()), "project": None}))
+    if not has_config:
+        (original / "session_config.json").unlink()
+    session.set_trust(work, True)
+
+    branch = session.fork(original)
+    assert session.info(original)["project"] is None
+    assert session.info(branch)["cwd"] == str(work)
+    assert session.info(branch)["project"] == str(work)
+    config = json.loads((branch / "session_config.json").read_text())
+    assert config["workdir"] == str(work)
+    assert config["project_instructions"] is False
+    session.trash(original)
     assert output.read_text() == "keep this"

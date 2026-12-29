@@ -26,12 +26,12 @@ DEFAULT_TIMEOUT_S = 15.0
 MAX_TIMEOUT_S = 120.0
 
 
-def _clamp_timeout(raw: Any, default: float = DEFAULT_TIMEOUT_S, *, minimum: float = 1.0) -> float:
+def _clamp_timeout(raw: Any) -> float:
     try:
         value = float(raw)
     except TypeError, ValueError:
-        return default
-    return max(minimum, min(value, MAX_TIMEOUT_S))
+        return DEFAULT_TIMEOUT_S
+    return max(1.0, min(value, MAX_TIMEOUT_S))
 
 
 def _specs(raw: Any, event: str) -> list[dict[str, Any]]:
@@ -47,7 +47,7 @@ def _specs(raw: Any, event: str) -> list[dict[str, Any]]:
         if isinstance(item, str) and item.strip():
             out.append({"command": item.strip(), "timeout_s": DEFAULT_TIMEOUT_S})
         elif isinstance(item, dict) and isinstance(item.get("command"), str) and item["command"].strip():
-            t = _clamp_timeout(item.get("timeout_s", DEFAULT_TIMEOUT_S), DEFAULT_TIMEOUT_S)
+            t = _clamp_timeout(item.get("timeout_s", DEFAULT_TIMEOUT_S))
             out.append({"command": item["command"].strip(), "timeout_s": t})
     return out
 

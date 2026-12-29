@@ -250,11 +250,7 @@ def test_export_html_handles_missing_and_relative_paths(tmp_path, monkeypatch):
 # ---- session -------------------------------------------------------------------------------------------------------- #
 
 
-def test_session_create_without_project_and_missing_session_lists(tmp_path, monkeypatch):
-    d = session.create(None, interactive=False)
-    assert (d / "session.json").is_file()
-    assert json.loads((d / "session.json").read_text())["project"] is None
-
+def test_missing_session_lists(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "sessions_dir", lambda: tmp_path / "missing")
     assert session.all_sessions() == []
     assert session.for_cwd(tmp_path) == []
@@ -290,7 +286,7 @@ def test_fork_without_a_source_config_keeps_the_new_defaults(tmp_path):
 def test_session_fork_rewind_and_lock_and_trash(tmp_path, monkeypatch):
     work = tmp_path / "work"
     work.mkdir()
-    src = session.create(work, interactive=True, project=True)
+    src = session.create(work, interactive=True)
     session.set_title(src, "Branch me")
     (src / "messages.json").unlink(missing_ok=True)
     (src / "log").mkdir()

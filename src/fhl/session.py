@@ -41,48 +41,34 @@ def sessions_dir() -> Path:
 
 
 def create(
-    cwd: Path | None,
+    cwd: Path,
     *,
     interactive: bool,
     overrides: dict[str, Any] | None = None,
     settings: dict[str, Any] | None = None,
-    project: bool = True,
 ) -> Path:
     sid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     d = sessions_dir() / sid
     d.mkdir(parents=True)
-    if cwd is None:
-        project = False
-        # Outside the session: trashing its conversation must not remove files a branch still works on.
-        cwd = (auth.data_home() / "workspaces" / sid).resolve()
-        cwd.mkdir(parents=True)
     sync_bundled_skills()
     prompt = bundled.read("prompt.md")
     (d / "prompt.md").write_text(prompt + (INTERACTIVE_NOTE if interactive else ""), encoding="utf-8")
     config = fhl_config.new_config(cwd, interactive=interactive, overrides=overrides, settings=settings)
     # Decided once, when the session starts: a folder the person has not said they trust keeps its AGENTS.md and
     # project skills out of the context, wherever the session was started from.
-    if project:
-        config.setdefault("project_instructions", trust(cwd) is True)
-    else:
-        config.update(workdir=str(cwd), project_instructions=False)
+    config.setdefault("project_instructions", trust(cwd) is True)
     # Copied once like the other settings: a session keeps its own list, and editing it there changes that session only.
     config.setdefault("disabled_skills", list(fhl_config.load_settings().get("disabled_skills") or []))
     sessionconfig.write(d, config)
     info = {
         "id": sid,
         "cwd": str(cwd),
-        "project": str(cwd) if project else None,
+        "project": str(cwd),
         "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "interactive": interactive,
     }
     (d / "session.json").write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
     return d
-
-
-def project_path(info: dict[str, Any]) -> str | None:
-    """The selected folder, not the working directory; older sessions were always started in a project."""
-    return info.get("project", info.get("cwd"))
 
 
 def info(d: Path) -> dict[str, Any]:
@@ -194,7 +180,8 @@ def fork(
     new = create(
         Path(src.get("cwd") or Path.cwd()),
         interactive=bool(src.get("interactive", True)),
-        project=project_path(src) is not None,
+        # Legacy workspaces had no project instructions, even if their saved config is missing.
+        overrides={"project_instructions": False} if src.get("project", src.get("cwd")) is None else None,
     )
     src_config = sessionconfig.path(d)
     if src_config.exists():

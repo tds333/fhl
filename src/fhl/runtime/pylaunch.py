@@ -21,9 +21,9 @@ BOOT = (
 )
 
 
-def module_command(module: str, *args: str, python: str | None = None) -> list[str]:
+def module_command(module: str, *args: str) -> list[str]:
     """The command that runs *module* like `python -m module args`, without importing from the working directory."""
-    return [python or sys.executable, "-c", BOOT, module, *args]
+    return [sys.executable, "-c", BOOT, module, *args]
 
 
 def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
