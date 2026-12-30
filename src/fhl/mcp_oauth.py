@@ -277,7 +277,7 @@ def discover(url: str, header: str = "") -> dict[str, Any]:
             if meta.get("issuer") != issuer:
                 raise OAuthError("the authorization server metadata does not match the discovered issuer")
             for key in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
-                if key in meta:
+                if meta.get(key) is not None:
                     _validate_url(meta[key])
             methods = meta.get("code_challenge_methods_supported")
             if methods is not None and "S256" not in methods:
@@ -437,20 +437,26 @@ def refresh(name: str, url: str, spec: dict[str, Any] | None = None) -> str | No
     saved = data.get(name)
     if not isinstance(saved, dict) or saved.get("url") != url or not saved.get("refresh_token"):
         return None
+    client_id = saved.get("client_id")
+    token_endpoint = saved.get("token_endpoint")
+    if not isinstance(client_id, str) or not client_id or not isinstance(token_endpoint, str) or not token_endpoint:
+        return None
     raw_conf = (spec or {}).get("oauth")
     conf: dict[str, Any] = raw_conf if isinstance(raw_conf, dict) else {}
     secret = expand(conf.get("client_secret") or "") or str(saved.get("client_secret") or "")
     form = {
         "grant_type": "refresh_token",
         "refresh_token": saved["refresh_token"],
-        "client_id": saved["client_id"],
+        "client_id": client_id,
         "resource": url,
         **({"client_secret": secret} if secret else {}),
     }
     try:
-        status, _, token = _fetch(saved["token_endpoint"], form=form)
-    except OAuthError:
-        return None
+        status, _, token = _fetch(token_endpoint, form=form)
+    except OAuthError as exc:
+        raise OAuthError(f"could not refresh the sign-in ({exc})") from None
+    if status in (408, 429) or status >= 500:
+        raise OAuthError(f"token refresh failed (HTTP {status})")
     if status >= 300 or not isinstance(token, dict) or not token.get("access_token"):
         return None
     data[name] = {**saved, **_tokens(token, saved)}

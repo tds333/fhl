@@ -20,12 +20,15 @@ def _workdir(folder: Path) -> Path:
     cfg = sessionconfig.path(folder)
     if cfg.is_symlink():
         raise ValueError("linked session metadata")
-    settings = json.loads(cfg.read_text(encoding="utf-8"))
+    settings = sessionconfig.read(folder)
     if not settings.get("workdir"):
         recorded = folder / "session.json"
         if recorded.is_symlink():
             raise ValueError("linked session metadata")
-        settings["workdir"] = json.loads(recorded.read_text(encoding="utf-8"))["cwd"]
+        data = json.loads(recorded.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not data.get("cwd"):
+            raise ValueError("unknown original working directory")
+        settings["workdir"] = data["cwd"]
     # The collector's cwd is not necessarily the cwd in which the user started the session.
     if not Path(settings["workdir"]).expanduser().is_absolute():
         raise ValueError("unknown original working directory")
@@ -55,7 +58,7 @@ def _live(store: snapshots._Store) -> set[str]:
                 if _workdir(d) != store.workdir.resolve():
                     continue
             entries = json.loads(index.read_text(encoding="utf-8"))
-            if not isinstance(entries, list):
+            if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
                 raise TypeError("invalid checkpoint index")
             if folder.name != "trash":
                 entries = snapshots.retained(entries)

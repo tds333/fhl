@@ -85,3 +85,19 @@ def test_unique_entry_drops_fields_the_services_disagree_on():
         "two": {"m": {"context_window": 200}},
     }
     assert modelmetadata._unique_entry(services, ["m"]) == {"reasoning": True}
+
+
+def test_service_keys_and_candidates_include_non_default_ports(monkeypatch):
+    assert modelmetadata.service_key("http://127.0.0.1:1234/v1") == "127.0.0.1:1234"
+    assert modelmetadata.service_key("http://127.0.0.1:1234/v1") != modelmetadata.service_key(
+        "http://127.0.0.1:11434/v1"
+    )
+    assert modelmetadata.service_key("https://api.example.com:443/v1") == "api.example.com"
+    assert modelmetadata.service_key("http://api.example.com:8080/v1") == "api.example.com:8080"
+    assert modelmetadata.service_candidates("http://127.0.0.1:1234/v1") == ["127.0.0.1:1234", "127.0.0.1"]
+    assert modelmetadata.service_candidates("api.example.com/v1") == ["api.example.com"]
+
+
+def test_invalid_port_falls_back_to_the_host_and_efforts_needs_a_known_host():
+    assert modelmetadata.service_key("http://api.example.com:bad/v1") == "api.example.com"
+    assert modelmetadata.efforts([{}], "https:///path", "m") is None

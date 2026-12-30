@@ -1096,7 +1096,11 @@ class InputArea:
 
     def clear_input(self) -> None:
         """Esc Esc or Ctrl-C on what is typed: cleared, not lost; ↑ brings it back, as it does a sent message."""
-        self.buffer.history.append_string(self.buffer.text)
+        text = self.buffer.text
+        keep = getattr(self.host, "for_history", None)
+        kept = keep(text) if keep else text
+        if kept.strip():
+            self.buffer.history.append_string(kept)
         self.buffer.reset()
         self.flash("Cleared · ↑ brings it back", 2.0)
 
@@ -2054,7 +2058,7 @@ def ask(
     @kb.add("enter")
     def _(event: Any) -> None:
         text = "".join(buffer.text.split()) if hidden else buffer.text.strip()
-        event.app.exit(result=text or None)
+        event.app.exit(result=text)
 
     # eager: the line editor's Alt bindings made a lone Esc wait a second for the key after it
     @kb.add("escape", eager=True)

@@ -12,6 +12,7 @@ Tokens are never logged or printed. Standard library only, Python 3.15+.
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import secrets
@@ -499,9 +500,16 @@ def login(
         raise AuthError(
             f"code exchange failed (HTTP {exc.code}, {code or 'no error code'}); run `fhl login` again"
         ) from None
-    if not token.get("id_token"):
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+        raise AuthError(f"code exchange failed ({exc.__class__.__name__}); run `fhl login` again") from None
+    if not isinstance(token, dict) or not token.get("id_token"):
         raise AuthError("token response did not contain an ID token")
-    claims = check_id_token(token["id_token"], issued, nonce)
+    try:
+        claims = check_id_token(token["id_token"], issued, nonce)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise AuthError(
+            f"the sign-in token could not be read ({exc.__class__.__name__}); run `fhl login` again"
+        ) from None
     if reauth and existing.get("subject") and claims["sub"] != existing["subject"]:
         raise AuthError("signed in as a different account; use `fhl login --new-account` to add it")
     with store._locked():

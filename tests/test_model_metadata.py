@@ -281,3 +281,9 @@ def test_bundle_lookup_returns_independent_values_and_missing_snapshot_is_option
             assert modelmetadata.bundled.__wrapped__() == {}
         finally:
             modelmetadata._bundled_data.cache_clear()
+
+
+def test_exact_model_metadata_is_not_overwritten_by_aliases():
+    exact = modelmetadata.lookup("Aleph-Alpha/Kolibri-1")
+    assert exact["max_output_tokens"] == 262144
+    assert fhl_config.model_metadata("Aleph-Alpha/Kolibri-1")["max_output_tokens"] == exact["max_output_tokens"]

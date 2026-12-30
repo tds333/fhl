@@ -53,8 +53,11 @@ def test_new_sessions_take_the_window_from_the_cache_then_the_table(tmp_path, mo
     finally:
         fake.close()
     cache = json.loads((session.auth.cache_home() / "models.json").read_text())
-    entry = cache["services"]["127.0.0.1"]["models"]["gpt-6.1-sol"]
-    assert "gpt-6.1-sol" in cache["services"]["127.0.0.1"]["models"] and cache["fetched"] > 0
+    from urllib.parse import urlsplit
+
+    service = f"127.0.0.1:{urlsplit(fake.url).port}"
+    entry = cache["services"][service]["models"]["gpt-6.1-sol"]
+    assert "gpt-6.1-sol" in cache["services"][service]["models"] and cache["fetched"] > 0
     entry["context_window"] = 123456
     (session.auth.cache_home() / "models.json").write_text(json.dumps(cache))
     d2 = session.create(tmp_path, interactive=True, overrides={"model": "gpt-6.1-sol", "api_base": fake.url + "/v1"})

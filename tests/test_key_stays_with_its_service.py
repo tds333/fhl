@@ -386,3 +386,34 @@ def test_cmd_models_explicit_format_uses_the_route_a_session_would(keys, monkeyp
     fhl_config.save_setting("api_key_env", "OTHER_API_KEY")
     assert cli.cmd_models(argparse.Namespace(api_format=explicit, sync=False)) == 0
     assert asked == [(token, base)]
+
+
+def test_cmd_models_uses_configured_address_and_key_without_api_format(keys, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(auth, "list_models", lambda tok, where, **kw: asked.append((tok, where)) or [])
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: False)
+    fhl_config.save_setting("api_base", "https://custom.example/v1")
+    fhl_config.save_setting("api_key_env", "OTHER_API_KEY")
+    assert cli.cmd_models(argparse.Namespace(api_format=None, sync=False)) == 0
+    assert asked == [(OTHER, "https://custom.example/v1")]
+
+
+def test_cmd_models_does_not_inherit_the_default_preset_key_for_a_custom_address(monkeypatch, capsys):
+    asked = []
+    monkeypatch.setenv("OPENCODE_API_KEY", "opencode-key")
+    monkeypatch.setattr(auth, "list_models", lambda tok, where, **kw: asked.append((tok, where)) or [])
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: False)
+    fhl_config.save_setting("api_base", "https://custom.example/v1")
+    assert cli.cmd_models(argparse.Namespace(api_format=None, sync=False)) == 0
+    assert asked == [(None, "https://custom.example/v1")]
+
+
+def test_cmd_models_keeps_the_list_when_the_cache_refresh_fails(keys, monkeypatch, capsys):
+    monkeypatch.setattr(auth, "list_models", lambda tok, where, **kw: [{"slug": "gpt-x", "name": "gpt-x"}])
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    monkeypatch.setattr(auth.Store, "access_token", lambda self, *a, **k: "tok")
+    monkeypatch.setattr(fhl_config, "refresh_models", lambda *a, **k: (_ for _ in ()).throw(OSError("cache down")))
+    fhl_config.save_setting("api_format", "openai-responses")
+    fhl_config.save_setting("api_base", providers.Responses.api_base)
+    assert cli.cmd_models(argparse.Namespace(api_format=None, sync=False)) == 0
+    assert "gpt-x" in capsys.readouterr().out

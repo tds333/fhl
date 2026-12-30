@@ -834,6 +834,7 @@ def test_cmd_doctor_gc_and_check_shortcuts(tmp_path, monkeypatch, capsys):
         "Store",
         lambda: SimpleNamespace(
             active=lambda: {"refresh_token": "r", "subject": "u"},
+            has_login=lambda: True,
             access_token=lambda: (_ for _ in ()).throw(RuntimeError("expired")),
         ),
     )
@@ -1000,6 +1001,7 @@ def test_cmd_check_sign_in_and_provider_success_paths(tmp_path, monkeypatch, cap
         "Store",
         lambda: SimpleNamespace(
             active=lambda: {"refresh_token": "r", "email": "a@b"},
+            has_login=lambda: True,
             access_token=lambda: "tok",
         ),
     )
@@ -1275,7 +1277,9 @@ def test_cmd_check_reports_a_reasoning_round_trip_failure(tmp_path, monkeypatch,
     monkeypatch.setattr(
         cli.auth,
         "Store",
-        lambda: SimpleNamespace(active=lambda: {"refresh_token": "r", "email": "a@b"}, access_token=lambda: "tok"),
+        lambda: SimpleNamespace(
+            active=lambda: {"refresh_token": "r", "email": "a@b"}, has_login=lambda: True, access_token=lambda: "tok"
+        ),
     )
     monkeypatch.setattr(cli.auth, "list_models", lambda token, base: [{"slug": "gpt-x"}])
     monkeypatch.setattr(cli, "plan_line", lambda: "plan")
@@ -1501,3 +1505,47 @@ def test_resume_cwd_uses_an_existing_recorded_folder_and_falls_back(tmp_path):
     (d / "session.json").write_text(json.dumps(meta), encoding="utf-8")
     work.rmdir()
     assert session.resume_cwd(d, launch) == launch
+
+
+def test_run_interactive_rejects_an_unknown_explicit_resume(tmp_path, monkeypatch):
+    from fhl import session
+
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(cli, "pick_session", lambda *a: None)
+    monkeypatch.setattr(session, "create", lambda *a, **k: pytest.fail("must not create a new session"))
+    assert cli.run_interactive(tmp_path, ns(resume="doesnotexist", cont=False, fork=False, first=None), {}) == 1
+
+
+@pytest.mark.parametrize(
+    "extra, chatgpt",
+    [
+        ({"auth": "api_key", "api_key_env": "OPENAI_API_KEY"}, False),
+        ({"auth": "auto", "api_key_env": "OTHER_API_KEY"}, False),
+        ({"auth": "auto", "api_key_env": "OPENAI_API_KEY"}, True),
+        ({"auth": "none"}, False),
+    ],
+)
+def test_cmd_check_sign_in_respects_configured_auth_and_key(monkeypatch, tmp_path, capsys, extra, chatgpt):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OTHER_API_KEY", "other")
+    cfg = {"api_format": providers.RESPONSES, "api_base": cli.runtime.DEFAULT_CONFIG["api_base"], **extra}
+    monkeypatch.setattr(cli.fhl_config, "new_config", lambda *a, **k: cfg)
+    monkeypatch.setattr(cli.fhl_config, "credentials_problem", lambda cfg: "no key")
+    monkeypatch.setattr(
+        cli.auth,
+        "Store",
+        lambda: SimpleNamespace(
+            active=lambda: {"refresh_token": "r", "email": "a@b"},
+            has_login=lambda: True,
+            access_token=lambda: "tok",
+        ),
+    )
+    monkeypatch.setattr(cli.auth, "list_models", lambda token, base: [])
+    monkeypatch.setattr(cli, "plan_line", lambda: "plan")
+    assert (
+        cli.cmd_check(ns(service=None, model=None, effort="low", api_base=None, api_format=None, api_key_env=None)) == 1
+    )
+    captured = capsys.readouterr()
+    assert ("Sign in with ChatGPT" in captured.out) is chatgpt
+    if not chatgpt:
+        assert "no key" in captured.err

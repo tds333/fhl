@@ -55,27 +55,38 @@ def capabilities(info: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def service_key(api_base: Any, *, fallback: str = "") -> str:
-    """The service a model list belongs to: the API host, or the catalog provider name without an address."""
-    raw = str(api_base or "").strip()
-    if raw:
-        parsed = urllib.parse.urlparse(raw if "://" in raw else "//" + raw)
-        host = (parsed.hostname or "").lower()
-        if host:
-            return host
-    return str(fallback or "").strip().lower()
-
-
-def service_candidates(api_base: Any) -> list[str]:
-    """Lookup keys for the service at *api_base*: its host and the catalog provider names for that host."""
+def _host_and_key(api_base: Any) -> tuple[str, str]:
+    """The lowercased host and its service key: host, plus a non-default port when one is named."""
     raw = str(api_base or "").strip()
     if not raw:
-        return []
+        return "", ""
     parsed = urllib.parse.urlparse(raw if "://" in raw else "//" + raw)
     host = (parsed.hostname or "").lower()
     if not host:
+        return "", ""
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    default = {"http": 80, "https": 443}.get((parsed.scheme or "").lower())
+    return host, f"{host}:{port}" if port is not None and port != default else host
+
+
+def service_key(api_base: Any, *, fallback: str = "") -> str:
+    """The service a model list belongs to: the API host (with a non-default port), or the catalog provider name
+    without an address."""
+    _, key = _host_and_key(api_base)
+    return key or str(fallback or "").strip().lower()
+
+
+def service_candidates(api_base: Any) -> list[str]:
+    """Lookup keys for the service at *api_base*: its host (and port) and the catalog provider names for that host."""
+    host, key = _host_and_key(api_base)
+    if not host:
         return []
-    names = [host]
+    names = [key]
+    if key != host:
+        names.append(host)  # older caches were keyed by host alone
     names += [name for suffix, name in HOST_PROVIDERS if host == suffix or host.endswith("." + suffix)]
     return list(dict.fromkeys(names))
 
@@ -212,9 +223,7 @@ def build_efforts(catalog: dict[str, Any]) -> dict[str, dict[str, str]]:
         models = provider.get("models") if isinstance(provider, dict) else None
         if not isinstance(models, dict):
             continue
-        api = provider.get("api")
-        host = urllib.parse.urlparse(api).hostname if isinstance(api, str) else None
-        service = result.setdefault(host or str(name), {})
+        service = result.setdefault(service_key(provider.get("api"), fallback=str(name)), {})
         for model, info in models.items():
             levels = effort_levels(info.get("reasoning_options")) if isinstance(info, dict) else None
             if isinstance(model, str) and levels is not None:
@@ -226,10 +235,11 @@ def build_efforts(catalog: dict[str, Any]) -> dict[str, dict[str, str]]:
 
 def efforts(tables: list[dict[str, dict[str, str]]], api_base: Any, model: str) -> list[str] | None:
     """The levels the service at *api_base* publishes for *model*: [] when they cannot be set, None when unknown."""
-    host = (urllib.parse.urlparse(str(api_base or "")).hostname or "").lower()
-    if not host or not model:
+    if not str(api_base or "").strip() or not model:
         return None
     services = service_candidates(api_base)
+    if not services:
+        return None
     plain = model.split("@", 1)[0]
     names = list(dict.fromkeys((model, plain, plain.rsplit("/", 1)[-1], plain + "@default")))
     for table in tables:

@@ -364,7 +364,7 @@ def export_html(d: Path) -> str:
     s = session.info(d)
     meta = s.get("meta") or {}
     try:
-        cfg = json.loads(sessionconfig.path(d).read_text(encoding="utf-8"))
+        cfg = sessionconfig.read(d)
     except OSError, ValueError:
         cfg = {}
     title = s.get("title") or d.name

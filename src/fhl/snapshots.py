@@ -790,9 +790,12 @@ class Snapshots(_Store):
 
     def entries(self) -> list[dict[str, Any]]:
         try:
-            return retained(json.loads(self.index.read_text(encoding="utf-8")))
+            data = json.loads(self.index.read_text(encoding="utf-8"))
         except FileNotFoundError, ValueError:
             return []
+        if not isinstance(data, list) or not all(isinstance(entry, dict) for entry in data):
+            return []
+        return retained(data)
 
     def has_checkpoint(self, commit: str) -> bool:
         """Whether *commit* is still one of this session's checkpoints (an undo drops it)."""
@@ -991,14 +994,18 @@ class Snapshots(_Store):
                 continue
             try:
                 others = json.loads(index.read_text(encoding="utf-8"))
-                cfg = json.loads(sessionconfig.path(index.parent).read_text(encoding="utf-8"))
+                cfg = sessionconfig.read(index.parent)
             except OSError, ValueError:
+                continue
+            if not isinstance(others, list):
                 continue
             recorded = session.info(index.parent).get("cwd")
             fallback = Path(recorded) if isinstance(recorded, str) and recorded else None
             if resolve_workdir(cfg, fallback) != self.workdir.resolve():
                 continue
             for other in others:
+                if not isinstance(other, dict):
+                    continue
                 if other.get("owner") != index.parent.name or other.get("commit") in {e["commit"] for e in entries}:
                     continue
                 if other.get("time", 0) < last["end_time"] and other.get("end_time", float("inf")) > first["time"]:

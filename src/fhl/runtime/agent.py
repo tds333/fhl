@@ -2273,6 +2273,7 @@ class Agent:
         on_cancel: Callable[[], None] | None = None,
         *,
         interactive: bool = True,
+        on_accepted: Callable[[], None] | None = None,
     ) -> tuple[str, str]:
         """Add the person's message (and any images) and run one turn. Returns (status, summary or reply
         text). A turn the person stops is tidied here (*on_cancel*, by default interrupted()) before Cancelled or
@@ -2293,6 +2294,8 @@ class Agent:
                 self.save_transcript()
                 if self.edited_pending:
                     self.save_meta()
+                if on_accepted is not None:
+                    on_accepted()
                 started = True
                 checkpoint = self.headless_checkpoint if not interactive else None
                 with checkpoint(text, before) if checkpoint else contextlib.nullcontext():
@@ -2362,7 +2365,7 @@ class Agent:
                 message = self._append_user(text, images)
                 if rollback is not None:  # A message arrived while the forced summary was running.
                     rollback[0].append(message.copy())
-            if pending and self.edited_pending:
+            if pending:
                 self.save_transcript()
                 self.save_meta()
             for text, images in pending:
@@ -2501,15 +2504,28 @@ class Agent:
             self._edit_tail.clear()
             if resp.get("_steered"):
                 self.steered(list(resp["_steered"]))
+            steered_users = (
+                [
+                    item
+                    for item in resp.get("output") or []
+                    if isinstance(item, dict) and item.get("type") == "message" and item.get("role") == "user"
+                ]
+                if resp.get("_steered")
+                else []
+            )
             self.account(resp)
             if checkpoint is not None:
                 self.meta["compaction_usage"] = {**checkpoint, "tokens": m["last_context_tokens"]}
             refused = self.handle_refusal(resp)
             if refused:
+                self.items.extend(steered_users)
                 self.save_transcript()
                 self.save_meta()
                 return "stopped_refusal", refused
             if persistent and (resp.get("incomplete_details") or {}).get("reason") == "reasoning_deadline_exceeded":
+                self.items.extend(steered_users)
+                self.save_transcript()
+                self.save_meta()
                 return "error", DEADLINE_EXPIRED
             keep_reasoning = persistent or bool(self.cfg.get("keep_reasoning_items", True))
             new_items, calls, reply = self.provider.digest(resp, keep_reasoning)
@@ -2522,6 +2538,9 @@ class Agent:
             if persistent:
                 deadline = latest_deadline(new_items) or deadline
                 if not deadline:
+                    self.items.extend(steered_users)
+                    self.save_transcript()
+                    self.save_meta()
                     return "error", "No Persistent deadline returned. Check whether this connection supports it."
             if _providers.context_exhausted(resp):
                 self.items.extend(

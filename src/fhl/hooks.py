@@ -14,6 +14,8 @@ fhl waits for the hook command itself; processes it starts in the background kee
 """
 
 import json
+import os
+import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -77,17 +79,28 @@ def _run_shell_json(
     with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         stdin.write(body)
         stdin.seek(0)
-        done = subprocess.run(
+        proc = subprocess.Popen(
             command,
-            check=False,
             shell=True,
             stdin=stdin,
             stdout=stdout,
             stderr=stderr,
-            timeout=timeout_s,
             cwd=str(cwd) if cwd and cwd.is_dir() else None,
+            start_new_session=True,
         )
-        return done.returncode, _read_stream(stdout, strip=False), _read_stream(stderr, strip=True)
+        try:
+            returncode = proc.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise
+        return returncode, _read_stream(stdout, strip=False), _read_stream(stderr, strip=True)
 
 
 def run_event(

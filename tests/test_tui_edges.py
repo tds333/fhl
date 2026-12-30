@@ -682,3 +682,16 @@ def test_vi_operator_token_edits(monkeypatch):
     begin(Event(fake, keys=["", "a", "d"]))
     fake.vi_state.operator_func(Event(fake), EmptyObject())
     assert area.buffer.text == "abc"
+
+
+def test_ask_distinguishes_an_empty_enter_from_cancel():
+    from prompt_toolkit.input import create_pipe_input
+
+    from fhl import style
+
+    with create_pipe_input() as inp:
+        inp.send_text("\r")
+        assert tui.ask("Ask", style=style.pt_style(style.PALETTES["dark"]), input=inp, output=DummyOutput()) == ""
+    with create_pipe_input() as inp:
+        inp.send_text("\x1b")
+        assert tui.ask("Ask", style=style.pt_style(style.PALETTES["dark"]), input=inp, output=DummyOutput()) is None

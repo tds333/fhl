@@ -338,3 +338,34 @@ def test_more_shell_context_and_completion_edges(tmp_path, monkeypatch):
 
 def test_shell_context_quote_mid_word():
     assert inputs.shell_context("!cat ab'cd") == ("cat", "abcd", 5)
+
+
+def test_project_history_reloads_after_the_folder_changes(tmp_path):
+    import asyncio
+
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    path = tmp_path / "history"
+    writer = inputs.ProjectHistory(str(path), a)
+    writer.append_string("from a")
+    writer.cwd = str(b)
+    writer.append_string("from b")
+
+    async def loaded(history):
+        return [text async for text in history.load()]
+
+    history = inputs.ProjectHistory(str(path), a)
+    assert asyncio.run(loaded(history)) == ["from a", "from b"]
+    history.set_cwd(b)
+    assert asyncio.run(loaded(history)) == ["from b", "from a"]
+
+
+def test_file_index_handles_non_utf8_git_filenames(tmp_path):
+    import os
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    with open(os.fsencode(tmp_path) + b"/bad\xffname.txt", "wb") as f:
+        f.write(b"x")
+    files = inputs.FileIndex(tmp_path).list()
+    assert any("bad" in name and name.endswith("name.txt") for name in files)

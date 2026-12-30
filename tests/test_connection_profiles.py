@@ -330,7 +330,7 @@ def test_preset_and_credentials_rows(monkeypatch, store):
 
     name, (_label, _prov, env) = next(iter(connections.KEYS.items()))
     monkeypatch.setenv(env, "env-key")
-    store.active_account = {"refresh_token": "r", "email": "a@b"}
+    store.active_account = {"refresh_token": "r", "plan_usage": True, "email": "a@b"}
     store.keys = {env: "saved-key"}
     rows = connections.credentials()
     assert rows[0]["present"] and rows[0]["detail"] == "a@b" and rows[0]["name"] == "ChatGPT"
@@ -342,7 +342,7 @@ def test_preset_and_credentials_rows(monkeypatch, store):
     store.keys = {}
     row = next(r for r in connections.credentials() if r["id"] == name)
     assert row["source"] == "" and not row["present"]
-    store.active_account = {"refresh_token": "r", "plan": "plus"}
+    store.active_account = {"refresh_token": "r", "plan_usage": True, "plan": "plus"}
     assert connections.credentials()[0]["detail"] == "plus"
 
 
@@ -464,3 +464,75 @@ def test_switching_a_legacy_isolated_connection_to_keyless_removes_its_key(store
     assert saved["id"] == "Legacy"
     connections.mutate({"id": "Legacy", "name": "Legacy", "config": {**config, "auth": "none"}})
     assert "FHL_CONNECTION_LEGACY_API_KEY" not in store.keys
+
+
+def test_malformed_profiles_are_skipped_by_matches_login_checks_and_overview(monkeypatch):
+    profiles = {
+        "broken": {},
+        "string": "x",
+        "noconfig": {"name": "No Config", "config": []},
+        "noname": {"config": {"api_format": providers.CHAT}},
+    }
+    monkeypatch.setattr(connections.fhl_config, "read_settings", lambda: {"connections": profiles})
+    assert connections.matches(profiles, "broken") == []
+    assert connections.matches(profiles, "No Config") == []
+    assert connections.matches(profiles, "noname") == []
+    assert connections.sign_in_referenced() is False
+    assert connections.overview()["items"] == []
+
+
+def test_saving_a_connection_at_a_new_identity_drops_its_models(tmp_path, monkeypatch, store):
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(
+        connections.fhl_config, "read_settings", lambda: json.loads(settings.read_text()) if settings.exists() else {}
+    )
+    monkeypatch.setattr(connections.fhl_config, "write_settings", lambda data: settings.write_text(json.dumps(data)))
+    config = {"api_format": providers.CHAT, "api_base": "https://one.example/v1", "model": "m"}
+    saved = connections.mutate({"name": "Work", "config": config})
+    work = saved["id"]
+    connections.mutate({"operation": "models", "id": work, "models": ["old-model"]})
+    connections.mutate(
+        {"operation": "save", "id": work, "name": "Work", "config": {**config, "api_base": "https://two.example/v1"}}
+    )
+    assert "models" not in json.loads(settings.read_text())["connections"][work]
+
+
+def test_deleting_or_repointing_a_connection_removes_its_orphaned_isolated_key(tmp_path, monkeypatch, store):
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(
+        connections.fhl_config, "read_settings", lambda: json.loads(settings.read_text()) if settings.exists() else {}
+    )
+    monkeypatch.setattr(connections.fhl_config, "write_settings", lambda data: settings.write_text(json.dumps(data)))
+    first = connections.mutate(
+        {"name": "Keep", "config": {"api_format": providers.CHAT, "api_base": "https://keep.example/v1"}}
+    )
+    config = {"api_format": providers.CHAT, "api_base": "https://one.example/v1", "model": "m"}
+    saved = connections.mutate({"name": "Temp", "key": "temp-key", "config": config})
+    env = connections.isolated_key_env(saved["id"])
+    assert store.keys[env] == "temp-key"
+    connections.mutate({"operation": "delete", "id": saved["id"], "confirm": True})
+    assert env not in store.keys
+
+    saved = connections.mutate({"name": "Temp2", "key": "temp-key-2", "config": config})
+    env = connections.isolated_key_env(saved["id"])
+    assert store.keys[env] == "temp-key-2"
+    connections.mutate(
+        {
+            "operation": "save",
+            "id": saved["id"],
+            "name": "Temp2",
+            "config": {**config, "api_key_env": "EXPLICIT_KEY"},
+        }
+    )
+    assert env not in store.keys and "EXPLICIT_KEY" not in store.keys
+    assert first["id"] in json.loads(settings.read_text())["connections"]
+
+
+def test_credentials_requires_plan_scope_and_keyless_gateways_are_ready(store):
+    store.active_account = {"refresh_token": "r", "plan": "plus"}
+    assert connections.credentials()[0]["present"] is False
+    store.active_account = {"refresh_token": "r", "plan_usage": True, "plan": "plus"}
+    row = connections.credentials()[0]
+    assert row["present"] is True and row["source"] == "sign-in" and row["detail"] == "plus"
+    status = connections.credential({"gateway": {"api_base": "https://gw.example/v1"}, "model": "m"})
+    assert status["source"] == "none" and status["ready"] is True and status["variable"] == ""

@@ -188,3 +188,55 @@ def test_explicit_refusals_are_not_retried_as_empty_replies(tmp_path, kind):
         srv.close()
     assert len(srv.requests) == 1 and status == "stopped_refusal" and "declined" in summary
     assert meta(h)["status"] == "stopped_refusal"
+
+
+def test_a_queued_message_survives_a_failed_next_model_call(tmp_path, monkeypatch):
+    h = make_session(tmp_path, "http://127.0.0.1:1", max_turns=4)
+    mod = load_runtime(h)
+    mod.RETRY_DELAY_S = 0.001
+    agent = mod.Agent(h)
+    agent.start()
+    calls = []
+
+    def call():
+        calls.append(1)
+        if len(calls) == 1:
+            agent.queue_message("follow up")
+            return {"status": "completed", "output": [say("")], "usage": {}}
+        raise mod.ModelError(400, '{"error":{"message":"bad request"}}')
+
+    monkeypatch.setattr(agent, "call_model", call)
+    assert agent.submit("first")[0] == "error"
+    texts = [item["content"][0]["text"] for item in transcript(h) if item.get("role") == "user"]
+    assert "follow up" in texts
+
+
+@pytest.mark.parametrize("kind", ["refusal", "deadline"])
+def test_a_steered_message_is_kept_on_early_stops(tmp_path, monkeypatch, kind):
+    config = {"reasoning_effort": "persistent"} if kind == "deadline" else {}
+    h = make_session(tmp_path, "http://127.0.0.1:1", max_turns=2, **config)
+    mod = load_runtime(h)
+    agent = mod.Agent(h)
+    agent.start()
+    follow = agent.provider.user([{"type": "input_text", "text": "steered message"}])
+
+    def call():
+        agent.queue_message("steered message")
+        if kind == "refusal":
+            return {
+                "status": "completed",
+                "output": [follow, say("")],
+                "_steered": ["steered message"],
+                "refusal": {"type": "refusal"},
+            }
+        return {
+            "status": "incomplete",
+            "incomplete_details": {"reason": "reasoning_deadline_exceeded"},
+            "output": [follow],
+            "_steered": ["steered message"],
+        }
+
+    monkeypatch.setattr(agent, "call_model", call)
+    status = agent.submit("first")[0]
+    assert status == ("stopped_refusal" if kind == "refusal" else "error")
+    assert follow in transcript(h)

@@ -3,6 +3,7 @@
 import base64
 import fcntl
 import hashlib
+import http.client
 import json
 import stat
 import urllib.error
@@ -347,3 +348,26 @@ def test_logout_clears_tokens_when_the_account_has_no_client_id(isolated_home, m
     assert calls == []
     acct = store.active()
     assert acct is not None and "refresh_token" not in acct and "access_token" not in acct
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        urllib.error.URLError("down"),
+        TimeoutError("slow"),
+        ConnectionError("reset"),
+        ValueError("bad json"),
+        http.client.IncompleteRead(b"x"),
+    ],
+)
+def test_login_translates_exchange_errors(fake_auth, monkeypatch, error):
+    monkeypatch.setattr(auth, "post_form", lambda *a, **k: (_ for _ in ()).throw(error))
+    with pytest.raises(auth.AuthError, match="code exchange failed"):
+        auth.login(auth.Store(), port=0, open_browser=browser(fake_auth), notify=lambda s: None)
+
+
+def test_login_translates_malformed_token_claims(fake_auth, monkeypatch):
+    monkeypatch.setattr(auth, "post_form", lambda *a, **k: {"access_token": "a", "refresh_token": "r", "id_token": "x"})
+    monkeypatch.setattr(auth, "check_id_token", lambda *a: (_ for _ in ()).throw(ValueError("bad exp")))
+    with pytest.raises(auth.AuthError, match="could not be read"):
+        auth.login(auth.Store(), port=0, open_browser=browser(fake_auth), notify=lambda s: None)

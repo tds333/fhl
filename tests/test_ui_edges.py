@@ -804,8 +804,8 @@ def make_send_obj(tmp_path, submit, *, disabled=None, cfg=None, meta=None, items
     obj.wait_stage = lambda cut=False: None
     obj.return_pending = lambda: None
     obj.finish_snapshot = lambda: None
-    obj.messages = list
-    obj.save_messages = lambda records: chats.append(("messages", records))
+    obj.messages = lambda *a: []
+    obj.save_messages = lambda records, *a: chats.append(("messages", records))
     obj.notify = lambda elapsed, status: None
     return obj, chats, calls
 
@@ -813,7 +813,7 @@ def make_send_obj(tmp_path, submit, *, disabled=None, cfg=None, meta=None, items
 def test_send_stopped_session_busy_errors_and_status_branches(tmp_path, monkeypatch):
     monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
 
-    def stopped_submit(text, parts, clear_cancel=False, on_cancel=None):
+    def stopped_submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
         assert on_cancel is not None
         on_cancel()
         raise ui.Cancelled()
@@ -1603,7 +1603,7 @@ def test_a_first_turn_cancelled_or_failed_before_appending_keeps_the_context_blo
     monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
     monkeypatch.setattr(ui.session, "context_block", lambda *a, **k: "CONTEXT ")
 
-    def submit(text, parts, clear_cancel=False, on_cancel=None):
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
         if failure == "cancelled":
             assert on_cancel is not None
             on_cancel()
@@ -1616,3 +1616,286 @@ def test_a_first_turn_cancelled_or_failed_before_appending_keeps_the_context_blo
     obj.trusted = lambda: False
     assert obj.send("hello") is False
     assert obj.fresh is True
+
+
+def test_search_history_stores_the_expanded_form_of_the_leftover():
+    obj: Any = object.__new__(ui.Interactive)
+    added = []
+    history = SimpleNamespace(get_strings=lambda: ["earlier"], append_string=added.append)
+    obj.prompt = SimpleNamespace(left="[Pasted text #1 +2 lines]", buffer=SimpleNamespace(history=history))
+    obj.for_history = lambda text: "the pasted words"
+    obj.select = lambda *a, **k: 0
+    obj.prefill = ""
+    ui.Interactive.search_history(obj)
+    assert added == ["the pasted words"] and obj.prefill == "earlier"
+
+
+def test_shell_oserror_is_reported_not_raised(tmp_path, monkeypatch):
+    notices = []
+    obj = SimpleNamespace(
+        cwd=tmp_path,
+        prompt=None,
+        agent=SimpleNamespace(cfg={}),
+        renderer=SimpleNamespace(notice=lambda text, style_="": notices.append(text), shell=lambda *a: None),
+    )
+    monkeypatch.setattr(ui.inputs, "run_shell", lambda *a, **k: (_ for _ in ()).throw(OSError("no shell")))
+    ui.Interactive.shell(cast(Any, obj), "!ls")
+    assert any("no shell" in text for text in notices)
+
+
+def test_send_busy_does_not_record_a_phantom_message_or_checkpoint(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+
+    def busy(*a, **k):
+        raise ui.SessionBusy("busy")
+
+    obj, chats, _calls = make_send_obj(tmp_path / "busy-phantom", busy)
+    dropped = []
+
+    def checkpoint_async(label, then, after=None):
+        then("c1")
+        ready = threading.Event()
+        ready.set()
+        return ready
+
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda *a: chats.append(("finish", a)),
+        drop=dropped.append,
+    )
+    assert obj.send("hello") is False
+    assert not any(c[0] in ("messages", "finish") for c in chats)
+    assert dropped == ["c1"]
+
+
+def test_a_late_snapshot_record_uses_the_session_it_began_in(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    started, release = threading.Event(), threading.Event()
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
+        if on_accepted is not None:
+            on_accepted()
+        started.set()
+        release.wait(5)
+        return ("done", "ok")
+
+    obj, _chats, _calls = make_send_obj(tmp_path / "A", submit)
+    a_dir = obj.dir
+    files = {}
+
+    def messages(session_dir=None):
+        return list(files.get(session_dir or obj.dir, []))
+
+    def save_messages(records, session_dir=None):
+        files[session_dir or obj.dir] = list(records)
+
+    obj.messages = messages
+    obj.save_messages = save_messages
+    thens = []
+    ready = threading.Event()
+    finishes = []
+
+    def checkpoint_async(label, then, after=None):
+        thens.append(then)
+        return ready
+
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda commit, end: finishes.append(("A", commit, end)),
+        drop=lambda commit: None,
+    )
+    results = []
+    worker = threading.Thread(target=lambda: results.append(obj.send("hello")))
+    worker.start()
+    assert started.wait(5)
+    b_dir = tmp_path / "B" / "session"
+    b_dir.mkdir(parents=True)
+    obj.dir = b_dir
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda commit, end: finishes.append(("B", commit, end)),
+        drop=lambda commit: None,
+    )
+    thens[0]("cA")
+    ready.set()
+    release.set()
+    worker.join(5)
+    assert results == [True]
+    assert files.get(a_dir) and files[a_dir][-1]["commit"] == "cA"
+    assert b_dir not in files
+    assert finishes and all(item[0] == "A" for item in finishes)
+
+
+def test_diff_view_keeps_hunk_lines_that_look_like_file_headers():
+    diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n--- old comment\n+++ new comment\n context\n"
+    from fhl import style as style_mod
+
+    out = io.StringIO()
+    Console(
+        file=out,
+        force_terminal=False,
+        width=80,
+        color_system=None,
+        theme=style_mod.rich_theme(style_mod.PALETTES["dark"]),
+    ).print(ui.diff_view([("M", "f", "1", "1")], diff, "now", 80))
+    text = out.getvalue()
+    assert "--- old comment" in text and "+++ new comment" in text
+
+
+def test_open_resets_per_session_ui_state(tmp_path, monkeypatch):
+    obj: Any = object.__new__(ui.Interactive)
+    obj.cwd = tmp_path
+    obj.renderer = SimpleNamespace()
+    obj.titling = True
+    obj.hidden_steps = 3
+    obj.trusted = lambda: False
+    monkeypatch.setattr(ui, "Agent", lambda d: SimpleNamespace(start=lambda: False, cfg={}, items=[]))
+    monkeypatch.setattr(ui, "_session_workdir", lambda d, c: tmp_path)
+    monkeypatch.setattr(ui.hooks, "attach", lambda *a: None)
+    monkeypatch.setattr(ui, "Snapshots", lambda d, w: SimpleNamespace(disabled=None, workdir=tmp_path))
+    monkeypatch.setattr(ui, "warm_async", lambda w: None)
+    ui.Interactive.open(obj, tmp_path / "session")
+    assert obj.titling is False and obj.hidden_steps == 0
+
+
+def test_snapshot_finished_before_acceptance_records_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    messages, finishes = [], []
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
+        assert on_accepted is not None
+        on_accepted()
+        on_accepted()  # a second signal is ignored
+        return ("done", "ok")
+
+    obj, _chats, _calls = make_send_obj(tmp_path / "early-snapshot", submit)
+    obj.messages = lambda *a: list(messages)
+    obj.save_messages = lambda records, *a: messages.__setitem__(slice(None), records)
+
+    def checkpoint_async(label, then, after=None):
+        then("c1")
+        ready = threading.Event()
+        ready.set()
+        return ready
+
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda commit, end: finishes.append((commit, end)),
+        drop=lambda commit: None,
+    )
+    assert obj.send("hello") is True
+    assert [record["commit"] for record in messages] == ["c1"]
+    assert finishes and all(item == ("c1", "c1") for item in finishes)
+
+
+def test_an_error_after_acceptance_finishes_the_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
+        assert on_accepted is not None
+        on_accepted()
+        raise RuntimeError("after accept")
+
+    obj, _chats, calls = make_send_obj(tmp_path / "error-after-accept", submit)
+    finished = []
+    obj.finish_snapshot = lambda: finished.append(True)
+    assert obj.send("hello") is False
+    assert finished == [True]
+    assert any(c[0] == "close-turn" and "after accept" in c[1] for c in calls)
+
+
+def test_send_with_snapshots_disabled_records_no_commit(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    messages, finishes = [], []
+
+    def checkpoint_async(label, then, after=None):
+        then(None)
+        ready = threading.Event()
+        ready.set()
+        return ready
+
+    obj, _chats, _calls = make_send_obj(
+        tmp_path / "disabled-snap", lambda *a, **k: ("done", "ok"), disabled="snapshots off"
+    )
+    obj.messages = lambda *a: list(messages)
+    obj.save_messages = lambda records, *a: messages.__setitem__(slice(None), records)
+    obj.snaps = SimpleNamespace(
+        disabled="snapshots off",
+        checkpoint_async=checkpoint_async,
+        finish=lambda commit, end: finishes.append((commit, end)),
+        drop=lambda commit: None,
+    )
+    assert obj.send("hello") is True
+    assert messages and messages[-1]["commit"] is None
+    assert finishes == []
+
+
+def test_accept_does_not_close_the_snapshot_before_the_turn_ends(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    phases = []
+    messages = []
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
+        assert on_accepted is not None
+        on_accepted()
+        obj.agent.meta["tool_calls"] += 1
+        return ("done", "ok")
+
+    obj, _chats, _calls = make_send_obj(tmp_path / "tool-turn", submit)
+    obj.messages = lambda *a: list(messages)
+    obj.save_messages = lambda records, *a: messages.__setitem__(slice(None), records)
+
+    def checkpoint_async(label, then, after=None):
+        then("c1")
+        phases.append("recorded")
+        ready = threading.Event()
+        ready.set()
+        return ready
+
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda commit, end: phases.append(("finish", commit, end)),
+        drop=lambda commit: phases.append(("drop", commit)),
+    )
+
+    def finish_snapshot():
+        phases.append("finish_snapshot")
+        obj.snaps.finish("c1", "after-tools")
+
+    obj.finish_snapshot = finish_snapshot
+    assert obj.send("hello") is True
+    assert phases == ["recorded", "finish_snapshot", ("finish", "c1", "after-tools")]
+    assert messages and messages[-1]["commit"] == "c1"
+
+
+def test_a_snapshot_that_finishes_after_cancellation_is_dropped(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    saved, ready = [], threading.Event()
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None, on_accepted=None):
+        assert on_cancel is not None
+        on_cancel()
+        raise ui.Cancelled()
+
+    obj, _chats, _calls = make_send_obj(tmp_path / "late-cancel", submit)
+    obj._said = ""
+
+    def checkpoint_async(label, then, after=None):
+        saved.append(then)
+        return ready
+
+    dropped, finishes = [], []
+    obj.snaps = SimpleNamespace(
+        disabled=None,
+        checkpoint_async=checkpoint_async,
+        finish=lambda *a: finishes.append(a),
+        drop=dropped.append,
+    )
+    assert obj.send("hello") is False
+    saved[0]("c1")
+    assert dropped == ["c1"] and finishes == []

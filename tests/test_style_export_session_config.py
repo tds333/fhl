@@ -713,3 +713,57 @@ def test_session_api_format_migrates_on_save(tmp_path, fields, expected):
     app.agent = agent
     app.set_session_config("model", "test-model")
     assert json.loads(path.read_text()) == {"api_format": expected, "model": "test-model"}
+
+
+def test_first_user_text_strips_only_a_leading_context_block(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    text = "<context>env</context>\nexplain </context> handling"
+    (d / "transcript.json").write_text(
+        json.dumps({"items": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}),
+        encoding="utf-8",
+    )
+    assert session.first_user_text(d) == "explain </context> handling"
+
+
+def test_non_object_session_config_is_a_value_error_and_exports_survive(tmp_path):
+    from fhl.runtime import sessionconfig
+
+    d = session.create(tmp_path, interactive=True)
+    (d / "session_config.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        sessionconfig.read(d)
+    assert "# " in session.export_markdown(d)
+    assert "<html" in export.export_html(d)
+
+
+def test_markdown_export_strips_the_whole_multiline_command_header(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    (d / "log").mkdir(exist_ok=True)
+    outputs = d / "log" / "outputs"
+    outputs.mkdir()
+    out = outputs / "t001_c1.txt"
+    out.write_text("$ echo one\necho two\none\ntwo\n", encoding="utf-8")
+    journal = d / "log" / "journal.jsonl"
+    journal.write_text(
+        json.dumps({"kind": "tool_call", "tool": "bash", "args": json.dumps({"command": "echo one\necho two"})})
+        + "\n"
+        + json.dumps({"kind": "tool_result", "tool": "bash", "output": str(out), "exit_code": 0, "duration_s": 0.1})
+        + "\n",
+        encoding="utf-8",
+    )
+    markdown = session.export_markdown(d)
+    assert markdown.count("echo two") == 1 and "one\ntwo" in markdown
+
+
+def test_markdown_export_restores_a_clipped_assistant_reply(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    full = "y" * 5000
+    (d / "transcript.json").write_text(
+        json.dumps({"items": [{"role": "assistant", "content": [{"type": "output_text", "text": full}]}]}),
+        encoding="utf-8",
+    )
+    (d / "log").mkdir(exist_ok=True)
+    (d / "log" / "journal.jsonl").write_text(
+        json.dumps({"kind": "assistant", "text": full[:4000]}) + "\n", encoding="utf-8"
+    )
+    assert full in session.export_markdown(d)

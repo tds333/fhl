@@ -1,5 +1,6 @@
 """MCP protocol framing, socket calls and result helpers."""
 
+import http.client
 import io
 import queue
 import urllib.error
@@ -278,6 +279,7 @@ def test_serve_daemon_serves_operations_and_cleans_up(tmp_path, monkeypatch):
     import threading
     import time
 
+    monkeypatch.setattr(mcp, "MAX_DAEMON_REQUEST", 1024)
     sock_path = tmp_path / "daemon.sock"
     monkeypatch.setattr(mcp, "_socket_path", lambda name, spec: sock_path)
     state = {"alive": True, "raise_call": False, "die_on_call": False}
@@ -355,6 +357,16 @@ def test_serve_daemon_serves_operations_and_cleans_up(tmp_path, monkeypatch):
     raw.close()
     assert mcp._sock_call(sock_path, {"op": "ping"}, 2.0) == {"ok": True}
 
+    import struct
+
+    for garbage in (b"{", b"x" * 2000):
+        reset = original_socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+        reset.connect(str(sock_path))
+        reset.sendall(garbage)
+        reset.setsockopt(socket_module.SOL_SOCKET, socket_module.SO_LINGER, struct.pack("ii", 1, 0))
+        reset.close()
+        assert mcp._sock_call(sock_path, {"op": "ping"}, 2.0) == {"ok": True}
+
     state["alive"] = False
     reply = mcp._sock_call(sock_path, {"op": "stop"}, 2.0)
     assert reply == {"ok": True}
@@ -385,3 +397,49 @@ def test_persistent_client_retries_while_the_daemon_answers_badly(tmp_path, monk
     with pytest.raises(mcp.McpError, match="did not start in time"):
         client._ensure()
     assert sock.exists()
+
+
+def test_http_client_wraps_invalid_urls_and_truncated_responses(monkeypatch):
+    client = mcp.Http({"url": "not a url"})
+    with pytest.raises(mcp.McpError, match="could not reach"):
+        client._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+
+    class BadOpener:
+        def open(self, req, timeout=None):
+            raise http.client.IncompleteRead(b"x")
+
+    monkeypatch.setattr(mcp, "_OPENER", BadOpener())
+    client = mcp.Http({"url": "https://example.test/mcp"})
+    with pytest.raises(mcp.McpError, match="could not reach"):
+        client._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+
+
+def test_ensure_does_not_unlink_a_freshly_started_daemon_socket(tmp_path, monkeypatch):
+    sock = tmp_path / "p.sock"
+    sock.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(mcp, "_socket_path", lambda *a: sock)
+
+    def answers(self):
+        if sock.exists() and sock.read_text(encoding="utf-8") == "old":
+            sock.unlink()
+            sock.write_text("new", encoding="utf-8")
+        return False
+
+    monkeypatch.setattr(mcp.PersistentClient, "_answers", answers)
+    monkeypatch.setattr(mcp.subprocess, "Popen", lambda *a, **k: SimpleNamespace())
+    client = mcp.PersistentClient("p", {}, timeout=0.01)
+    with sock.open(encoding="utf-8"):  # keep the old inode from being reused by the new file
+        with pytest.raises(mcp.McpError, match="did not start"):
+            client._ensure()
+        assert sock.exists() and sock.read_text(encoding="utf-8") == "new"
+
+
+def test_http_client_wraps_an_oauth_refresh_failure(monkeypatch):
+    client = mcp.Http({"url": "https://example.test/mcp"}, name="docs")
+    monkeypatch.setattr(
+        mcp.mcp_oauth,
+        "access_token",
+        lambda *a, **k: (_ for _ in ()).throw(mcp.mcp_oauth.OAuthError("token endpoint down")),
+    )
+    with pytest.raises(mcp.McpError, match="refresh"):
+        client._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

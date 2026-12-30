@@ -4,6 +4,7 @@ hidden behind a long paste, cache files offered for @, and your own command's ou
 import json
 import subprocess
 import time
+from typing import Any, cast
 
 from fakes import FakeResponses, call, say
 from prompt_toolkit.output import DummyOutput
@@ -41,6 +42,7 @@ def test_a_command_stopped_with_esc_reads_as_ran_and_stopped():
 
 def test_a_paste_counts_its_lines_as_an_editor_does():
     assert ui.paste_lines("a\nb\n") == 2 and ui.paste_lines("a\nb") == 2 and ui.paste_lines("one") == 1
+    assert ui.paste_lines("a\n\n") == 2 and ui.paste_lines("\n" * 25) == 25
 
 
 def test_a_long_message_keeps_its_end_in_sight():
@@ -499,3 +501,30 @@ def test_ctrl_o_expands_and_folds_the_commands_of_a_full_screen_session(tmp_path
     assert app.renderer.expanded and "first line" in "\n".join(log.lines)
     app.expand_last()
     assert not app.renderer.expanded and "first line" not in "\n".join(log.lines)
+
+
+def test_clear_input_stores_the_expanded_history_form():
+    from types import SimpleNamespace
+
+    added = []
+
+    class History:
+        def append_string(self, text):
+            added.append(text)
+
+    obj = SimpleNamespace(
+        buffer=SimpleNamespace(history=History(), text="[Pasted text #1 +2 lines]", reset=lambda: None),
+        flash=lambda *a: None,
+        host=SimpleNamespace(for_history=lambda text: "the pasted words"),
+    )
+    tui.InputArea.clear_input(cast(Any, obj))
+    assert added == ["the pasted words"]
+
+
+def test_an_interrupted_command_no_longer_reads_as_running_afterwards():
+    r, _log = screen()
+    r("model_call", {"turn": 1})
+    r("tool_start", {"name": "bash", "args": {"command": "sleep 30"}})
+    assert r.doing() == "Running"
+    r.interrupted()
+    assert r.tool is None and r.doing() != "Running"

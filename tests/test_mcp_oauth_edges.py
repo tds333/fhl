@@ -199,7 +199,8 @@ def test_refresh_connection_failure_keeps_saved_token(monkeypatch):
     }
     oauth._save({"docs": saved})
     monkeypatch.setattr(oauth, "_fetch", lambda *a, **kw: (_ for _ in ()).throw(oauth.OAuthError("offline")))
-    assert oauth.refresh("docs", URL) is None
+    with pytest.raises(oauth.OAuthError, match="refresh"):
+        oauth.refresh("docs", URL)
     assert oauth.entry("docs", URL) == saved
 
 
@@ -234,3 +235,55 @@ def test_callback_ignores_requests_without_a_callback_result(path):
     finally:
         server.server_close()
         worker.join(timeout=5)
+
+
+@pytest.mark.parametrize("missing", ["client_id", "token_endpoint"])
+def test_refresh_without_saved_endpoint_fields_returns_none(monkeypatch, missing):
+    saved = {
+        "url": URL,
+        "access_token": "old",
+        "refresh_token": "refresh",
+        "client_id": "client",
+        "token_endpoint": ISSUER + "/token",
+    }
+    del saved[missing]
+    oauth._save({"docs": saved})
+    monkeypatch.setattr(oauth, "_fetch", lambda *a, **kw: pytest.fail("must not fetch"))
+    assert oauth.refresh("docs", URL) is None
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_refresh_propagates_a_transient_http_failure(monkeypatch, status):
+    saved = {
+        "url": URL,
+        "access_token": "old",
+        "refresh_token": "refresh",
+        "client_id": "client",
+        "token_endpoint": ISSUER + "/token",
+    }
+    oauth._save({"docs": saved})
+    monkeypatch.setattr(oauth, "_fetch", lambda *a, **kw: (status, {}, {"error": "temporarily_unavailable"}))
+    with pytest.raises(oauth.OAuthError, match="refresh"):
+        oauth.refresh("docs", URL)
+    assert oauth.entry("docs", URL) == saved
+
+
+def test_discover_accepts_a_null_optional_registration_endpoint(monkeypatch):
+    def fetch(url):
+        if "oauth-protected-resource" in url:
+            return 200, {}, {"authorization_servers": [ISSUER]}
+        if "oauth-protected-resource/mcp" in url:
+            return 404, {}, None
+        return (
+            200,
+            {},
+            {
+                "issuer": ISSUER,
+                "authorization_endpoint": ISSUER + "/auth",
+                "token_endpoint": ISSUER + "/token",
+                "registration_endpoint": None,
+            },
+        )
+
+    monkeypatch.setattr(oauth, "_fetch", fetch)
+    assert oauth.discover(URL)["registration_endpoint"] is None

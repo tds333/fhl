@@ -566,7 +566,7 @@ def clean(text: Any) -> str:
 
 def paste_lines(data: str) -> int:
     """Lines in pasted text as an editor counts them: a newline at the end starts no line of its own."""
-    return data.rstrip("\n").count("\n") + 1
+    return data.removesuffix("\n").count("\n") + 1
 
 
 STOPPED = "[stopped]"  # the result of a command the person stopped with Esc, which never sent one
@@ -1195,6 +1195,9 @@ class Renderer:
             g.calls[-1]["result"] = STOPPED  # its run reads "Ran …", not "Running …", from here on
             if g.details:
                 g.details[-1].changed()  # a running command's block says so until it is redrawn
+        self.tool, self.tool_file = None, None
+        self.phase, self.phase_t0 = "thinking", time.time()
+        self.clear_activity()
         self.settle(finished=False)
         t = Text("Interrupted", style="err")
         t.append(" · tell the model what to do instead", style="dim")
@@ -1835,6 +1838,8 @@ class Interactive:
         if self.fresh and self.trusted():
             warm_async(self.snaps.workdir)
         self.snap_warned = False
+        self.titling = False
+        self.hidden_steps = 0
         self._said, self._said_at = "", -1  # the reply being streamed, and the items before it
 
     def observe(self, kind: str, data: dict[str, Any]) -> None:
@@ -2475,6 +2480,9 @@ class Interactive:
         except KeyboardInterrupt:
             self.renderer.notice("stopped", "warn")
             return
+        except OSError as exc:
+            self.renderer.notice(f"could not run the command: {exc}", "err")
+            return
         if not share:
             return
         shared = f"I ran this command myself:\n$ {command}\n{output.rstrip()}\n[exit {rc}]"
@@ -2576,7 +2584,7 @@ class Interactive:
         rows = [(t.splitlines()[0][:200], f"+{len(t.splitlines()) - 1} lines" if "\n" in t else "") for t in sent]
         pick = self.select("Search what you sent", rows, subtitle="Type to filter · Enter puts it in the input")
         if pick is not None and left.strip() and left != sent[pick]:
-            self.prompt.buffer.history.append_string(left)  # replaced, not lost: ↑ brings it back
+            self.prompt.buffer.history.append_string(self.for_history(left))  # replaced, not lost: ↑ brings it back
         self.prefill = sent[pick] if pick is not None else left
 
     def take_back(self) -> str | None:
@@ -2615,23 +2623,49 @@ class Interactive:
         self.agent.sync()  # turns run meanwhile by another fhl on this session come first
         asked, at, sent = text, len(self.agent.items), time.time()
         tools_before = self.agent.meta["tool_calls"]
+        session_dir = self.dir
+        snaps = self.snaps
         entry = {"items": at, "commit": None, "text": asked[:4000], "time": sent}
         slot: int | None = None
         snap: dict[str, str | None] = {}
+        accepted = False
+        abandoned = False
 
         def record(commit: str | None) -> None:
+            nonlocal slot
+            drop = None
             with self.snap_lock:
                 snap["commit"] = commit
-                records = self.messages()
-                if slot is None:
-                    self.save_messages(records + [{**entry, "commit": commit}])
+                if abandoned:
+                    drop = commit
+                elif not accepted:
                     return
-                # The reply finished first. Only fill in its own placeholder, never a later message's.
-                if commit and slot < len(records) and records[slot] == entry:
-                    records[slot]["commit"] = commit
-                    self.save_messages(records)
-            if commit:
-                self.snaps.finish(commit, commit)
+                else:
+                    records = self.messages(session_dir)
+                    if slot is None:
+                        self.save_messages(records + [{**entry, "commit": commit}], session_dir)
+                        return
+                    # The reply finished first. Only fill in its own placeholder, never a later message's.
+                    if commit and slot < len(records) and records[slot] == entry:
+                        records[slot]["commit"] = commit
+                        self.save_messages(records, session_dir)
+            if drop:
+                snaps.drop(drop)
+            elif commit:
+                snaps.finish(commit, commit)
+
+        def accept() -> None:
+            nonlocal accepted
+            with self.snap_lock:
+                if accepted:
+                    return
+                accepted = True
+                if "commit" not in snap:
+                    return
+                commit = snap["commit"]
+                records = self.messages(session_dir)
+                # The turn has not run yet: finish_text() / finish_snapshot() close the checkpoint at its end.
+                self.save_messages(records + [{**entry, "commit": commit}], session_dir)
 
         def finish_text() -> None:
             # Whichever finishes last closes the checkpoint. No command ran, so later edits are never this turn's.
@@ -2639,24 +2673,31 @@ class Interactive:
             with self.snap_lock:
                 if "commit" not in snap:
                     # Session ordering and rewind need this message as soon as the reply goes idle.
-                    records = self.messages()
+                    records = self.messages(session_dir)
                     slot = len(records)
-                    self.save_messages(records + [entry])
+                    self.save_messages(records + [entry], session_dir)
                 commit = snap.get("commit")
             if commit:
-                self.snaps.finish(commit, commit)
+                snaps.finish(commit, commit)
+
+        def drop_unaccepted() -> None:
+            nonlocal abandoned
+            with self.snap_lock:
+                abandoned = True
+                commit = snap.get("commit")
+            if isinstance(commit, str) and commit:
+                snaps.drop(commit)
 
         # the snapshot of the files is taken while the model is first called: commands wait for it, the model does not
-        gate = self.snaps.checkpoint_async(
+        gate = snaps.checkpoint_async(
             tui.fit((asked.strip().splitlines() or [""])[0], 80), record, after=self._last_snap
         )
         ready = self._last_snap = cast(threading.Event, getattr(gate, "done", gate))
         self.agent.tools_gate = gate
         parts = []
         for _, data in images or []:
-            export.store_image(self.dir, data)
+            export.store_image(session_dir, data)
             parts.append(image_part(data))
-        before_submit = len(self.agent.items)
         fresh_used = self.fresh
         if self.fresh:
             text = session.context_block(self.cwd, project=self.trusted(), cfg=self.agent.cfg) + text
@@ -2678,40 +2719,51 @@ class Interactive:
                 self.agent.save_meta()
 
         try:
-            status, summary = self.agent.submit(text, [p for p in parts if p], clear_cancel=False, on_cancel=stopped)
+            status, summary = self.agent.submit(
+                text, [p for p in parts if p], clear_cancel=False, on_cancel=stopped, on_accepted=accept
+            )
         except Cancelled, KeyboardInterrupt:
             self.agent.tools_gate = None
             self._said = ""
             self.wait_stage(cut=True)
             self.renderer.interrupted()
             self.return_pending()
-            # Never block stop on an unfinished initial snapshot, and skip diffing when no tool ran in this turn.
-            if ready.is_set() and self.agent.meta["tool_calls"] > tools_before:
-                self.finish_snapshot()
+            if accepted:
+                # Never block stop on an unfinished initial snapshot, and skip diffing when no tool ran in this turn.
+                if ready.is_set() and self.agent.meta["tool_calls"] > tools_before:
+                    self.finish_snapshot()
+                else:
+                    finish_text()
             else:
-                finish_text()
-            if fresh_used and len(self.agent.items) == before_submit:
+                drop_unaccepted()
+            if fresh_used and not accepted:
                 self.fresh = True
             return False
         except SessionBusy as exc:
             ready.wait()
+            drop_unaccepted()
             self.agent.tools_gate = None
             self.wait_stage(cut=True)
             self.renderer.settle(finished=False)
             self.renderer.close_turn(Text(str(exc), style="err"))
-            if fresh_used and len(self.agent.items) == before_submit:
+            if fresh_used and not accepted:
                 self.fresh = True
             return False
         except Exception as exc:  # noqa: BLE001
             ready.wait()
             self.agent.tools_gate = None
-            self.finish_snapshot()
+            if accepted:
+                self.finish_snapshot()
+            else:
+                drop_unaccepted()
             self.wait_stage(cut=True)
             self.renderer.settle(finished=False)
             self.renderer.close_turn(Text(f"error: {exc!r}", style="err"))
-            if fresh_used and len(self.agent.items) == before_submit:
+            if fresh_used and not accepted:
                 self.fresh = True
             return False
+        if not accepted:
+            accept()
         self.agent.tools_gate = None
         if self.agent.meta["tool_calls"] > tools_before:
             ready.wait()
@@ -2836,15 +2888,15 @@ class Interactive:
         self.renderer.info(Text(clean(text), style=style_))
 
     # ---- rewind (Esc Esc) ------------------------------------------------------------------------------------------ #
-    def messages(self) -> list[dict[str, Any]]:
+    def messages(self, session_dir: Path | None = None) -> list[dict[str, Any]]:
         """Each message that started a turn: where the transcript stood before it, and the files' checkpoint."""
         try:
-            return json.loads((self.dir / "messages.json").read_text(encoding="utf-8"))
+            return json.loads(((session_dir or self.dir) / "messages.json").read_text(encoding="utf-8"))
         except FileNotFoundError, ValueError:
             return []
 
-    def save_messages(self, records: list[dict[str, Any]]) -> None:
-        fhl_config._atomic_write_json(self.dir / "messages.json", records)
+    def save_messages(self, records: list[dict[str, Any]], session_dir: Path | None = None) -> None:
+        fhl_config._atomic_write_json((session_dir or self.dir) / "messages.json", records)
 
     def cut_point(self, record: dict[str, Any] | None, text: str, nth: int) -> int | None:
         """Where the transcript goes back to: before the message's item (and any notes sent with it). None when the
@@ -4222,7 +4274,7 @@ class Interactive:
                     self.prompt.files = inputs.FileIndex(where)
                     history = self.prompt.buffer.history
                     if isinstance(history, inputs.ProjectHistory):
-                        history.cwd = str(where)
+                        history.set_cwd(where)
             self.start_over()
             if moved:
                 self.say(f"This session works in {short_path(where)}: commands and @ files are from there now.", "dim")
@@ -4449,12 +4501,16 @@ def diff_view(files: list[tuple[str, str, str, str]], text: str, since: str, wid
         )
     body = Text()
     shown = 0
+    in_hunk = False
     lines = text.splitlines()
     for line in lines:
         if line.startswith("diff --git "):
+            in_hunk = False
             body.append("\n" + line.split(" b/", 1)[-1] + "\n", style="diff.file")
             continue
-        if line.startswith(
+        if line.startswith("@@"):
+            in_hunk = True
+        if not in_hunk and line.startswith(
             ("index ", "--- ", "+++ ", "new file mode", "deleted file mode", "old mode", "new mode", "similarity index")
         ):
             continue

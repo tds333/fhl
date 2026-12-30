@@ -271,3 +271,39 @@ def test_codex_skips_files_without_usage_and_claude_skips_old_files(tmp_path):
     os.utime(log, (stamp, stamp))
     stats.claude_code(time.time() - 10, by, root=claude_root)
     assert by == {}
+
+
+def test_codex_and_claude_stats_skip_non_object_jsonl_lines(tmp_path):
+    codex_root = tmp_path / "codex"
+    codex_root.mkdir()
+    (codex_root / "rollout-1.jsonl").write_text(
+        "\n".join(
+            [
+                "null",
+                "[1]",
+                "42",
+                json.dumps({"type": "turn_context", "payload": []}),
+                json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": []}}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    claude_root = tmp_path / "claude"
+    (claude_root / "p").mkdir(parents=True)
+    (claude_root / "p" / "s.jsonl").write_text(
+        "\n".join(
+            [
+                "null",
+                "[1]",
+                json.dumps({"type": "assistant", "message": "text"}),
+                json.dumps({"type": "assistant", "message": {"usage": []}}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    by = {}
+    stats.codex(0, by, root=codex_root)
+    stats.claude_code(0, by, root=claude_root)
+    assert by == {}

@@ -199,6 +199,8 @@ class FileIndex:
                 cwd=self.root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="surrogateescape",
                 timeout=5,
             )
             if out.returncode == 0:
@@ -244,6 +246,12 @@ class ProjectHistory(FileHistory):
     def __init__(self, filename: str, cwd: Path) -> None:
         self.cwd = str(cwd)
         super().__init__(filename)
+
+    def set_cwd(self, cwd: Path) -> None:
+        """Switch the folder whose messages come first and reload the cached history."""
+        self.cwd = str(cwd)
+        self._loaded = False
+        self._loaded_strings = []
 
     def load_history_strings(self) -> Iterable[str]:
         here: list[str] = []

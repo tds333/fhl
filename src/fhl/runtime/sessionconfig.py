@@ -34,7 +34,11 @@ def normalize(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def read(d: Path) -> dict[str, Any]:
-    cfg = normalize(json.loads(path(d).read_text(encoding="utf-8")))
+    source = path(d)
+    data = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{source.name} must be a JSON object")  # noqa: TRY004
+    cfg = normalize(data)
     if isinstance(cfg.get("_doc"), dict):
         normalize(cfg["_doc"])
     return cfg

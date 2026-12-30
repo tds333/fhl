@@ -130,3 +130,16 @@ def test_invalid_retry_budget_in_user_settings(budget):
     config.write_settings({"retry_budget_s": budget})
     with pytest.raises(config.SettingsError, match="retry_budget_s"):
         config.read_settings()
+
+
+def test_sync_connection_keeps_the_profile_when_flat_settings_are_absent():
+    profile = {
+        "name": "Work",
+        "config": {"api_format": "openai-chat", "api_base": "https://work.example/v1", "model": "m"},
+    }
+    data = {"active_connection": "work", "connections": {"work": profile}}
+    config.sync_connection(data)
+    assert data["connections"]["work"]["config"] == profile["config"]
+    data["api_format"] = "openai-responses"
+    config.sync_connection(data)
+    assert data["connections"]["work"]["config"]["api_format"] == "openai-responses"

@@ -61,33 +61,34 @@ def _connect(
     raw = connect_tcp((phost, pport), timeout, check_cancel=check_cancel)
     if on_socket is not None:
         on_socket(raw)
-    if p.scheme == "https":
-        raw = ssl.create_default_context().wrap_socket(raw, server_hostname=phost)
-        if on_socket is not None:
-            on_socket(raw)
-    authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-    req = [f"CONNECT {authority} HTTP/1.1", f"Host: {authority}"]
-    if p.username is not None:
-        creds = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}".encode()
-        req.append("Proxy-Authorization: Basic " + base64.b64encode(creds).decode("ascii"))
-    raw.sendall(("\r\n".join(req) + "\r\n\r\n").encode("utf-8"))
-    buf = b""
-    while not buf.endswith(b"\r\n\r\n"):
-        # Read 1 byte at a time so we never consume tunnel payload bytes past the CONNECT header boundary.
-        chunk = raw.recv(1)
-        if not chunk:
-            raw.close()
-            raise Closed("the proxy closed during CONNECT")
-        buf += chunk
-        if len(buf) > 65536:
-            raw.close()
-            raise Closed("proxy CONNECT response too large")
-    first = buf.split(b"\r\n", 1)[0].decode("latin-1")
-    parts = first.split()
-    code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-    if code != 200:
+    try:
+        if p.scheme == "https":
+            raw = ssl.create_default_context().wrap_socket(raw, server_hostname=phost)
+            if on_socket is not None:
+                on_socket(raw)
+        authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        req = [f"CONNECT {authority} HTTP/1.1", f"Host: {authority}"]
+        if p.username is not None:
+            creds = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}".encode()
+            req.append("Proxy-Authorization: Basic " + base64.b64encode(creds).decode("ascii"))
+        raw.sendall(("\r\n".join(req) + "\r\n\r\n").encode("utf-8"))
+        buf = b""
+        while not buf.endswith(b"\r\n\r\n"):
+            # Read 1 byte at a time so we never consume tunnel payload bytes past the CONNECT header boundary.
+            chunk = raw.recv(1)
+            if not chunk:
+                raise Closed("the proxy closed during CONNECT")
+            buf += chunk
+            if len(buf) > 65536:
+                raise Closed("proxy CONNECT response too large")
+        first = buf.split(b"\r\n", 1)[0].decode("latin-1")
+        parts = first.split()
+        code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        if code != 200:
+            raise HandshakeError(code or 502, first, {})
+    except BaseException:
         raw.close()
-        raise HandshakeError(code or 502, first, {})
+        raise
     return raw
 
 

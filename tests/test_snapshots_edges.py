@@ -335,3 +335,72 @@ def test_git_env_gives_up_when_the_environment_never_settles(monkeypatch):
     monkeypatch.setattr(snapshots, "os", SimpleNamespace(environ=RacingEnv()))
     with pytest.raises(RuntimeError, match="kept changing"):
         snapshots._git_env()
+
+
+@pytest.mark.parametrize("raw", ['{"a": 1}', "[1]", '[{"commit": "c"}, "x"]'])
+def test_entries_ignores_a_malformed_snapshot_index(tmp_path, raw):
+    snap = make_snap(tmp_path)
+    snap.index.write_text(raw, encoding="utf-8")
+    assert snap.entries() == []
+
+
+def test_workdir_reports_a_non_object_session_config(tmp_path, monkeypatch):
+    from fhl import snapshot_gc
+    from fhl.runtime import sessionconfig
+
+    folder = tmp_path / "session"
+    folder.mkdir()
+    (folder / "session_config.json").write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(sessionconfig, "read", lambda d: (_ for _ in ()).throw(ValueError("not an object")))
+    with pytest.raises(ValueError, match="not an object"):
+        snapshot_gc._workdir(folder)
+
+
+def test_checkpoint_ignores_a_sibling_session_with_a_non_object_config(tmp_path):
+    from fhl import session
+
+    store = snapshots.Snapshots(session.create(tmp_path, interactive=True), tmp_path)
+    other = session.sessions_dir() / "broken"
+    other.mkdir(parents=True)
+    (other / "snapshots.json").write_text(
+        json.dumps([{"owner": "broken", "commit": "c", "time": 0, "end_time": 1, "end": "c"}]),
+        encoding="utf-8",
+    )
+    (other / "session_config.json").write_text("[]", encoding="utf-8")
+    assert store.checkpoint("initial")
+
+
+def test_plan_skips_a_session_with_a_non_object_config(tmp_path):
+    from fhl import session
+
+    work = tmp_path / "work"
+    work.mkdir()
+    store = snapshots.Snapshots(session.create(work, interactive=True), work)
+    start = store.checkpoint("initial")
+    assert start is not None
+    diff = store.diff(start)
+    store.finish(start, diff["to"])
+    other = session.sessions_dir() / "broken"
+    other.mkdir()
+    (other / "snapshots.json").write_text("[]", encoding="utf-8")
+    (other / "session_config.json").write_text("[]", encoding="utf-8")
+    malformed = session.sessions_dir() / "malformed"
+    malformed.mkdir()
+    (malformed / "snapshots.json").write_text(json.dumps([1]), encoding="utf-8")
+    (malformed / "session_config.json").write_text(json.dumps({"workdir": str(work)}), encoding="utf-8")
+    mapping = session.sessions_dir() / "mapping"
+    mapping.mkdir()
+    (mapping / "snapshots.json").write_text("{}", encoding="utf-8")
+    (mapping / "session_config.json").write_text(json.dumps({"workdir": str(work)}), encoding="utf-8")
+    assert store.plan(store.entries()) is not None
+
+
+def test_workdir_rejects_a_malformed_recorded_session(tmp_path):
+    from fhl import snapshot_gc
+
+    folder = tmp_path / "session"
+    folder.mkdir()
+    (folder / "session_config.json").write_text("{}", encoding="utf-8")
+    (folder / "session.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown original working directory"):
+        snapshot_gc._workdir(folder)

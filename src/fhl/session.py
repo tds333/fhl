@@ -124,7 +124,10 @@ def first_user_text(d: Path) -> str:
                 text = "".join(c["text"] for c in content if isinstance(c, dict) and isinstance(c.get("text"), str))
             else:
                 text = ""
-            text = text.rsplit("</context>", 1)[-1].strip()
+            text = text.strip()
+            if text.startswith("<context>"):
+                text = text.split("</context>", 1)[1] if "</context>" in text else ""
+            text = text.strip()
             return clip_title(text.splitlines()[0]) if text else ""
     return ""
 
@@ -221,6 +224,8 @@ def fork(
     meta = {}
     try:
         meta = json.loads((d / ".state" / "meta.json").read_text(encoding="utf-8"))
+        if not isinstance(meta, dict):
+            meta = {}
     except FileNotFoundError, ValueError:
         pass
     if rewind_users is not None:  # what came after, taken back as a rewind takes it back
@@ -404,6 +409,7 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     from fhl import export
 
     known = export._known_calls(d)
+    bash_command = ""
     for ev in export.after_rewinds(export.journal(d)):
         kind = ev.get("kind")
         if open_console and kind in ("user", "assistant", "tool_call", "transcript_edit", "interrupt"):
@@ -415,11 +421,15 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
         elif kind == "user":
             out += ["## You (shared)", "", f"{fence}text", str(ev.get("text", "")), fence, ""]
         elif kind == "assistant" and ev.get("text"):
-            out += ["## Model", "", str(ev["text"]), ""]
+            text = str(ev["text"])
+            if len(text) == export.OLD_TEXT_CUT:
+                text = known.get("text:" + text) or text
+            out += ["## Model", "", text, ""]
         elif kind == "tool_call":
             args = export._args(str(ev.get("args") or ""), known)
             if ev.get("tool") == "bash":
-                out += [f"{fence}console", f"$ {args.get('command', '')}"]
+                bash_command = str(args.get("command", ""))
+                out += [f"{fence}console", f"$ {bash_command}"]
                 open_console = True
             elif ev.get("tool") == "apply_patch":
                 out += [f"{fence}diff", str(args.get("patch", "")).strip(), fence, ""]
@@ -430,11 +440,13 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
         elif kind == "tool_result" and ev.get("tool") == "bash":
             if not open_console:
                 out += [f"{fence}console"]
-            text = ""
+            raw = ""
             try:
-                text = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace").split("\n", 1)[-1]
+                raw = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace")
             except OSError, ValueError:
                 pass
+            text = raw.removeprefix(f"$ {bash_command}\n") if bash_command else raw.split("\n", 1)[-1]
+            bash_command = ""
             body = text.rstrip("\n").splitlines()
             if len(body) > max_output_lines:
                 body = (
@@ -704,7 +716,8 @@ def sync_bundled_skills() -> list[str]:
                 break
             parent = parent.parent
     if copied or previous:
-        payload = json.dumps(sorted(copied))
+        managed = set(copied) | (set(failed) & previous)
+        payload = json.dumps(sorted(managed))
         try:
             if not manifest.exists() or manifest.read_text(encoding="utf-8") != payload:
                 _write_atomic(manifest, payload.encode("utf-8"))

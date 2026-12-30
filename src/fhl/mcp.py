@@ -19,6 +19,7 @@ elicitation) are answered "not supported".
 """
 
 import hashlib
+import http.client
 import json
 import os
 import queue
@@ -42,6 +43,7 @@ from fhl.runtime import auth, pylaunch
 PROTOCOL = "2025-06-18"
 TIMEOUT_S = 120.0
 DAEMON_IDLE_S = 300.0
+MAX_DAEMON_REQUEST = 16 * 1024 * 1024
 _SAFE_EXT = re.compile(r"^[a-z0-9]{1,10}$")
 
 
@@ -209,7 +211,7 @@ class Http:
                     signin=ask,
                 )
             except mcp_oauth.OAuthError as oauth_exc:
-                raise McpError(f"{exc}\nSigning in failed: {oauth_exc}", 401) from None
+                raise McpError(f"{exc}\nCould not refresh the sign-in: {oauth_exc}", 401) from None
             if token:
                 return self._post(message)
             raise McpError(f"{exc}\nThe server asks for a sign-in; run `fhl mcp login {self.name}`.", 401) from None
@@ -223,15 +225,20 @@ class Http:
         }
         self.sent = None
         if self.oauth:
-            self.sent = mcp_oauth.access_token(str(self.name), self.url, self.spec)
+            try:
+                self.sent = mcp_oauth.access_token(str(self.name), self.url, self.spec)
+            except mcp_oauth.OAuthError as exc:
+                raise McpError(f"could not refresh the sign-in: {exc}") from None
             if self.sent:
                 headers["Authorization"] = f"Bearer {self.sent}"
         if self.session:
             headers["Mcp-Session-Id"] = self.session
         if self.version:
             headers["MCP-Protocol-Version"] = self.version
-        req = urllib.request.Request(self.url, data=json.dumps(message).encode("utf-8"), headers=headers, method="POST")
         try:
+            req = urllib.request.Request(
+                self.url, data=json.dumps(message).encode("utf-8"), headers=headers, method="POST"
+            )
             with _OPENER.open(req, timeout=self.timeout) as resp:
                 self.session = resp.headers.get("Mcp-Session-Id") or self.session
                 kind = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
@@ -270,6 +277,10 @@ class Http:
                 exc.code,
                 mcp_oauth.bearer_challenge(exc.headers),
             ) from None
+        except http.client.HTTPException as exc:
+            raise McpError(f"could not reach {self.url} ({exc.__class__.__name__})") from None
+        except ValueError as exc:
+            raise McpError(f"could not reach {self.url} ({exc})") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise McpError(f"could not reach {self.url} ({getattr(exc, 'reason', exc)})") from None
 
@@ -491,11 +502,16 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
                 with conn:
                     conn.settimeout(TIMEOUT_S)
                     buf = b""
-                    while not buf.endswith(b"\n"):
-                        chunk = conn.recv(65536)
-                        if not chunk:
-                            break
-                        buf += chunk
+                    try:
+                        while not buf.endswith(b"\n"):
+                            chunk = conn.recv(65536)
+                            if not chunk:
+                                break
+                            buf += chunk
+                            if len(buf) > MAX_DAEMON_REQUEST:
+                                raise ValueError("request too large")
+                    except OSError, TimeoutError, ValueError:
+                        continue
                     try:
                         req = json.loads(buf.decode("utf-8", "replace") or "{}")
                         op = req.get("op")
@@ -560,9 +576,10 @@ class PersistentClient:
         return True
 
     def _ensure(self) -> None:
+        socket_id = _socket_id(self.sock)
         if self._answers():
             return
-        _unlink_socket(self.sock, _socket_id(self.sock))
+        _unlink_socket(self.sock, socket_id)
         # The bundled CLI is a frozen binary that takes fhl's arguments, not Python's -m.
         command = (
             [sys.executable, "mcp", "_daemon", self.name]

@@ -649,7 +649,7 @@ def test_a_secret_is_typed_unseen_and_a_wait_can_be_given_up():
         t.join(10)
     assert box == ["sk-12345"] and "sk-1" not in shown.getvalue()
     assert ask("\x1b[200~ sk-pasted\n\x1b[201~\r")[0] == "sk-pasted"  # a paste brings a line break
-    assert ask("sk-typed\x1b")[0] is None and ask("\r")[0] is None
+    assert ask("sk-typed\x1b")[0] is None and ask("\r")[0] == ""
 
     def wait(work, keys=""):
         with create_pipe_input() as inp:

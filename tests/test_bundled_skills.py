@@ -1,5 +1,6 @@
 """Bundled skills are copied to $FHL_DATA_HOME/skills when a session is created, and refreshed when they change."""
 
+import json
 import os
 
 from fhl import bundled, session
@@ -124,3 +125,15 @@ def test_sync_reports_a_manifest_it_cannot_write(tmp_path, monkeypatch):
     result = session.sync_bundled_skills()
     assert result == [session.BUNDLED_SKILLS_MANIFEST]
     assert (auth.data_home() / "skills" / "demo" / "SKILL.md").is_file()
+
+
+def test_sync_remembers_a_stale_file_it_could_not_remove(tmp_path, monkeypatch):
+    root = auth.data_home() / "skills"
+    blocked = root / "stale" / "SKILL.md"
+    blocked.mkdir(parents=True)
+    manifest = root / session.BUNDLED_SKILLS_MANIFEST
+    manifest.write_text('["stale/SKILL.md"]', encoding="utf-8")
+    _bundled(monkeypatch, {})
+    assert session.sync_bundled_skills() == ["stale/SKILL.md"]
+    assert session.sync_bundled_skills() == ["stale/SKILL.md"]
+    assert json.loads(manifest.read_text(encoding="utf-8")) == ["stale/SKILL.md"]

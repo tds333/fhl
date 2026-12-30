@@ -477,8 +477,9 @@ def sync_connection(data: dict[str, Any]) -> None:
     """Keep the active profile in step with older CLI and Advanced settings writers."""
     cid = data.get("active_connection")
     profiles = data.get("connections", {})
-    if cid and isinstance(profiles, dict) and isinstance(profiles.get(cid), dict):
-        profiles[cid]["config"] = {k: data[k] for k in CONNECTION_SETTINGS if k in data}
+    flat = {k: data[k] for k in CONNECTION_SETTINGS if k in data}
+    if flat and cid and isinstance(profiles, dict) and isinstance(profiles.get(cid), dict):
+        profiles[cid]["config"] = flat
 
 
 def model_efforts(config: dict[str, Any], model: str | None = None) -> list[str]:
@@ -1026,7 +1027,7 @@ def model_metadata(model: str, *, api_base: Any = None, cache: dict[str, Any] | 
     root = _cache_root(cache)
     names = _lookup_names(model)
     metadata: dict[str, Any] = {}
-    for name in names:
+    for name in reversed(names):
         metadata.update(modelmetadata.lookup(name))
     for table in reversed(_service_layers(root)):
         metadata.update(modelmetadata.clean(modelmetadata.service_lookup(table, api_base, names)))

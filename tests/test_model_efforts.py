@@ -150,6 +150,24 @@ def test_claude_turns_thinking_off_for_none_instead_of_sending_an_effort_it_reje
     assert params["thinking"] == {"type": "disabled"} and "output_config" not in params
 
 
+def test_efforts_keys_include_non_default_ports_and_accept_scheme_less_bases():
+    def entry(*options):
+        return {"reasoning_options": list(options)}
+
+    effort = lambda *values: {"type": "effort", "values": list(values)}
+    catalog = {
+        "low-port": {"api": "http://127.0.0.1:1234/v1", "models": {"m": entry(effort("low"))}},
+        "high-port": {"api": "http://127.0.0.1:11434/v1", "models": {"m": entry(effort("high"))}},
+    }
+    table = modelmetadata.build_efforts(catalog)
+    assert table == {
+        "127.0.0.1:1234": {"m": "low"},
+        "127.0.0.1:11434": {"m": "high"},
+    }
+    assert modelmetadata.efforts([table], "http://127.0.0.1:11434/v1", "m") == ["high"]
+    assert modelmetadata.efforts([table], "127.0.0.1:1234/v1", "m") == ["low"]
+
+
 @pytest.mark.parametrize("effort", ["none", "high"])
 def test_mistral_medium_2604_cli_accepts_documented_efforts(tmp_path, monkeypatch, effort):
     monkeypatch.chdir(tmp_path)

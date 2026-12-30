@@ -69,3 +69,11 @@ def test_malformed_transcript_shape_does_not_crash_listing_or_fork(tmp_path, bad
     branch = session.fork(saved)
     expected_items = [{"role": "user", "content": 123}] if isinstance(bad_transcript, list) else []
     assert json.loads((branch / "transcript.json").read_text()) == {"items": expected_items}
+
+
+def test_fork_tolerates_non_object_meta_json(tmp_path):
+    saved = session.create(tmp_path, interactive=True)
+    (saved / ".state").mkdir(exist_ok=True)
+    (saved / ".state" / "meta.json").write_text("[]", encoding="utf-8")
+    branch = session.fork(saved)
+    assert branch.is_dir()

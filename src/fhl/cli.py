@@ -569,8 +569,14 @@ def cmd_models(args: argparse.Namespace) -> int:
         name = fhl_config.SERVICES[service]["api_format"]
         prov = providers.get(name)
         mine = True
-        base = str(extra.get("api_base") or "")
-        env = str(extra.get("api_key_env") or "")
+        base = str(settings.get("api_base") or extra.get("api_base") or "")
+        if "api_key_env" in settings:
+            key_env = settings.get("api_key_env")
+        else:
+            inherited = extra.get("api_key_env")
+            key_env = inherited if fhl_config.preset_owns_key(name, base, inherited) else None
+        auth_mode = settings.get("auth") or "auto"
+        env = str(providers.api_key_env({"api_base": base, "api_key_env": key_env}, prov) or "")
     else:
         default_format = settings.get("api_format") or fhl_config.default_api_format()
         name = args.api_format or default_format
@@ -584,9 +590,6 @@ def cmd_models(args: argparse.Namespace) -> int:
     if not base:
         print('This API format has no default address: set "api_base" in config.json.', file=sys.stderr)
         return 1
-    if args.api_format is None and not settings.get("api_format") and not gw:
-        key_env = settings.get("api_key_env")
-        auth_mode = settings.get("auth") or "auto"
     sign_cfg = {"api_format": name, "api_base": base, "api_key_env": key_env, "auth": auth_mode}
     try:
         if runtime.plan_signs(sign_cfg):
@@ -594,7 +597,8 @@ def cmd_models(args: argparse.Namespace) -> int:
             # leaves a retired token behind and the next refresh signs the person out.
             token = auth.Store().access_token()
             models = auth.list_models(token, base)
-            fhl_config.refresh_models(token, base, timeout=5)
+            with contextlib.suppress(Exception):  # the cache is an optimization; the list above stands
+                fhl_config.refresh_models(token, base, timeout=5)
         else:
             key = None if auth_mode == "none" else providers.request_key(env)
             if auth_mode != "none" and not key and base.rstrip("/") == prov.api_base.rstrip("/"):
@@ -669,7 +673,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         api_format == providers.RESPONSES
         and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
         and bool(acct and acct.get("refresh_token"))
-        and not overrides.get("api_key_env")
+        and runtime.plan_signs(cfg)
     )
     if use_chatgpt:
         assert acct is not None
@@ -991,6 +995,8 @@ def run_interactive(
     from fhl import session, ui
 
     d = pick_session(cwd, args.resume or None, args.cont) if (args.cont or args.resume is not None) else None
+    if d is None and args.resume:
+        return 1
     resumed = d is not None
     if d is not None and getattr(args, "fork", False):  # --fork: go on in a copy; the session picked stays as it was
         before = d.name

@@ -76,9 +76,11 @@ def _lines(path: Path) -> Iterable[dict[str, Any]]:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
-                    yield json.loads(line)
+                    event = json.loads(line)
                 except ValueError:
                     continue
+                if isinstance(event, dict):
+                    yield event
     except OSError:
         return
 
@@ -115,12 +117,14 @@ def codex(since: float, by: dict[str, Totals], root: Path | None = None) -> None
             continue
         model, total, calls = None, None, 0
         for ev in _lines(path):
-            payload = ev.get("payload") or {}
+            payload = ev.get("payload")
+            payload = payload if isinstance(payload, dict) else {}
+            info = payload.get("info")
             if ev.get("type") == "turn_context" and payload.get("model"):
                 model = payload["model"]
-            elif ev.get("type") == "event_msg" and payload.get("type") == "token_count" and payload.get("info"):
+            elif ev.get("type") == "event_msg" and payload.get("type") == "token_count" and isinstance(info, dict):
                 calls += 1
-                total = payload["info"].get("total_token_usage") or total
+                total = info.get("total_token_usage") or total
         if total:
             by.setdefault(f"Codex|{model}", Totals()).add(
                 path.stem,
@@ -140,9 +144,10 @@ def claude_code(since: float, by: dict[str, Totals], root: Path | None = None) -
             continue
         seen: set[tuple[Any, Any]] = set()
         for ev in _lines(path):
-            msg = ev.get("message") or {}
+            msg = ev.get("message")
+            msg = msg if isinstance(msg, dict) else {}
             u = msg.get("usage")
-            if ev.get("type") != "assistant" or not u:
+            if ev.get("type") != "assistant" or not isinstance(u, dict) or not u:
                 continue
             key = (msg.get("id"), ev.get("requestId"))
             if key in seen:

@@ -491,3 +491,29 @@ def test_unused_session_adopts_usable_default_connection(tmp_path, monkeypatch):
     assert not obj.dir.exists()
     assert calls[0][0] == "open" and ui.sessionconfig.read(calls[0][1])["model"] == "local"
     assert "now uses local" in calls[1][1]
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_custom_server_login_accepts_an_empty_key_enter(tmp_path, monkeypatch, existing):
+    obj, calls = make_ui(tmp_path, monkeypatch)
+    answers = iter(["https://gateway.example/v1", "gw", "GW_KEY", "model-x"])
+    selects = iter([1, 1, 1])  # gateway, needs key, use existing key
+    obj.ask = lambda title, subtitle="", default="": next(answers)
+    obj.select = lambda title, rows, **k: calls.append(("select", title)) or next(selects)
+    obj.secret = lambda *a, **k: ""
+    monkeypatch.setattr(ui.providers, "api_key", lambda env: "existing" if existing and env == "GW_KEY" else None)
+    saved = []
+    obj.save_server = lambda name, config, key=None: saved.append((name, config, key))
+    ui.Interactive.login_custom_server(obj)
+    if existing:
+        assert any(c[0] == "select" and "Use GW_KEY" in c[1] for c in calls)
+        assert saved == [
+            (
+                "gw",
+                {"model": "model-x", "gateway": {"api_base": "https://gateway.example/v1", "api_key_env": "GW_KEY"}},
+                None,
+            )
+        ]
+    else:
+        assert any(c[0] == "say" and "No key given" in c[1] for c in calls)
+        assert not saved

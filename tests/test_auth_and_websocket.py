@@ -603,3 +603,41 @@ def test_logout_retries_after_a_server_error(monkeypatch):
     monkeypatch.setattr(auth.time, "sleep", sleeps.append)
     assert auth.logout(cast(Any, store)) is True
     assert len(attempts) == 2 and sleeps == [1.0]
+
+
+@pytest.mark.parametrize("stage", ["send", "recv", "wrap"])
+def test_proxy_connect_closes_the_socket_when_the_handshake_fails(monkeypatch, stage):
+    class Raw:
+        def __init__(self):
+            self.closed = False
+
+        def sendall(self, data):
+            if stage == "send":
+                raise OSError("send failed")
+
+        def recv(self, n):
+            if stage == "recv":
+                raise OSError("recv failed")
+            return b""
+
+        def close(self):
+            self.closed = True
+
+    raw = Raw()
+    monkeypatch.setattr(wsclient, "_proxy_for", lambda *args: "https://proxy.example.test:8443")
+    monkeypatch.setattr(wsclient, "connect_tcp", lambda *args, **kwargs: raw)
+    if stage == "wrap":
+        monkeypatch.setattr(
+            wsclient.ssl,
+            "create_default_context",
+            lambda: SimpleNamespace(
+                wrap_socket=lambda sock, server_hostname: (_ for _ in ()).throw(OSError("wrap failed"))
+            ),
+        )
+    else:
+        monkeypatch.setattr(
+            wsclient.ssl, "create_default_context", lambda: SimpleNamespace(wrap_socket=lambda r, server_hostname: r)
+        )
+    with pytest.raises((OSError, wsclient.Closed)):
+        wsclient._connect("example.com", 443, "wss", 1)
+    assert raw.closed

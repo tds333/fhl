@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import os
 import select
+import socket
 import ssl
 import threading
 import time
@@ -309,7 +310,12 @@ class _HandlerMixin:
                     conn._track = self.track
                     conn._check_cancel = self.check_cancel
                     if conn.sock is not None:
-                        conn.sock.settimeout(req.timeout)
+                        timeout = (
+                            req.timeout
+                            if req.timeout is None or isinstance(req.timeout, (int, float))
+                            else socket.getdefaulttimeout()
+                        )
+                        conn.sock.settimeout(timeout)
                         if self.track:
                             self.track(conn.sock)
                 conn._pool_key = key

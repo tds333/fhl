@@ -223,16 +223,23 @@ def remove(cid: str) -> bool:
                 for setting in fhl_config.CONNECTION_SETTINGS:
                     data.pop(setting, None)
                 data.pop("active_connection", None)
+        removed = profiles[cid]
         del profiles[cid]
+        _drop_isolated_key_if_unused(profiles, cid, removed["config"])
         fhl_config.write_settings(data)
         return True
 
 
 def matches(profiles: dict, target: str) -> list[str]:
-    if target in profiles:
+    valid = {
+        cid: p
+        for cid, p in profiles.items()
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("config"), dict)
+    }
+    if target in valid:
         return [target]
-    return [cid for cid, p in profiles.items() if p["name"] == target] or [
-        cid for cid, p in profiles.items() if p["name"].casefold() == target.casefold()
+    return [cid for cid, p in valid.items() if p["name"] == target] or [
+        cid for cid, p in valid.items() if p["name"].casefold() == target.casefold()
     ]
 
 
@@ -243,7 +250,14 @@ def uses_sign_in(config: dict) -> bool:
 
 
 def sign_in_referenced() -> bool:
-    return any(uses_sign_in(p["config"]) for p in fhl_config.read_settings().get("connections", {}).values())
+    profiles = fhl_config.read_settings().get("connections")
+    if not isinstance(profiles, dict):
+        return False
+    return any(
+        uses_sign_in(p["config"])
+        for p in profiles.values()
+        if isinstance(p, dict) and isinstance(p.get("config"), dict)
+    )
 
 
 def key_references_for(config: dict) -> list[str]:
@@ -272,14 +286,17 @@ def key_references(env: str) -> list[str]:
 
 
 def credential(config: dict) -> dict:
-    if gateway := config.get("gateway"):
+    gateway = config.get("gateway")
+    if gateway:
         config = fhl_config.gateway_route(config.get("model", ""), gateway)
     prov = providers.get(config.get("api_format") or providers.RESPONSES)
     mode = config.get("auth") or "auto"
-    env = (config.get("gateway") or {}).get("api_key_env") or providers.api_key_env(config, prov) or ""
+    env = (gateway or {}).get("api_key_env") or providers.api_key_env(config, prov) or ""
     source = ""
     if mode == "none":
         source = "none"
+    elif gateway and not env:
+        source = "none"  # a keyless gateway may need no credential at all
     else:
         from fhl.runtime.agent import plan_signs
 
@@ -318,6 +335,8 @@ def service_preset(name: str, spec: dict) -> dict:
 def overview() -> dict:
     data = fhl_config.read_settings()
     presets = [service_preset(name, spec) for name, spec in fhl_config.SERVICES.items()]
+    profiles = data.get("connections")
+    profiles = profiles if isinstance(profiles, dict) else {}
     items = [
         {
             "id": cid,
@@ -327,7 +346,8 @@ def overview() -> dict:
             "default_model": fhl_config.DEFAULT_MODELS.get(p["config"].get("api_format") or providers.RESPONSES),
             "models": p.get("models") if isinstance(p.get("models"), list) else None,
         }
-        for cid, p in data.get("connections", {}).items()
+        for cid, p in profiles.items()
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("config"), dict)
     ]
     presets[:0] = [
         {
@@ -545,6 +565,18 @@ def saved_models(cfg: dict) -> list[str] | None:
     return list(models)
 
 
+def _drop_isolated_key_if_unused(profiles: dict, cid: str, old_config: dict[str, Any]) -> None:
+    env = old_config.get("api_key_env")
+    if not isinstance(env, str) or not _was_isolated_key(cid, env):
+        return
+    if any(
+        isinstance(p, dict) and isinstance(p.get("config"), dict) and env in key_references_for(p["config"])
+        for p in profiles.values()
+    ):
+        return
+    auth.Store().set_api_key(env, None)
+
+
 def mutate(request: dict, *, custom_login: bool = False) -> dict:
     operation = request.get("operation", "save")
     require(operation in ("save", "activate", "delete", "models"), "Unknown connection operation.")
@@ -607,16 +639,6 @@ def mutate(request: dict, *, custom_login: bool = False) -> dict:
             ):
                 config["api_key_env"] = isolated_key_env(cid)
             previous = profiles.get(cid)
-            if previous is not None and config.get("auth") in ("chatgpt", "none"):
-                # A key isolated to this connection is no longer used once it stops taking an API key.
-                old_env = previous["config"].get("api_key_env")
-                used_by_others = any(
-                    other["config"].get("api_key_env") == old_env
-                    for other_cid, other in profiles.items()
-                    if other_cid != cid
-                )
-                if isinstance(old_env, str) and _was_isolated_key(cid, old_env) and not used_by_others:
-                    auth.Store().set_api_key(old_env, None)
             check_required = (
                 previous is None
                 or identity(previous["config"]) != identity(config)
@@ -636,10 +658,17 @@ def mutate(request: dict, *, custom_login: bool = False) -> dict:
                     data.pop(setting, None)
                 data.update(deepcopy(config))
             profile = {"name": name.strip(), "config": config}
-            # a rename or model save keeps a saved list; any other hand-edited value is dropped here
-            if previous and isinstance(previous.get("models"), list) and previous["models"]:
+            # a rename or model save keeps a saved list; an endpoint or key change drops it
+            if (
+                previous
+                and isinstance(previous.get("models"), list)
+                and previous["models"]
+                and identity(previous["config"]) == identity(config)
+            ):
                 profile["models"] = list(previous["models"])
             profiles[cid] = profile
+            if isinstance(previous, dict):
+                _drop_isolated_key_if_unused(profiles, cid, previous.get("config"))
             if request.get("default") is True:
                 activate(data, cid)
         elif operation == "activate":
@@ -674,7 +703,10 @@ def mutate(request: dict, *, custom_login: bool = False) -> dict:
                 409,
             )
             require(request.get("confirm") is True, "Confirm connection removal.")
+            assert isinstance(cid, str)
+            removed = profiles[cid]
             del profiles[cid]
+            _drop_isolated_key_if_unused(profiles, cid, removed["config"])
         # Removing a connection never removes a shared key or changes existing sessions.
         try:
             fhl_config.write_settings(data)
@@ -783,7 +815,7 @@ def credentials() -> list[dict[str, Any]]:
     """Every credential fhl could use; never the credentials themselves."""
     store = auth.Store()
     acct = store.active() or {}
-    signed_in = bool(acct.get("refresh_token"))
+    signed_in = bool(acct.get("refresh_token") and acct.get("plan_usage"))
     rows = [
         {
             "id": "chatgpt",

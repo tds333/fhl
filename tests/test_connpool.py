@@ -171,6 +171,14 @@ def test_pool_keeps_idle_connection_between_turns_past_two_minutes(api, monkeypa
     assert api.connections == 2
 
 
+def test_reused_connection_accepts_urllibs_default_timeout(api):
+    opener = auth.api_opener()
+    for path in ("/one", "/two"):
+        with opener.open(urllib.request.Request(api.url + path)) as resp:
+            assert json.loads(resp.read())["path"] == path
+    assert api.connections == 1
+
+
 def test_post_reuses_connection(api):
     agent = SimpleNamespace(cfg={}, user_agent="fhl")
     headers = {"Content-Type": "application/json"}

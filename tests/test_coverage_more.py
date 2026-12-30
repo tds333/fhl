@@ -67,7 +67,7 @@ def test_http_reports_oauth_failure_after_unauthorized_response(monkeypatch):
         transport, "_post", lambda message: (_ for _ in ()).throw(mcp.McpError("unauthorized", 401, "Bearer"))
     )
     monkeypatch.setattr(mcp_oauth, "renew", lambda *a, **kw: (_ for _ in ()).throw(mcp_oauth.OAuthError("offline")))
-    with pytest.raises(mcp.McpError, match="Signing in failed: offline"):
+    with pytest.raises(mcp.McpError, match="Could not refresh the sign-in: offline"):
         transport.send({"method": "initialize"})
 
 
