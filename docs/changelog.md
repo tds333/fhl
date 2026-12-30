@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 - 2026-12-30
 
 ### Changed
 
@@ -26,6 +26,15 @@
 - Include upstream costs in OpenRouter bring-your-own-key accounting and match provider hostnames by domain.
 - Concurrent credential writes use separate temporary files, and the browser no longer reports sign-in before it is saved.
 - `/undo` reports snapshot check failures without dropping the checkpoint.
+- ChatGPT sign-ins and service preset API keys are no longer sent to custom `api_base` addresses.
+- Anthropic certificate errors fail fast instead of retrying indefinitely.
+- Corrupt `auth.json`, transcripts, session metadata and snapshot indexes recover or fail cleanly instead of crashing.
+- Forked sessions copy their tool outputs and keep them readable after the original session is removed.
+- MCP daemons survive client timeouts and the HTTP client reports malformed responses cleanly.
+- Invalid `--resume` IDs exit with an error, `!command` failures no longer crash the interface, and `fhl check`
+  respects the configured authentication mode.
+- History keeps pasted placeholders expanded and reloads after `/resume` switches folders.
+- Long reasoning titles in `/thinking full` keep their indentation when wrapped.
 
 ## 0.12.0 - 2026-12-30
 
