@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 import uuid
@@ -356,6 +357,11 @@ def settings_path() -> Path:
     return auth.config_home() / "config.json"
 
 
+def valid_retry_budget(value: Any) -> bool:
+    # The runtime compares waits in floating-point seconds, not whole command timeouts.
+    return value is None or (type(value) in (int, float) and 0 <= value <= sys.float_info.max)
+
+
 def read_settings() -> dict[str, Any]:
     """The person's settings; {} when there is no file. A file that is not a JSON object raises SettingsError, so
     that nothing goes on as if the settings were the defaults (and nothing writes over what is in the file)."""
@@ -384,6 +390,8 @@ def read_settings() -> dict[str, Any]:
         validate(data.get("compaction"))
     except ValueError as exc:
         raise SettingsError(f"{path}: {exc}") from None
+    if not valid_retry_budget(data.get("retry_budget_s")):
+        raise SettingsError(f"{path}: retry_budget_s must be a nonnegative number of seconds or null.")
     disabled = data.get("disabled_skills")
     if disabled is not None and (not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)):
         raise SettingsError(f'{path}: "disabled_skills" must be a list of skill names (strings).')

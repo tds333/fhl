@@ -2194,7 +2194,6 @@ class Interactive:
         available = updates.notice()
         if available:
             self.renderer.notice(available)
-        updates.check_later()
         fhl_config.sync_catalog_later()
         self.refresh_models_later()
         if connections.saved_models(self.agent.cfg) is None:
@@ -2203,7 +2202,9 @@ class Interactive:
         self.pt_input, self.pt_output = self.prompt.app.input, self.prompt.app.output
         self.terminal_theme = TerminalTheme(self.pt_input, self.pt_output, self.terminal_appearance)
         threading.Thread(target=self.follow_output, name="fhl-follow", daemon=True).start()
+        stop_updates = threading.Event()
         try:
+            updates.check_later(stop=stop_updates)
             # Replies can arrive between prompts too; cooked mode would echo them into the conversation.
             with self.pt_input.raw_mode():
                 try:
@@ -2215,6 +2216,7 @@ class Interactive:
                 finally:
                     self.terminal_theme.close()
         finally:
+            stop_updates.set()
             if self.log is not None:
                 # prompt_toolkit turns line wrapping off while it draws and back on only in a "done" frame, which
                 # hold_screen skips; left off, every long line in the shell afterwards is cut at the edge.
@@ -2986,23 +2988,26 @@ class Interactive:
     def put_back(self) -> bool:
         """After a forced rewind: offer the person's overwritten changes back. True when that was the undo."""
         before, paths = self.snaps.overwritten or ("", [])
-        self.snaps.overwritten = None
         listing = ", ".join(paths[:20]) + (f" and {len(paths) - 20} more" if len(paths) > 20 else "")
+        if not paths:
+            self.snaps.overwritten = None
+            return False
         if (
-            not paths
-            or self.select(
+            self.select(
                 f"Put back your changes to {tui.fit(listing, 60)} that the rewind replaced?",
                 [("No, undo the last turn instead", ""), ("Yes, put them back", "")],
                 filterable=False,
             )
             != 1
         ):
+            self.snaps.overwritten = None
             return False
         try:
             done = self.snaps.restore_paths(before, paths)
         except SnapshotError as exc:
             self.say(f"The files could not be restored: {exc}", "err")
             return True
+        self.snaps.overwritten = None
         if done:
             files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
             self.agent.notes.append(f"[harness] the user put back their own changes to these files: {files}.")

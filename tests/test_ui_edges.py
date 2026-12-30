@@ -1197,6 +1197,8 @@ def test_put_back_and_undo_paths(tmp_path, monkeypatch):
     obj: Any = object.__new__(ui.Interactive)
     obj.snaps = SimpleNamespace(overwritten=None)
     assert ui.Interactive.put_back(obj) is False
+    obj.snaps = SimpleNamespace(overwritten=("before", []))
+    assert ui.Interactive.put_back(obj) is False and obj.snaps.overwritten is None
 
     said = []
     obj.say = lambda text, style_="": said.append((text, style_))
@@ -1210,6 +1212,7 @@ def test_put_back_and_undo_paths(tmp_path, monkeypatch):
 
     obj.snaps = SimpleNamespace(overwritten=("before", ["a"]), restore_paths=fail_paths)
     assert ui.Interactive.put_back(obj) is True
+    assert obj.snaps.overwritten == ("before", ["a"])
     assert any("could not be restored" in text for text, _ in said)
 
     obj.agent = SimpleNamespace(notes=[])

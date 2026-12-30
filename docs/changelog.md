@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Long-running terminal sessions continue checking for updates at most once a day.
 - Each session keeps up to 100 file checkpoints. File history expires after 30 days of inactivity, and fhl
   automatically reclaims unused snapshots. `fhl gc --dry-run` previews cleanup.
 - File snapshots now cover files up to 10 MiB, skip partial downloads and use a 100 MiB budget per turn.
@@ -12,6 +13,10 @@
 
 ### Fixed
 
+- Snapshots keep private copies of uncommitted content and borrowed trees that Git might prune.
+  Restores verify and materialize saved content before changing files; missing content stops undo or
+  rewind without changing files or dropping checkpoints.
+- Retry budget validation now accepts zero and fractional seconds and rejects negative or nonfinite values.
 - The context meter now uses the new model's context window as soon as you switch models, even after a context
   edit or compaction.
 - Context exhaustion no longer executes partial tool calls; HTTP 413 byte limits are reported without needless compaction.

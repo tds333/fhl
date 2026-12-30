@@ -436,7 +436,9 @@ def validate_advanced(values: dict) -> None:
                 validate_advanced(options)
         elif key in ("request_extra", "shell_environment_policy"):
             require(isinstance(value, dict), f"{key} must be a JSON object.")
-        elif key in ("bash_timeout_s", "retry_budget_s"):
+        elif key == "retry_budget_s":
+            require(fhl_config.valid_retry_budget(value), f"{key} must be 0 or more seconds.")
+        elif key == "bash_timeout_s":
             require(type(value) in (int, float) and 1 <= value <= 86400, f"{key} must be 1–86400 seconds.")
         elif key in ("request_max_retries", "stream_max_retries"):
             require(type(value) is int and 0 <= value <= 100, f"{key} must be 0–100 retries.")

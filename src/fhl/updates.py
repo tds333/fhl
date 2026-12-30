@@ -60,9 +60,14 @@ def _claim_check() -> bool:
 
 
 def enabled() -> bool:
-    """Not turned off by the person, and not a source checkout, which `fhl update` cannot upgrade."""
+    """Not turned off by the person, and not a source checkout, which `fhl update` cannot upgrade.
+    Invalid settings must not silently re-enable a background request the person opted out of."""
+    try:
+        configured = fhl_config.read_settings().get("update_check") is not False
+    except fhl_config.SettingsError:
+        return False
     return (
-        fhl_config.load_settings().get("update_check") is not False
+        configured
         and not os.environ.get("FHL_NO_UPDATE_CHECK")
         and cli.update_command(Path(sys.prefix), Path(fhl.__file__)) is not None
     )
@@ -75,12 +80,12 @@ def newer() -> str | None:
     return latest if found and current and found > current else None
 
 
-def check_later() -> threading.Thread | None:
-    """Ask for the latest release in the background, at most once a day. The next start shows what it finds."""
-    if not enabled() or _checked_today(_state()):
+def check_later(*, stop: threading.Event | None = None) -> threading.Thread | None:
+    """Check once, or keep checking daily until the interactive session ends."""
+    if not enabled() or (stop is None and _checked_today(_state())):
         return None
 
-    def work() -> None:
+    def check() -> None:
         try:
             if not _claim_check():
                 return
@@ -91,6 +96,18 @@ def check_later() -> threading.Thread | None:
                     fhl_config._atomic_write_json(auth.data_home() / "update.json", {**_state(), "latest": latest})
         except Exception:  # noqa: BLE001, S110  (offline, or a bad index: the next day asks again)
             pass
+
+    def work() -> None:
+        if stop is not None and stop.is_set():
+            return
+        check()
+        # A full-day monotonic wait can miss time spent asleep. The shared timestamp and lock, not this
+        # wake-up interval, decide when one of the running terminals can contact PyPI again.
+        while stop is not None and not stop.wait(15 * 60):
+            if not enabled():
+                return
+            if not _checked_today(_state()):
+                check()
 
     thread = threading.Thread(target=work, name="fhl-update-check", daemon=True)
     thread.start()

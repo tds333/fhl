@@ -85,6 +85,60 @@ def test_the_check_runs_once_a_day(publish, monkeypatch):
     assert check()
 
 
+def test_long_session_checks_when_due_even_if_another_session_checked_at_start(publish, monkeypatch):
+    assert check()
+    now = time.time()
+    monkeypatch.setattr(updates.time, "time", lambda: now)
+    publish("999.0.1")
+    stop = threading.Event()
+    waits = []
+
+    def wait(seconds):
+        nonlocal now
+        waits.append((seconds, updates.newer()))
+        now += [3600, 3 * updates.DAY_S, 60, 60][len(waits) - 1]
+        return len(waits) == 4
+
+    monkeypatch.setattr(stop, "wait", wait)
+    worker = updates.check_later(stop=stop)
+    assert worker and worker.daemon
+    worker.join(10)
+    assert not worker.is_alive()
+    assert [version for _, version in waits] == [NEWER, NEWER, "999.0.1", "999.0.1"]
+    assert all(0 < seconds <= updates.DAY_S for seconds, _ in waits)
+    assert not check()
+
+
+@pytest.mark.parametrize("settings", [{"update_check": False}, {"update_check": False, "retry_budget_s": -1}])
+def test_long_session_stops_when_disabled_or_closed(publish, monkeypatch, settings):
+    assert check()
+    stop = threading.Event()
+    now = time.time()
+    monkeypatch.setattr(updates.time, "time", lambda: now)
+    publish("999.0.1")
+
+    def disable(seconds):
+        nonlocal now
+        fhl_config.write_settings(settings)
+        now += updates.DAY_S + 1
+        return False
+
+    with monkeypatch.context() as patch:
+        patch.setattr(stop, "wait", disable)
+        worker = updates.check_later(stop=stop)
+        assert worker
+        worker.join(10)
+        assert not worker.is_alive()
+        assert updates.newer() == NEWER
+    fhl_config.write_settings({"update_check": True})
+    worker = updates.check_later(stop=stop)
+    assert worker
+    wait_until(lambda: updates.newer() == "999.0.1", what="fresh check")
+    stop.set()
+    worker.join(10)
+    assert not worker.is_alive()
+
+
 def test_sessions_that_start_together_check_once(publish, monkeypatch):
     asked, urlopen = [], updates.urllib.request.urlopen
 
@@ -187,3 +241,12 @@ def test_a_headless_run_does_not_check(publish, isolated_home, tmp_path, monkeyp
     monkeypatch.setattr(ui, "run_headless", lambda *args, **kwargs: (0, "done"))
     assert cli.run_print("hello", tmp_path, {"auth": "none"}, True) == 0
     assert not (isolated_home / "update.json").exists()
+
+
+def test_closed_session_does_not_claim_update_check(publish):
+    stop = threading.Event()
+    stop.set()
+    worker = updates.check_later(stop=stop)
+    if worker:
+        worker.join(10)
+    assert check()

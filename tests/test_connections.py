@@ -2,7 +2,7 @@
 
 import pytest
 
-from fhl import attachments, connections
+from fhl import attachments, config, connections
 
 
 def test_require_connection_request_error_carries_status_and_code():
@@ -61,7 +61,9 @@ def test_endpoint_rejects_invalid_urls(value):
         {"request_extra": {"a": 1}},
         {"shell_environment_policy": {"inherit": "core"}},
         {"bash_timeout_s": 1},
-        {"retry_budget_s": 86400},
+        {"retry_budget_s": 0},
+        {"retry_budget_s": 0.5},
+        {"retry_budget_s": 86401},
         {"request_max_retries": 0},
         {"stream_max_retries": 100},
         {"stream_idle_timeout_ms": 1},
@@ -101,6 +103,10 @@ def test_validate_advanced_accepts_supported_settings(values):
         {"shell_environment_policy": []},
         {"bash_timeout_s": 0},
         {"retry_budget_s": "1"},
+        {"retry_budget_s": -1},
+        {"retry_budget_s": True},
+        {"retry_budget_s": float("inf")},
+        {"retry_budget_s": float("nan")},
         {"request_max_retries": -1},
         {"stream_max_retries": 101},
         {"stream_idle_timeout_ms": 0},
@@ -111,3 +117,16 @@ def test_validate_advanced_accepts_supported_settings(values):
 def test_validate_advanced_rejects_invalid_settings(values):
     with pytest.raises((connections.ConnectionRequestError, ValueError)):
         connections.validate_advanced(values)
+
+
+@pytest.mark.parametrize("budget", [None, 0, 0.125, 100000])
+def test_retry_budget_in_user_settings(budget, tmp_path):
+    config.write_settings({"retry_budget_s": budget})
+    assert config.new_config(tmp_path, interactive=True)["retry_budget_s"] == budget
+
+
+@pytest.mark.parametrize("budget", [-1, True, float("inf"), "1"])
+def test_invalid_retry_budget_in_user_settings(budget):
+    config.write_settings({"retry_budget_s": budget})
+    with pytest.raises(config.SettingsError, match="retry_budget_s"):
+        config.read_settings()

@@ -312,6 +312,10 @@ never writes to the project's repository, index or branches. `/undo` restores on
 the snapshot starts alongside the first model call; the first command waits for it. Undo is off when working
 directly in your home directory.
 
+Snapshots keep a private copy of uncommitted file contents that Git might otherwise prune, such as a file you
+staged and then unstaged. If a restore needs saved content that is no longer available, fhl stops before
+changing any files and keeps the checkpoints.
+
 Snapshots skip files excluded by `.gitignore`, partial downloads (`.part`, `.crdownload`, `.download`), files over
 10 MiB and rebuildable folders such as `node_modules`, `.venv`, `venv`, `__pycache__` and tool caches. A file that
 grows past the limit stops being captured. Undo won't truncate it to an earlier, smaller version.
@@ -349,10 +353,10 @@ When the cached model list is more than a day old and you have a ChatGPT login, 
 `<api_base>/models` (by default `https://api.openai.com/v1/models`). The model picker may also fetch a list
 in the background from the configured provider or gateway.
 
-At the start of an interactive terminal session, at most once a day, fhl asks PyPI in the background whether a
-newer release exists, using `https://pypi.org/pypi/fhl/json`. If so, the next session opens with a line
-naming `fhl update`. Nothing is installed
-automatically. Headless runs and source checkouts never check; `"update_check": false` or
+During interactive terminal sessions, fhl checks `https://pypi.org/pypi/fhl/json` in the background at most
+once a day, even if you leave a session open for several days. If a newer release exists, the next session
+opens with a line naming `fhl update`. Nothing is installed automatically.
+Headless runs and source checkouts never check; `"update_check": false` or
 `FHL_NO_UPDATE_CHECK=1` turns it off.
 
 ## Long commands and the prompt cache

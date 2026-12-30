@@ -151,6 +151,7 @@ def maintain(
                 elif not dry:
                     safepath.remove(repo, path)
             live = _live(store)
+            needed = set(live)
             pins = store._git("for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", PIN)
             updates = []
             active = bool(live)
@@ -160,6 +161,8 @@ def maintain(
                     live.remove(oid)
                 elif ref == PIN + oid and int(stamp) < cutoff:
                     updates.append(f"delete {ref}\0{oid}\0")
+                else:
+                    needed.add(oid)
             if updates:
                 actions.append(f"  {repo.name}: {len(updates)} unused snapshot references")
             # Old versions attached every snapshot to the same branch. Remove that extra root in the
@@ -184,6 +187,7 @@ def maintain(
                     if cache.is_file() and cache.stat().st_mtime < cutoff:
                         cache.unlink()
             if shutil.disk_usage(repo).free > snapshots.MIN_FREE_BYTES + snapshots.MAX_TURN_BYTES:
+                store.keep_live(needed)
                 store._git("-c", "pack.threads=2", "-c", "pack.windowMemory=64m", "gc", "--quiet", "--prune=1.day.ago")
     except (OSError, ValueError, TypeError, AttributeError, KeyError, snapshots.SnapshotError) as exc:
         actions.append(f"  skipped snapshot maintenance for {repo.name}: {exc}")
