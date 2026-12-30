@@ -67,6 +67,20 @@ def test_reasoning_summaries_by_mode(mode, title, body):
     assert "**" not in out
 
 
+def test_long_reasoning_titles_wrap_under_the_marker():
+    buf = io.StringIO()
+    r = ui.Renderer(Console(file=buf, force_terminal=False, width=40), thinking="full")
+    title = "Full reasoning summary title wrapping behavior"
+    r("stream", {"event": "response.reasoning_summary_text.delta", "data": {"delta": f"**{title}**"}})
+    r("stream", {"event": "response.reasoning_summary_part.done", "data": {}})
+    r("stream", {"event": "response.output_item.done", "data": {"item": {"type": "reasoning"}}})
+    lines = [line for line in buf.getvalue().splitlines() if line.strip()]
+    assert len(lines) > 1
+    assert lines[0].startswith(" ◇ ")
+    assert all(line.startswith("   ") for line in lines[1:])
+    assert " ".join(line.strip() for line in lines) == "◇ " + title
+
+
 def test_a_summary_without_a_title_shows_its_first_line():
     buf = io.StringIO()
     r = ui.Renderer(Console(file=buf, force_terminal=False, width=120), thinking="titles")

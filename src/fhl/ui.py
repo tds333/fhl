@@ -1125,7 +1125,8 @@ class Renderer:
             return
         self.close_line()
         self.gap("reasoning")
-        self.c.print(Text(" ◇ " + clean(past_tense(title) if finished else title)))
+        line = Text(clean(past_tense(title) if finished else title))
+        self.c.print(Deferred(lambda: gutter(self.c, Text(" ◇ "), line)))
         if self.thinking == "full":
             for line in body.splitlines():
                 if line.strip():  # under its title, which starts a cell left of a reply
