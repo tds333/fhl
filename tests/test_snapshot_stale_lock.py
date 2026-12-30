@@ -34,6 +34,7 @@ def test_stale_index_lock_is_cleaned_before_checkpoint(tmp_path):
     assert other_ref_lock.exists()
 
     (work / "a.txt").write_text("v3\n")
+    snaps.finish(commit, snaps.diff(commit)["to"])
     snaps.undo()
     assert (work / "a.txt").read_text() == "v2\n"
 
@@ -67,6 +68,7 @@ def test_stale_index_lock_is_cleaned_before_diff_and_undo(tmp_path):
     assert [f["path"] for f in diff["files"]] == ["a.txt"]
     assert not (snaps.git_dir / "index.lock").exists()
 
+    snaps.finish(commit, diff["to"])
     (snaps.git_dir / "index.lock").write_text("")
     snaps.undo()
     assert (work / "a.txt").read_text() == "v1\n"
@@ -98,13 +100,15 @@ def test_timeout_cleans_up_lock_and_recovers_on_next_checkpoint(tmp_path, monkey
     assert commit and snaps.disabled is None
 
     (work / "a.txt").write_text("v4\n")
+    snaps.finish(commit, snaps.diff(commit)["to"])
     snaps.undo()
     assert (work / "a.txt").read_text() == "v3\n"
 
 
 def test_repeated_timeouts_disable_snapshots_permanently(tmp_path, monkeypatch):
-    _, snaps = _setup(tmp_path)
+    work, snaps = _setup(tmp_path)
     assert snaps.checkpoint("initial")
+    (work / "a.txt").write_text("dirty")
 
     calls = {"count": 0}
     real_run = subprocess.run

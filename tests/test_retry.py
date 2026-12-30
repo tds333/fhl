@@ -274,3 +274,28 @@ def test_a_transient_image_service_failure_keeps_the_normal_stream_retry_budget(
     assert agent.call_model()["output"] == []
     assert len(sends) == 2 and waits == [0.2]
     assert len([data for kind, data in events if kind == "retry"]) == 1
+
+
+def test_empty_credit_balance_in_stream_is_not_retried(runner):
+    mod, agent, waits, _events, sends, script = runner
+    error = {
+        "message": "You have no credits remaining.",
+        "type": "insufficient_quota",
+        "code": "credit_balance_exhausted",
+    }
+    script([mod.StreamFailure(error["code"], json.dumps({"error": error}))])
+    with pytest.raises(mod.ModelError) as failed:
+        agent.call_model()
+    assert len(sends) == 1 and waits == []
+    assert "no credit or quota left" in agent.failure_text(failed.value)
+
+
+def test_http_5xx_context_overflow_does_not_retry_with_server_advice(runner):
+    mod, agent, waits, events, sends, script = runner
+    agent.cfg.update(request_max_retries=0, stream_max_retries=2)
+    body = json.dumps({"error": {"message": "maximum context length exceeded"}})
+    script([mod._providers.HTTPStatusError(500, body, 10)] * 3)
+    with pytest.raises(mod.ModelError):
+        agent.call_model()
+    assert len(sends) == 1 and waits == []
+    assert not [data for kind, data in events if kind == "retry"]

@@ -22,7 +22,7 @@ def fake_auth(monkeypatch):
     srv.close()
 
 
-def browser(srv, *, client_id="oaiapp_test", state=None, seen=None):
+def browser(srv, *, client_id="oaiapp_test", state=None, seen=None, pages=None):
     """Plays the user's browser: records the authorize URL, then lands on the redirect URI."""
 
     def open_browser(url):
@@ -38,7 +38,10 @@ def browser(srv, *, client_id="oaiapp_test", state=None, seen=None):
         if client_id:
             params["client_id"] = client_id
         try:
-            urllib.request.urlopen(f"{q['redirect_uri']}?{urllib.parse.urlencode(params)}").read()
+            with urllib.request.urlopen(f"{q['redirect_uri']}?{urllib.parse.urlencode(params)}") as response:
+                page = response.read()
+                if pages is not None:
+                    pages.append(page)
         except urllib.error.HTTPError:
             pass
 
@@ -205,3 +208,48 @@ def test_the_homes_are_private_to_their_owner_even_if_an_older_version_left_them
     monkeypatch.setenv("FHL_CONFIG_HOME", str(old))
     auth.config_home()
     assert stat.S_IMODE(old.stat().st_mode) == 0o700
+
+
+def test_store_concurrent_writes_use_distinct_temporary_files(tmp_path, monkeypatch):
+    import threading
+
+    store = auth.Store(tmp_path)
+    barrier = threading.Barrier(2, timeout=5)
+    real_replace = auth.os.replace
+    paths, errors = [], []
+
+    def synchronized_replace(src, dst):
+        paths.append(src)
+        barrier.wait()
+        real_replace(src, dst)
+
+    monkeypatch.setattr(auth.os, "replace", synchronized_replace)
+
+    def worker(i):
+        try:
+            store.save({"active": f"user-{i}", "accounts": {}})
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert not errors
+    assert len(set(paths)) == 2
+    assert store.load()["active"] in {"user-0", "user-1"}
+
+
+def test_callback_does_not_claim_login_success_before_save(fake_auth, isolated_home, monkeypatch):
+    store = auth.Store()
+    pages = []
+
+    def fail(*args):
+        raise OSError("save failed")
+
+    monkeypatch.setattr(store, "save", fail)
+    with pytest.raises(OSError, match="save failed"):
+        auth.login(store, port=0, open_browser=browser(fake_auth, pages=pages), notify=lambda s: None)
+    assert len(pages) == 1 and b"Signed in" not in pages[0]
+    assert b"Return to fhl" in pages[0]

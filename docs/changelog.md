@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Each session keeps up to 100 file checkpoints. File history expires after 30 days of inactivity, and fhl
+  automatically reclaims unused snapshots. `fhl gc --dry-run` previews cleanup.
+- File snapshots now cover files up to 10 MiB, skip partial downloads and use a 100 MiB budget per turn.
+- Headless turns record their messages and file checkpoints for later rewind.
+- Tool calls and their results are saved during a turn, improving recovery after an interrupted process.
+
+### Fixed
+
+- Context exhaustion no longer executes partial tool calls; HTTP 413 byte limits are reported without needless compaction.
+- Avoid retries for exhausted credits and context overflow, and handle malformed Chat tool-call streams more safely.
+- Include upstream costs in OpenRouter bring-your-own-key accounting and match provider hostnames by domain.
+- Concurrent credential writes use separate temporary files, and the browser no longer reports sign-in before it is saved.
+- `/undo` reports snapshot check failures without dropping the checkpoint.
+
 ## 0.12.0 - 2026-12-30
 
 ### Added

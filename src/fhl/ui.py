@@ -3023,7 +3023,11 @@ class Interactive:
             self.say("Nothing to undo in this session.", "dim")
             return
         last = entries[-1]
-        changes = self.snaps.changes_since(last["commit"])
+        try:
+            changes = self.snaps.changes_since(last["commit"])
+        except SnapshotError as exc:
+            self.say(f"The files could not be checked: {exc}", "err")
+            return
         if not changes:
             self.snaps.drop(last["commit"])
             self.say(f"No file changes since before “{label_text(last)}”. /undo again to go further back.", "dim")
@@ -4600,6 +4604,30 @@ def run_headless(
             )
         return 2, ""
 
+    @contextlib.contextmanager
+    def checkpoint(text: str, at: int):
+        snaps = Snapshots(session_dir, workdir)
+        label = (export.user_text(text).strip().splitlines() or ["headless task"])[0][:80]
+        tools_before = agent.meta["tool_calls"]
+        commit = snaps.checkpoint(label)
+        try:
+            try:
+                records = json.loads((session_dir / "messages.json").read_text(encoding="utf-8"))
+            except FileNotFoundError, ValueError:
+                records = []
+            records = records if isinstance(records, list) else []
+            records.append({"items": at, "commit": commit, "text": export.user_text(text)[:4000], "time": time.time()})
+            fhl_config._atomic_write_json(session_dir / "messages.json", records)
+            yield
+        finally:
+            if commit:
+                try:
+                    end = snaps.diff(commit, max_chars=0)["to"] if agent.meta["tool_calls"] > tools_before else commit
+                    snaps.finish(commit, end)
+                except SnapshotError:
+                    pass
+
+    agent.headless_checkpoint = checkpoint
     try:
         if message is None:
             rc = agent.run()

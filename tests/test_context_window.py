@@ -162,3 +162,37 @@ def test_every_claude_or_gpt_model_with_a_window_has_a_price():
 
     missing = [m for m in fhl_config.CONTEXT_WINDOWS if m.startswith(("claude-", "gpt-")) and m not in agent.PRICING]
     assert not missing, missing
+
+
+@pytest.mark.parametrize(
+    "reason", ["context_window_exceeded", "context_length_exceeded", "model_context_window_exceeded"]
+)
+def test_context_stop_discards_partial_output_and_retains_user_input(tmp_path, reason):
+    h = make_session(tmp_path, "http://127.0.0.1:1", max_turns=2)
+    agent = load_runtime(h).Agent(h)
+    agent.start()
+    follow = agent.provider.user([{"type": "input_text", "text": "also this"}])
+    agent.call_model = lambda: {
+        "status": "incomplete",
+        "incomplete_details": {"reason": reason},
+        "output": [follow, say("unfinished")],
+        "_steered": ["also this"],
+    }
+    assert agent.submit("first")[0] == "context_full"
+    assert transcript(h) == [agent.provider.user([{"type": "input_text", "text": "first"}]), follow]
+
+
+def test_context_stop_applies_input_transformations(tmp_path):
+    h = make_session(tmp_path, "http://127.0.0.1:1", max_turns=1)
+    agent = load_runtime(h).Agent(h)
+    agent.start()
+    seen = []
+    agent.provider.prune_transformations = lambda items, transforms: seen.append(transforms)
+    agent.call_model = lambda: {
+        "status": "incomplete",
+        "incomplete_details": {"reason": "context_length_exceeded"},
+        "output": [say("unfinished")],
+        "input_transformations": [{"type": "drop"}],
+    }
+    assert agent.submit("first")[0] == "context_full"
+    assert seen == [[{"type": "drop"}]]

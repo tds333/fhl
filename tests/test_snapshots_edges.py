@@ -14,7 +14,7 @@ from fhl import snapshots
 
 
 def make_snap(tmp_path):
-    snap: Any = object.__new__(snapshots.Snapshots)
+    snap: Any = snapshots.Snapshots(tmp_path / "session", tmp_path / "work")
     snap.git_dir = tmp_path / "snapshots.git"
     snap.git_dir.mkdir(parents=True)
     snap.workdir = tmp_path / "work"
@@ -97,10 +97,7 @@ def test_snapshot_git_error_paths(tmp_path, monkeypatch):
 
     snap = make_snap(tmp_path / "d")
     snap._borrow_objects()
-    snap._has_commit("x")
-
-    snap._git = lambda *args: "gone\0big/\0"
-    assert snap._skipped_paths(False, None) == ["big/"]
+    assert snap._nested_head("x") == ""
 
     snap = make_snap(tmp_path / "e")
     monkeypatch.setattr(snapshots.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stderr=b"bad"))

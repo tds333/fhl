@@ -7,6 +7,7 @@ from fakes import load_runtime
 from rich.console import Console
 
 from fhl import ui
+from fhl.runtime import providers
 
 
 def charge(tmp_path, model, usage, pricing=None):
@@ -125,3 +126,54 @@ def test_plan_sign_in_cost_is_labelled_as_api_equivalent(tmp_path):
     assert "≈$0.42 at API prices" in ui.status_text(agent)
     agent.meta["auth"] = "api_key"
     assert "· $0.42" in ui.status_text(agent) and "API prices" not in ui.status_text(agent)
+
+
+@pytest.mark.parametrize("cost_details", [None, {"upstream_inference_cost": "unavailable"}])
+def test_dotted_claude_slug_uses_list_price_without_reported_upstream_cost(tmp_path, cost_details):
+    u = providers.Chat.usage(
+        {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0, "is_byok": True, "cost_details": cost_details}
+    )
+    m = charge(tmp_path, "anthropic/claude-sonnet-5.5", u)
+    assert m["cost_usd"] == pytest.approx(10 * 2e-6 + 2 * 10e-6)
+
+
+def test_byok_router_fee_alone_is_not_a_known_total(tmp_path):
+    u = providers.Chat.usage({"cost": 0.00001, "is_byok": True})
+    assert charge(tmp_path, "unpriced-model", u)["cost_known"] is False
+
+
+def test_byok_reported_zero_is_not_an_estimate(tmp_path):
+    u = providers.Chat.usage(
+        {"prompt_tokens": 10, "cost": 0, "is_byok": True, "cost_details": {"upstream_inference_cost": 0}}
+    )
+    m = charge(tmp_path, "anthropic/claude-sonnet-5.5", u)
+    assert m["cost_known"] is True and m["cost_usd"] == 0
+
+
+@pytest.mark.parametrize("cost", [0, 0.00005])
+def test_non_byok_dotted_claude_keeps_reported_cost(tmp_path, cost):
+    u = providers.Chat.usage(
+        {
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "cost": cost,
+            "is_byok": False,
+            "cost_details": {"upstream_inference_cost": 0.00007},
+        }
+    )
+    m = charge(tmp_path, "anthropic/claude-sonnet-5.5", u)
+    assert m["cost_usd"] == cost
+
+
+def test_explicit_prices_override_openrouter_byok_cost(tmp_path):
+    u = providers.Chat.usage(
+        {
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "cost": 0,
+            "is_byok": True,
+            "cost_details": {"upstream_inference_cost": 0.00007},
+        }
+    )
+    m = charge(tmp_path, "anthropic/claude-sonnet-5.5", u, pricing={"output": 0.0001})
+    assert m["cost_usd"] == pytest.approx(0.0002)

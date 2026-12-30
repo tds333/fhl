@@ -292,3 +292,340 @@ def test_deepseek_native_and_gateway_effort_protocols_are_unchanged(effort):
     body = providers.Chat().body(_dummy_agent(model, "https://openrouter.ai/api/v1", effort=effort))
     assert body["reasoning"] == {"effort": effort}
     assert "thinking" not in body and "reasoning_effort" not in body
+
+
+def _chat_sse(chunks: list[dict]) -> io.BytesIO:
+    raw = b"".join(b"data: " + json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n"
+    return io.BytesIO(raw)
+
+
+def test_chat_stream_assembles_tool_calls_without_or_null_index():
+    agent = _dummy_agent("qwen3-coder", "http://127.0.0.1:11434/v1")
+    # Omitted index on continuation appends to open call; explicit null index does not crash.
+    out = providers.Chat().read_stream(
+        _chat_sse(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": None,
+                                        "id": "call_1",
+                                        "type": "function",
+                                        "function": {"name": "bash", "arguments": '{"command":'},
+                                    },
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {"choices": [{"delta": {"tool_calls": [{"function": {"arguments": ' "ls"}'}}]}}]},
+                {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+            ]
+        ),
+        agent,
+    )
+    calls = out["output"]["tool_calls"]
+    assert len(calls) == 1
+    assert calls[0]["id"] == "call_1"
+    assert calls[0]["function"] == {"name": "bash", "arguments": '{"command": "ls"}'}
+
+    # Multiple unindexed calls interleaved by id stay separate.
+    out2 = providers.Chat().read_stream(
+        _chat_sse(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {"id": "call_a", "function": {"name": "bash", "arguments": '{"command":'}},
+                                    {"id": "call_b", "function": {"name": "bash", "arguments": '{"command":'}},
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {"id": "call_a", "function": {"arguments": ' "a"}'}},
+                                    {"id": "call_b", "function": {"arguments": ' "b"}'}},
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                },
+            ]
+        ),
+        agent,
+    )
+    calls2 = out2["output"]["tool_calls"]
+    assert [(c["id"], c["function"]["arguments"]) for c in calls2] == [
+        ("call_a", '{"command": "a"}'),
+        ("call_b", '{"command": "b"}'),
+    ]
+
+
+def test_chat_stream_separates_reused_index_with_new_id_and_preserves_index_order():
+    agent = _dummy_agent("llama3.3", "http://127.0.0.1:11434/v1")
+    # Ollama legacy path emits index=0 for every call with distinct ids.
+    out = providers.Chat().read_stream(
+        _chat_sse(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "call_abc",
+                                        "type": "function",
+                                        "function": {"name": "bash", "arguments": '{"command":"a"}'},
+                                    },
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "call_def",
+                                        "type": "function",
+                                        "function": {"name": "bash", "arguments": '{"command":'},
+                                    },
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {"index": 0, "function": {"arguments": '"b"}'}},
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                },
+            ]
+        ),
+        agent,
+    )
+    assert [(c["id"], c["function"]["name"], c["function"]["arguments"]) for c in out["output"]["tool_calls"]] == [
+        ("call_abc", "bash", '{"command":"a"}'),
+        ("call_def", "bash", '{"command":"b"}'),
+    ]
+
+    # Out-of-order indexed deltas still come out ordered by index.
+    ordered = providers.Chat().read_stream(
+        _chat_sse(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 1,
+                                        "id": "call_second",
+                                        "function": {"name": "bash", "arguments": '{"command":"2"}'},
+                                    },
+                                    {
+                                        "index": 0,
+                                        "id": "call_first",
+                                        "function": {"name": "bash", "arguments": '{"command":"1"}'},
+                                    },
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                },
+            ]
+        ),
+        agent,
+    )
+    assert [c["id"] for c in ordered["output"]["tool_calls"]] == ["call_first", "call_second"]
+
+
+def test_chat_fallback_tool_call_ids_never_collide_streamed_or_non_streamed():
+    agent = _dummy_agent(
+        "llama3.3",
+        "http://127.0.0.1:11434/v1",
+        items=[
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "function": {}}]},
+            {"role": "tool", "tool_call_id": "call_0", "content": "ok"},
+        ],
+    )
+    streamed = providers.Chat().read_stream(
+        _chat_sse(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "call_1",
+                                        "function": {"name": "bash", "arguments": '{"command":"a"}'},
+                                    },
+                                    {"index": 1, "function": {"name": "bash", "arguments": '{"command":"b"}'}},
+                                    {"index": 2, "function": {"name": "bash", "arguments": '{"command":"c"}'}},
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                },
+            ]
+        ),
+        agent,
+    )
+    stream_ids = [c["id"] for c in streamed["output"]["tool_calls"]]
+    assert stream_ids == ["call_1", "call_2", "call_3"]
+
+    chat = providers.Chat()
+    non_streamed = chat.from_json(
+        {
+            "choices": [
+                {
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "bash", "arguments": '{"command":"a"}'},
+                            },
+                            {"type": "function", "function": {"name": "bash", "arguments": '{"command":"b"}'}},
+                        ],
+                    },
+                }
+            ],
+            "usage": {},
+        },
+        used_ids={"call_0"},
+    )
+    _, digested_calls, _ = chat.digest(non_streamed)
+    assert [c["call_id"] for c in digested_calls] == ["call_1", "call_2"]
+
+
+@pytest.mark.parametrize("index", [None, 0])
+def test_chat_stream_rejects_ambiguous_parallel_continuation(index):
+    agent = _dummy_agent("qwen3-coder", "http://127.0.0.1:11434/v1")
+    starts = [
+        {"id": name, "index": index, "function": {"name": "bash", "arguments": '{"command":'}}
+        for name in ("left", "right")
+    ]
+    tail = {"index": index, "function": {"arguments": '"a"}'}}
+    with pytest.raises(providers.StreamInterrupted, match="ambiguous tool-call"):
+        providers.Chat().read_stream(
+            _chat_sse(
+                [
+                    {"choices": [{"delta": {"tool_calls": starts}}]},
+                    {"choices": [{"delta": {"tool_calls": [tail]}, "finish_reason": "tool_calls"}]},
+                ]
+            ),
+            agent,
+        )
+
+
+@pytest.mark.parametrize(
+    "domain, model, expected",
+    [
+        ("deepseek.com", "custom", {"thinking": {"type": "enabled"}}),
+        ("groq.com", "gpt-oss", {"reasoning_effort": "high"}),
+        ("generativelanguage.googleapis.com", "custom", {"reasoning_effort": "high"}),
+    ],
+)
+def test_effort_fields_require_a_complete_domain(domain, model, expected):
+    for host in (domain, "api." + domain):
+        assert providers._chat_effort("high", host, model) == expected
+    for host in ("other" + domain, domain + ".example"):
+        assert providers._chat_effort("high", host, model) == {}
+
+
+def test_chat_assembler_handles_unusual_deltas_and_index_changes():
+    assembler = providers._ChatCallAssembler()
+    assembler.add(None)
+    assembler.add({"index": "bad", "function": "invalid"})
+    assembler.add({"id": "late", "function": {"arguments": "{}"}})
+    assembler.add({"index": 3, "id": "late", "function": {}})
+    assembler.add({"index": 3, "id": "late", "function": {}})
+    assert len(assembler.finish()) == 1
+    assert assembler.finish()[0]["id"] == "late"
+    assert providers._ChatCallAssembler._complete_json(" ") is False
+
+
+def test_chat_assembler_starts_new_unindexed_calls_and_handles_completed_calls():
+    assembler = providers._ChatCallAssembler()
+    assembler.add({"function": {"name": "first", "arguments": "{}"}})
+    assembler.add({"function": {"name": "second", "arguments": "{}"}})
+    assembler.add({"function": {"arguments": " "}})
+    calls = assembler.finish()
+    assert [call["function"]["name"] for call in calls] == ["first", "second"]
+
+
+def test_stream_uses_only_choice_zero_across_chunks():
+    def choice(i):
+        tc = {"index": 0, "id": str(i), "function": {"name": "bash", "arguments": "{}"}}
+        return {"index": i, "delta": {"content": str(i), "tool_calls": [tc]}, "finish_reason": "tool_calls"}
+
+    stream = _chat_sse([{"choices": [choice(1)]}, {"choices": [choice(0), choice(2)]}])
+    chat = providers.Chat()
+    _, calls, reply = chat.digest(chat.read_stream(stream, _dummy_agent("custom")))
+    assert reply == "0" and [c["call_id"] for c in calls] == ["0"]
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "openrouter.ai",
+        "api.openrouter.ai",
+        "otheropenrouter.ai",
+        "openrouter.ai.example",
+        "notz.ai",
+        "otherdeepseek.com",
+        "notmoonshot.ai",
+        "otheraliyuncs.com",
+    ],
+)
+def test_chat_provider_behavior_uses_domain_boundaries(host, monkeypatch):
+    agent = _dummy_agent(
+        "anthropic/claude-test",
+        "https://" + host,
+        items=[{"role": "assistant", "content": "hello", "reasoning_content": "past"}],
+    )
+    agent.sending = lambda *args: None
+    sent = {}
+
+    def post(agent, url, headers, body, read):
+        sent.update(headers=headers, body=body)
+        return {"output": {}, "usage": {}}
+
+    monkeypatch.setattr(providers, "_post", post)
+    providers.Chat().send(agent, None, "none")
+    router = host in ("openrouter.ai", "api.openrouter.ai")
+    assert ("x-session-id" in sent["headers"]) == router
+    assert ("reasoning" in sent["body"]) == router
+    assert ("reasoning_content" in sent["body"]["messages"][-1]) == router
+    assert ("cache_control" in str(sent["body"])) == router
+    assert not {"thinking", "enable_thinking"} & sent["body"].keys()

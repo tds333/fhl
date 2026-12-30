@@ -206,8 +206,12 @@ def test_an_unreadable_directory_aborts_the_plan_before_any_changes(workspace, m
     (work / "added.txt").write_text("also keep this\n")
     before, entries = contents(work), snaps.entries()
 
-    def unreadable(top, *, onerror, followlinks):
-        onerror(PermissionError("cannot read container"))
+    walk = os.walk
+
+    def unreadable(top, *args, **kwargs):
+        if Path(top) == work / "container":
+            kwargs["onerror"](PermissionError("cannot read container"))
+        return walk(top, *args, **kwargs)
 
     monkeypatch.setattr("fhl.snapshots.os.walk", unreadable)
     with pytest.raises(SnapshotError, match="Cannot check restore paths"):

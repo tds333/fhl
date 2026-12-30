@@ -1528,26 +1528,11 @@ def cmd_gc(args: argparse.Namespace) -> int:
                 continue
             if mtime < cutoff and any(out_dir.iterdir()):
                 remove(out_dir, f"sessions/{entry.name}/log/outputs")
-    # 4. Stale snapshot repos (workdir gone) + git gc --auto on active ones
-    snaps = home / "snapshots"
-    if snaps.is_dir() and not snaps.is_symlink():
-        for repo in sorted(snaps.iterdir()):
-            if repo.is_symlink() or not repo.is_dir():
-                continue  # a snapshot repository is a real folder fhl made
-            wf = repo / "workdir"
-            if wf.is_file() and not wf.is_symlink():
-                target = Path(wf.read_text(encoding="utf-8", errors="replace").strip())
-                # An unmounted drive looks like a deleted project, so the repo also has to be old.
-                if not target.exists() and repo.stat().st_mtime < cutoff:
-                    remove(repo, f"snapshots/{repo.name} (missing workdir)")
-                    continue
-            if not dry and shutil.which("git") and (repo / "HEAD").exists():
-                subprocess.run(
-                    ["git", f"--git-dir={repo}", "gc", "--auto", "--quiet"],
-                    check=False,
-                    capture_output=True,
-                    timeout=60,
-                )
+    # Reconcile references after trash collection: recoverable sessions still need their snapshots.
+    from fhl import snapshot_gc
+
+    for repo in snapshot_gc.repositories(home):
+        actions.extend(snapshot_gc.maintain(repo, dry=dry, remove=remove, missing_before=cutoff))
     if actions:
         print("\n".join(actions))
         print(f"{'Would free' if dry else 'Freed'} {_fmt_bytes(freed)}.")

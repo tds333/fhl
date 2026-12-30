@@ -13,8 +13,7 @@ def test_failed_warm_index_reuse_discards_cached_index(tmp_path):
     snap = make_snap(tmp_path)
     cached = snap.git_dir / "warm-index"
     cached.write_text("old index")
-    snap._git = lambda *a, **kw: (_ for _ in ()).throw(snapshots.SnapshotError("git failed"))
-    assert snap._reuse_index() is None
+    assert snap._stage() == []
     assert not cached.exists()
 
 

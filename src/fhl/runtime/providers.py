@@ -50,6 +50,14 @@ from .workdir import resolve_workdir as _workdir
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
 
+CONTEXT_STOPS = ("model_context_window_exceeded", "context_window_exceeded", "context_length_exceeded")
+
+
+def context_exhausted(resp: dict[str, Any]) -> bool:
+    reason = (resp.get("incomplete_details") or {}).get("reason")
+    return resp.get("status") == "incomplete" and reason in CONTEXT_STOPS
+
+
 class StreamFailure(Exception):
     """The stream reported a failure (`response.failed` or an `error` event) after the HTTP 200."""
 
@@ -920,19 +928,23 @@ def _chat_sends_reasoning(setting: Any, host: str, slug: str, items: list[dict[s
     `reasoning_content` back during tool-call turns (DeepSeek and Kimi reject a missing field with HTTP 400); OpenRouter
     verifies `reasoning_details`. Generic compatible servers often reject unknown fields on assistant messages."""
     interleaved = (
-        any(host.endswith(h) for h in _INTERLEAVED_HOSTS)
+        any(_domain_matches(host, h) for h in _INTERLEAVED_HOSTS)
         or bool(_INTERLEAVED_RE.match(slug))
         or any(isinstance(i, dict) and i.get("reasoning_details") for i in items)
     )
     fill_empty = any(
-        host.endswith(h)
+        _domain_matches(host, h)
         for h in ("deepseek.com", "moonshot.ai", "moonshot.cn", "kimi.ai", "kimi.com", "bigmodel.cn", "z.ai")
     ) or bool(re.match(r"^(?:deepseek-(?:reasoner|r\d|v[4-9])|kimi-k[2-9]|glm-)", slug))
     if setting in (True, "on", "true", "always"):
         return True, fill_empty
     if setting in (False, "off", "false", "never"):
         return False, False
-    return interleaved or "openrouter.ai" in host, fill_empty
+    return interleaved or _domain_matches(host, "openrouter.ai"), fill_empty
+
+
+def _domain_matches(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
 
 
 def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
@@ -941,19 +953,21 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
         return {}
     eff = str(effort)
     off = eff in ("none", "off")
-    if "openrouter.ai" in host:
+    if _domain_matches(host, "openrouter.ai"):
         return {"reasoning": {"effort": "none" if off else eff}}
     if host.endswith(".mistral.ai") and slug.startswith("deepseek-v4"):
         # Hosted DeepSeek takes Mistral's effort field, not the native DeepSeek thinking toggle.
         return {"reasoning_effort": "none" if off else eff}
-    if host.endswith("deepseek.com") or slug.startswith(("deepseek-reasoner", "deepseek-v3.2", "deepseek-v4")):
+    if _domain_matches(host, "deepseek.com") or slug.startswith(("deepseek-reasoner", "deepseek-v3.2", "deepseek-v4")):
         if off:
             return {"thinking": {"type": "disabled"}}
         out: dict[str, Any] = {"thinking": {"type": "enabled"}}
         if slug.startswith(("deepseek-v4", "deepseek-flash")):
             out["reasoning_effort"] = eff
         return out
-    if host.endswith(("moonshot.ai", "moonshot.cn", "kimi.ai", "kimi.com")) or slug.startswith(("kimi-k2", "kimi-k3")):
+    if any(_domain_matches(host, h) for h in ("moonshot.ai", "moonshot.cn", "kimi.ai", "kimi.com")) or slug.startswith(
+        ("kimi-k2", "kimi-k3")
+    ):
         if slug.startswith("kimi-k3"):
             return {} if off else {"reasoning_effort": eff}
         if slug.startswith("kimi-k2.7"):
@@ -961,7 +975,9 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
         if slug.startswith(("kimi-k2.5", "kimi-k2.6")):
             return {"thinking": {"type": "disabled" if off else "enabled"}}
         return {}
-    if host.endswith(("bigmodel.cn", "z.ai")) or slug.startswith(("glm-4.5", "glm-4.6", "glm-4.7", "glm-5")):
+    if any(_domain_matches(host, h) for h in ("bigmodel.cn", "z.ai")) or slug.startswith(
+        ("glm-4.5", "glm-4.6", "glm-4.7", "glm-5")
+    ):
         if re.match(r"glm-(?:5\.[3-9]|[6-9])", slug):  # GLM-5.3 and later always think; disabled -> error
             return (
                 {"thinking": {"type": "enabled"}} if off else {"thinking": {"type": "enabled"}, "reasoning_effort": eff}
@@ -972,30 +988,34 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
     if slug == "minimax-m4" and host in ("api.minimax.io", "api.minimax.cn", "api.minimaxi.com"):
         # M4 always reasons adaptively; off/none are not valid effort values.
         return {"reasoning_effort": eff} if eff in ("low", "medium", "high", "xhigh", "max") else {}
-    if host.endswith(("minimax.io", "minimax.cn", "minimaxi.com")) or slug.startswith(("minimax-m2", "minimax-m3")):
+    if any(_domain_matches(host, h) for h in ("minimax.io", "minimax.cn", "minimaxi.com")) or slug.startswith(
+        ("minimax-m2", "minimax-m3")
+    ):
         if slug.startswith("minimax-m3.1"):  # always thinks, low to max; disabled/none -> 400
             return {} if off else {"reasoning_effort": eff}
         if slug.startswith("minimax-m3"):
             return {"thinking": {"type": "disabled" if off else "adaptive"}}
         return {}  # MiniMax-M2.x always thinks
-    if host.endswith(("aliyuncs.com", "qwencloud.com")):
+    if any(_domain_matches(host, h) for h in ("aliyuncs.com", "qwencloud.com")):
         if off:
             return {"enable_thinking": False}
         qwen_out: dict[str, Any] = {"enable_thinking": True}
         if slug.startswith(("qwen3.8", "qwen4")):
             qwen_out["reasoning_effort"] = eff
         return qwen_out
-    if host.endswith("mistral.ai") or slug.startswith(("mistral-large-4", "mistral-medium-26", "mistral-medium-3")):
+    if _domain_matches(host, "mistral.ai") or slug.startswith(
+        ("mistral-large-4", "mistral-medium-26", "mistral-medium-3")
+    ):
         if slug.startswith("mistral-large-4"):
             return {} if off else {"reasoning_effort": eff}
         if slug.startswith(("mistral-medium-26", "mistral-medium-3")):
             return {"reasoning_effort": "none" if off else eff}
         return {}
-    if host.endswith("groq.com") and slug.startswith(("gpt-oss", "qwen3")):
+    if _domain_matches(host, "groq.com") and slug.startswith(("gpt-oss", "qwen3")):
         if off:
             return {"reasoning_effort": "none"} if slug.startswith("qwen3") else {}
         return {"reasoning_effort": eff}
-    if "generativelanguage.googleapis.com" in host or slug.startswith(
+    if _domain_matches(host, "generativelanguage.googleapis.com") or slug.startswith(
         (
             "gemini-2.5",
             "gemini-3",
@@ -1011,7 +1031,7 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
             "qwen4",
         )
     ):
-        if off and "generativelanguage.googleapis.com" in host:
+        if off and _domain_matches(host, "generativelanguage.googleapis.com"):
             return {}
         return {"reasoning_effort": eff}
     return {}
@@ -1048,6 +1068,143 @@ def _merge_stream_list(acc: list[dict[str, Any]], incoming: Any) -> None:
                     cur[k] = v
         else:
             acc.append(dict(item))
+
+
+def _chat_used_call_ids(agent: Any) -> set[str]:
+    """Tool-call IDs already in the transcript, so synthetic fallback IDs never collide across turns."""
+    return {
+        c["id"]
+        for it in (getattr(agent, "items", None) or ())
+        if isinstance(it, dict) and it.get("role") == "assistant"
+        for c in (it.get("tool_calls") or ())
+        if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"]
+    }
+
+
+def _fill_chat_call_ids(tool_calls: list[dict[str, Any]], used: set[str] | None = None) -> list[dict[str, Any]]:
+    """Assign unique fallback IDs (`call_N`) to Chat tool calls whose ID was omitted or empty."""
+    seen = set(used or ()) | {c["id"] for c in tool_calls if isinstance(c.get("id"), str) and c["id"]}
+    out: list[dict[str, Any]] = []
+    for n, raw in enumerate(tool_calls):
+        tc = dict(raw)
+        if not (isinstance(tc.get("id"), str) and tc["id"]):
+            k = n
+            while f"call_{k}" in seen:
+                k += 1
+            tc["id"] = f"call_{k}"
+            seen.add(tc["id"])
+        out.append(tc)
+    return out
+
+
+class _ChatCallAssembler:
+    """Assemble streamed Chat Completions tool_calls deltas when `index` is omitted, null, or reused."""
+
+    def __init__(self) -> None:
+        self._slots: list[tuple[tuple[int, int], dict[str, Any]]] = []
+        self._by_index: dict[int, dict[str, Any]] = {}
+        self._by_id: dict[str, dict[str, Any]] = {}
+        self._reused: set[int] = set()
+        self._last: dict[str, Any] | None = None
+
+    @staticmethod
+    def _parse_index(raw: Any) -> int | None:
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            return int(raw)
+        except TypeError, ValueError:
+            return None
+
+    @staticmethod
+    def _complete_json(text: str) -> bool:
+        if not text or not text.strip():
+            return False
+        try:
+            json.loads(text)
+            return True
+        except ValueError:
+            return False
+
+    def _new_slot(self, idx: int | None, tc_id: str | None) -> dict[str, Any]:
+        next_idx = max((k[0] for k, _ in self._slots), default=-1) + 1 if idx is None else idx
+        slot: dict[str, Any] = {"id": None, "type": "function", "function": {"name": "", "arguments": ""}}
+        self._slots.append(((next_idx, len(self._slots)), slot))
+        if idx is not None:
+            self._by_index[idx] = slot
+        if tc_id:
+            self._by_id[tc_id] = slot
+        return slot
+
+    def _pick_slot(self, idx: int | None, tc_id: str | None, fn_name: str) -> dict[str, Any]:
+        # A continuation without an ID must not complete a different parallel command by accident.
+        if not tc_id and len(self._slots) > 1 and (idx is None or idx in self._reused):
+            pending = [
+                slot
+                for (index, _), slot in self._slots
+                if (idx is None or index == idx) and not self._complete_json(slot["function"]["arguments"])
+            ]
+            if len(pending) > 1:
+                raise StreamInterrupted("ambiguous tool-call continuation without a unique index or ID")
+            if pending:
+                return pending[0]
+        if idx is not None:
+            existing = self._by_index.get(idx)
+            if existing is not None:
+                if tc_id and existing["id"] and tc_id != existing["id"]:
+                    self._reused.add(idx)
+                    # Reused index with a new id (e.g. Ollama legacy path): start a separate call unless seen.
+                    slot = self._by_id.get(tc_id) or self._new_slot(idx, tc_id)
+                    self._by_index[idx] = slot
+                    return slot
+                if tc_id:
+                    self._by_id[tc_id] = existing
+                return existing
+            if tc_id and tc_id in self._by_id:
+                slot = self._by_id[tc_id]
+                self._by_index[idx] = slot
+                return slot
+            return self._new_slot(idx, tc_id)
+        if tc_id:
+            if tc_id in self._by_id:
+                return self._by_id[tc_id]
+            if self._last is not None and self._last["id"] is None and not fn_name:
+                self._by_id[tc_id] = self._last
+                return self._last
+            return self._new_slot(None, tc_id)
+        if self._last is not None:
+            # Start a new slot only when an unindexed, un-ID'd delta starts a new call after complete JSON args.
+            if fn_name and self._last["function"]["name"] and self._complete_json(self._last["function"]["arguments"]):
+                return self._new_slot(None, None)
+            return self._last
+        return self._new_slot(None, None)
+
+    def add(self, tc: Any) -> None:
+        if not isinstance(tc, dict):
+            return
+        idx = self._parse_index(tc.get("index"))
+        raw_id = tc.get("id")
+        tc_id = raw_id if isinstance(raw_id, str) and raw_id else None
+        fn = tc.get("function") or {}
+        if not isinstance(fn, dict):
+            fn = {}
+        fn_name = fn.get("name") or ""
+        slot = self._pick_slot(idx, tc_id, fn_name)
+        self._last = slot
+        slot["id"] = tc_id or slot["id"]
+        slot["function"]["name"] += fn_name
+        slot["function"]["arguments"] += fn.get("arguments") or ""
+        # Keep vendor tool-call fields (e.g. Gemini 2.5/3 `extra_content.google.thought_signature`).
+        for k, v in tc.items():
+            if k not in ("index", "id", "type", "function") and v is not None:
+                if isinstance(v, dict) and isinstance(slot.get(k), dict):
+                    slot[k] = {**slot[k], **v}
+                else:
+                    slot[k] = v
+
+    def finish(self, used_ids: set[str] | None = None) -> list[dict[str, Any]]:
+        ordered = [slot for _, slot in sorted(self._slots, key=lambda pair: pair[0])]
+        return _fill_chat_call_ids(ordered, used_ids)
 
 
 def _chat_mark_anthropic_cache(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1221,7 +1378,7 @@ class Chat:
         cfg = agent.cfg
         host, raw, slug = _chat_target(cfg.get("api_base"), cfg.get("model"))
         send_reasoning, fill_empty = _chat_sends_reasoning(cfg.get("send_reasoning", "auto"), host, slug, agent.items)
-        mistral = host.endswith("mistral.ai") or slug.startswith(_MISTRAL_MODELS)
+        mistral = _domain_matches(host, "mistral.ai") or slug.startswith(_MISTRAL_MODELS)
         id_map: dict[str, str] = {}
         messages: list[dict[str, Any]] = [{"role": "system", "content": agent.prompt}]
         for it in self.normalize_parts(imagefiles.outgoing(agent, self.name)):
@@ -1252,7 +1409,7 @@ class Chat:
                 # A tool result the model wrote as content parts is refused by a gateway that wants a
                 # string there; the transcript keeps what the model wrote.
                 messages.append({**it, "content": _plain(it.get("content"))} if role == "tool" else it)
-        if "openrouter.ai" in host and ("anthropic/" in raw or slug.startswith("claude-")):
+        if _domain_matches(host, "openrouter.ai") and ("anthropic/" in raw or slug.startswith("claude-")):
             messages = _chat_mark_anthropic_cache(messages)
         stream = bool(cfg.get("stream", True))
         body: dict[str, Any] = {
@@ -1281,9 +1438,9 @@ class Chat:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         host = (urllib.parse.urlparse(str(agent.cfg["api_base"])).hostname or "").lower()
-        if "openrouter.ai" in host:
+        if _domain_matches(host, "openrouter.ai"):
             headers["x-session-id"] = str(uuid.UUID(agent.meta["session_id"]))
-        if host == "opencode.ai" or host.endswith(".opencode.ai"):
+        if _domain_matches(host, "opencode.ai"):
             headers["x-opencode-session"] = str(uuid.UUID(agent.meta["session_id"]))
         url = str(agent.cfg["api_base"]).rstrip("/") + "/chat/completions"
         body = self.body(agent)
@@ -1309,15 +1466,17 @@ class Chat:
                     and isinstance((d["choices"][0] or {}).get("message"), dict)
                     and (d["choices"][0] or {}).get("finish_reason") is not None
                 ),
-            )
+            ),
+            used_ids=_chat_used_call_ids(agent),
         )
 
-    def from_json(self, data: dict[str, Any]) -> dict[str, Any]:
+    def from_json(self, data: dict[str, Any], used_ids: set[str] | None = None) -> dict[str, Any]:
         choice = (data.get("choices") or [{}])[0]
+        finish = choice.get("finish_reason")
         msg = choice.get("message") or {}
         out: dict[str, Any] = {"role": "assistant", "content": msg.get("content") or ""}
         if msg.get("tool_calls"):
-            out["tool_calls"] = msg["tool_calls"]
+            out["tool_calls"] = _fill_chat_call_ids(msg["tool_calls"], used_ids)
         if msg.get("reasoning_content") or msg.get("reasoning"):
             out["reasoning_content"] = msg.get("reasoning_content") or msg.get("reasoning")
         if msg.get("reasoning_details"):
@@ -1326,11 +1485,11 @@ class Chat:
             "output": out,
             "usage": self.usage(data.get("usage") or {}),
             "model": data.get("model"),
-            "status": "incomplete" if choice.get("finish_reason") == "length" else "completed",
+            "status": "incomplete" if finish in ("length", *CONTEXT_STOPS) else "completed",
             "refusal": {"type": "refusal"}
             if msg.get("refusal") or choice.get("finish_reason") == "content_filter"
             else None,
-            "incomplete_details": {"reason": "length"} if choice.get("finish_reason") == "length" else None,
+            "incomplete_details": {"reason": finish} if finish in ("length", *CONTEXT_STOPS) else None,
         }
 
     @staticmethod
@@ -1348,12 +1507,22 @@ class Chat:
         }
         if isinstance(u.get("cost"), (int, float)):
             out["cost_usd"] = float(u["cost"])
+        if u.get("is_byok") is True:
+            breakdown = u.get("cost_details")
+            upstream = breakdown.get("upstream_inference_cost") if isinstance(breakdown, dict) else None
+            out["byok_cost_usd"] = (
+                out.get("cost_usd", 0.0) + upstream
+                if isinstance(upstream, (int, float))
+                and not isinstance(upstream, bool)
+                and 0 <= upstream < float("inf")
+                else None
+            )
         return out
 
     def read_stream(self, lines: Any, agent: Any) -> dict[str, Any]:
         content, reasoning, model, finish = "", "", None, None
         reasoning_details: list[dict[str, Any]] = []
-        calls: dict[int, dict[str, Any]] = {}
+        calls = _ChatCallAssembler()
         usage: dict[str, Any] = {}
         done = False
         started_reasoning = False
@@ -1372,7 +1541,10 @@ class Chat:
             model = chunk.get("model") or model
             if chunk.get("usage"):
                 usage = chunk["usage"]
-            for choice in chunk.get("choices") or []:
+            # Alternatives are not parallel actions. Match the first completion selected in from_json.
+            for position, choice in enumerate(chunk.get("choices") or []):
+                if choice.get("index", position) != 0:
+                    continue
                 delta = choice.get("delta") or {}
                 refused = refused or bool(delta.get("refusal"))
                 if delta.get("reasoning_details"):
@@ -1389,21 +1561,7 @@ class Chat:
                     content += delta["content"]
                     agent._on_stream("response.output_text.delta", {"delta": delta["content"]})
                 for tc in delta.get("tool_calls") or []:
-                    slot = calls.setdefault(
-                        int(tc.get("index", len(calls))),
-                        {"id": None, "type": "function", "function": {"name": "", "arguments": ""}},
-                    )
-                    slot["id"] = tc.get("id") or slot["id"]
-                    fn = tc.get("function") or {}
-                    slot["function"]["name"] += fn.get("name") or ""
-                    slot["function"]["arguments"] += fn.get("arguments") or ""
-                    # Keep vendor tool-call fields (e.g. Gemini 2.5/3 `extra_content.google.thought_signature`).
-                    for k, v in tc.items():
-                        if k not in ("index", "id", "type", "function") and v is not None:
-                            if isinstance(v, dict) and isinstance(slot.get(k), dict):
-                                slot[k] = {**slot[k], **v}
-                            else:
-                                slot[k] = v
+                    calls.add(tc)
                 finish = choice.get("finish_reason") or finish
         if not done and finish is None:
             raise StreamInterrupted("the stream ended before its final chunk")
@@ -1411,11 +1569,10 @@ class Chat:
             agent._on_stream("response.reasoning_summary_part.done", {})
         agent._on_stream("response.output_item.done", {})
         agent._on_stream("response.completed", {})
-        msg: dict[str, Any] = {"role": "assistant", "content": content or ("" if calls else None)}
-        if calls:
-            msg["tool_calls"] = [calls[i] for i in sorted(calls)]
-            for n, c in enumerate(msg["tool_calls"]):
-                c["id"] = c["id"] or f"call_{n}"
+        tool_calls = calls.finish(_chat_used_call_ids(agent))
+        msg: dict[str, Any] = {"role": "assistant", "content": content or ("" if tool_calls else None)}
+        if tool_calls:
+            msg["tool_calls"] = tool_calls
         if reasoning:
             msg["reasoning_content"] = reasoning
         if reasoning_details:
@@ -1424,9 +1581,9 @@ class Chat:
             "output": msg,
             "usage": self.usage(usage),
             "model": model,
-            "status": "incomplete" if finish == "length" else "completed",
+            "status": "incomplete" if finish in ("length", *CONTEXT_STOPS) else "completed",
             "refusal": {"type": "refusal"} if refused or finish == "content_filter" else None,
-            "incomplete_details": {"reason": "length"} if finish == "length" else None,
+            "incomplete_details": {"reason": finish} if finish in ("length", *CONTEXT_STOPS) else None,
         }
 
 
@@ -1608,7 +1765,7 @@ class Anthropic:
         ]
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         calls = []
-        cut = resp.get("stop_reason") in ("max_tokens", "refusal")
+        cut = resp.get("stop_reason") in ("max_tokens", "refusal", "model_context_window_exceeded")
         for b in blocks:
             if b.get("type") == "tool_use":
                 calls.append(

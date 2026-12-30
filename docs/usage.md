@@ -302,13 +302,28 @@ See the [security model](security.md).
 
 ## Undo
 
-Before each of your messages the files are snapshotted into a private repository for the folder, shared by its
-sessions, in `~/.local/share/fhl/snapshots/` (in a git repository it reads the project's own objects instead of copying
-them, and never writes to your repository, index or branches); `/undo` restores them, one turn at a time. Files your `.gitignore` excludes are not
-snapshotted, nor are files over 1 MB (data, media, archives) or folders that can be made again (`node_modules`,
-`.venv`, `venv`, `__pycache__`, tool caches); a file left out once stays out for the session. The snapshot is taken
-while the model is first called, so it does not hold the model up; the model's first command waits for it. Undo
-is off when the working directory is your home directory.
+Interactive sessions and `fhl run` take file snapshots in a private Git repository shared by sessions in the same
+folder, under `~/.local/share/fhl/snapshots/`. It can read the project's Git objects to avoid copying them, but
+never writes to the project's repository, index or branches. `/undo` restores one turn at a time. In the terminal,
+the snapshot starts alongside the first model call; the first command waits for it. Undo is off when working
+directly in your home directory.
+
+Snapshots skip files excluded by `.gitignore`, partial downloads (`.part`, `.crdownload`, `.download`), files over
+10 MiB and rebuildable folders such as `node_modules`, `.venv`, `venv`, `__pycache__` and tool caches. A file that
+grows past the limit stops being captured. Undo won't truncate it to an earlier, smaller version.
+
+The start and end of a turn share a budget of 100 MiB of changed regular file contents before compression. The
+first scan may count the whole folder except unchanged files borrowed from Git. If the budget is exceeded or disk
+space is low, fhl skips the file checkpoint rather than offering a partial undo. This does not limit the files
+fhl can work on.
+
+Each session keeps up to **100 file checkpoints**. After **30 days** without a new checkpoint or recorded turn
+end, its file history expires. Older file diffs and restores may become unavailable. Conversations and working
+files are not deleted. Other sessions, including recoverable sessions in the trash, keep their own references.
+
+Finishing a checkpoint can trigger a background sweep at most once a day. It skips busy stores and gives unused
+snapshots at least a day before reclamation. `fhl gc --dry-run` previews unused references and stale temporary
+data; `fhl gc` also asks Git to compact eligible stores. `--days` does not change the file history limits.
 
 ## Files
 

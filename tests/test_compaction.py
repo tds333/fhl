@@ -785,3 +785,54 @@ def test_serialize_skips_messages_without_text():
     ]
     out = c.serialize(items, Provider())
     assert "[User]: kept" in out and out.count("[User]:") == 1
+
+
+def test_413_byte_limit_is_not_context_overflow():
+    from fhl.runtime import compaction
+    from fhl.runtime.agent import ModelError
+
+    assert not compaction.overflow(ModelError(413, "Request Entity Too Large"))
+    assert compaction.overflow(ModelError(413, "prompt token limit exceeded"))
+
+
+@pytest.mark.parametrize("last", ["ok", "full", "bad_summary", "rejected"])
+def test_context_stop_recovers_from_the_accepted_input(tmp_path, last):
+    full = ([anthropic_text("discard me")], "model_context_window_exceeded")
+    reject = ("error", 400, {"error": {"type": "invalid_request_error", "message": "messages.1: invalid type"}})
+    retry = {"ok": [anthropic_text("ok")], "full": full, "rejected": reject}
+    script = [full, full] if last == "bad_summary" else [full, [anthropic_text("summary")], retry[last]]
+    server = FakeAnthropic(script)
+    try:
+        a, mod = agent(tmp_path, server.url, providers.ANTHROPIC, compaction={"enabled": False}, max_turns=4)
+        edited = a.items + [{"role": "user", "content": [anthropic_text("later input")]}]
+        (a.h / "transcript.json").write_text(json.dumps({"items": edited}))
+        status, _ = a.run_turn(interactive=True)
+    finally:
+        server.close()
+    assert status == {"ok": "replied", "rejected": "error"}.get(last, "context_full")
+    assert [bool(r.get("tools")) for r in server.requests] == [True, False, True][: len(script)]
+    assert "discard me" not in str(server.requests[1:]) and "discard me" not in str(transcript(a.h))
+    # An HTTP rejection is a request, but not an accepted, metered model response.
+    assert a.meta["model_calls"] == (2 if last == "rejected" else len(script))
+    if last in ("rejected", "bad_summary"):
+        note = anthropic_text("[harness] loaded your edited transcript.json (3 -> 4 items).")
+        expected = edited + [{"role": "user", "content": [note]}]
+        assert transcript(a.h) == expected
+        resumed = mod.Agent(a.h)
+        assert resumed.start() and resumed.items == expected and not resumed.edited_pending
+
+
+def test_http_413_keeps_attachments_without_compacting(tmp_path):
+    server = FakeChat([("error", 413, {"error": {"message": "Request Entity Too Large"}})])
+    try:
+        a, _ = agent(tmp_path, server.url, providers.CHAT, context_window=1048576, compaction={"enabled": False})
+        image = {"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo="}
+        a.items.append(a.provider.user([image]))
+        a.save_transcript()
+        original = copy.deepcopy(a.items)
+        status, message = a.run_turn(interactive=True)
+        assert status == "error" and "HTTP 413" in message and "attachments" in message
+        assert a.items == transcript(a.h) == original
+        assert len(server.requests) == 1
+    finally:
+        server.close()

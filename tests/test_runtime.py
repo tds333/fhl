@@ -301,9 +301,12 @@ def test_invalid_transcript_json_keeps_the_previous_context(tmp_path):
     assert meta(h)["status"] == "done"
 
 
-@pytest.mark.parametrize("rejection", ["http-400", "response.failed", "error"])
+@pytest.mark.parametrize(
+    "rejection,batch",
+    [("http-400", None), ("response.failed", None), ("error", None), ("http-400", "append"), ("http-400", "rewrite")],
+)
 @pytest.mark.parametrize("resume", [False, True], ids=["same-run", "resumed-edit"])
-def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, rejection, resume):
+def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, rejection, resume, batch):
     requests = []
     edit = (
         "python3 - <<'PY'\n"
@@ -311,10 +314,15 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
         "from pathlib import Path\n"
         "p = Path(os.environ['FHL_SESSION']) / 'transcript.json'\n"
         "t = json.loads(p.read_text())\n"
-        "t['items'] = t['items'][:1] + [{'type': 'function_call_output', 'call_id': 'orphan', 'output': 'invalid edit'}]\n"
+        + ("" if batch == "append" else "t['items'] = t['items'][:1]\n")
+        + "t['items'].append({'type': 'function_call_output', 'call_id': 'orphan', 'output': 'invalid edit'})\n"
         "p.write_text(json.dumps(t))\n"
         "PY"
     )
+
+    calls = [call("bash", 1, command=edit)]
+    if batch:
+        calls.append(call("bash", 2, command="printf done >> witness.txt"))
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -335,7 +343,7 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
                 else:
                     send_sse(self, [{"type": rejection, **error}])
             else:
-                output = [call("bash", 1, command=edit)] if len(requests) == 1 else [say("recovered")]
+                output = calls if len(requests) == 1 else [say("recovered")]
                 reply(
                     self,
                     200,
@@ -367,7 +375,12 @@ def test_api_rejected_transcript_edit_restores_last_accepted_context(tmp_path, r
     assert not any(i.get("call_id") == "orphan" for i in transcript(h))
     assert any("last accepted transcript was restored" in t for t in developer_texts(requests[2]["input"]))
     assert meta(h)["status"] == "done" and meta(h)["model_calls"] == 2
-    assert meta(h)["bash_calls"] == 1 and meta(h)["transcript_edit_pending"] is False
+    assert meta(h)["bash_calls"] == len(calls) and meta(h)["transcript_edit_pending"] is False
+    if batch:
+        assert (tmp_path / "work" / "witness.txt").read_text() == "done"
+        second = [i for i in requests[1]["input"] if i.get("call_id") == "call_bash_2"]
+        assert [i["type"] for i in second] == ["function_call", "function_call_output"]
+        assert [i for i in requests[2]["input"] if i.get("call_id") == "call_bash_2"] == second
     journal = [json.loads(line) for line in (h / "log" / "journal.jsonl").read_text().splitlines()]
     assert len([item for item in journal if item["kind"] == "transcript_revert"]) == 1
     assert "; retrying in " not in (h / "log" / "harness.log").read_text()
@@ -689,3 +702,141 @@ def test_an_edit_counts_as_viewing_images_only_when_it_adds_images_and_nothing_e
     assert mod.viewed_images(before, [before[0], *labelled[1:2], *before[2:]]) is None
     assert mod.viewed_images(before, [{"role": "user", "content": "rewritten"}, *before[1:], appended[-1]]) is None
     assert mod.viewed_images(before, [*before[1:], appended[-1]]) is None  # an item dropped as well
+
+
+def test_a_completed_tool_result_is_on_disk_before_the_next_step(tmp_path):
+    """After a normal turn, a process killed mid-batch leaves the finished call's result; the resume reads it."""
+    srv = FakeResponses(
+        [
+            [say("ready")],
+            [call("bash", 1, command="printf witness > effect.txt"), call("bash", 2, command="true")],
+            [say("resumed")],
+        ]
+    )
+    try:
+        h = make_session(tmp_path, srv.url)
+        mod = load_runtime(h)
+        assert mod.Agent(h).run() == 0
+        agent = mod.Agent(h)
+
+        def die(kind, data):
+            if kind == "tool_end":
+                raise SystemExit(73)
+
+        agent.observer = die
+        with pytest.raises(SystemExit):
+            agent.run()
+        assert (tmp_path / "work" / "effect.txt").read_text() == "witness"
+        assert meta(h)["transcript_sha"] == mod.sha((h / "transcript.json").read_bytes())
+        assert mod.Agent(h).run() == 0
+    finally:
+        srv.close()
+    sent = srv.requests[-1]["input"]
+    results = {i["call_id"]: i["output"] for i in sent if i.get("type") == "function_call_output"}
+    assert "[exit 0" in results["call_bash_1"] and "[harness]" not in results["call_bash_1"]
+    assert results["call_bash_2"].startswith("[harness] this tool call has no result")
+
+
+def test_tool_calls_reach_the_transcript_before_any_of_them_runs(tmp_path):
+    srv = FakeResponses([[say("ready")], [call("bash", 1, command="printf witness > effect.txt")], [say("resumed")]])
+    try:
+        h = make_session(tmp_path, srv.url)
+        mod = load_runtime(h)
+        assert mod.Agent(h).run() == 0
+        agent = mod.Agent(h)
+
+        def die(kind, data):
+            if kind == "tool_start":
+                raise SystemExit(73)
+
+        agent.observer = die
+        with pytest.raises(SystemExit):
+            agent.run()
+        assert not (tmp_path / "work" / "effect.txt").exists()
+        assert "function_call" in [i.get("type") for i in transcript(h)]
+        assert mod.Agent(h).run() == 0
+    finally:
+        srv.close()
+    sent = srv.requests[-1]["input"]
+    results = [i for i in sent if i.get("type") == "function_call_output"]
+    assert len(results) == 1 and results[0]["output"].startswith("[harness] this tool call has no result")
+
+
+def test_opening_a_session_running_elsewhere_leaves_its_transcript_alone(tmp_path):
+    """A second window's start() must not repair open calls of the turn still running elsewhere."""
+    srv = FakeResponses(
+        [[say("ready")], [call("bash", 1, command="true"), call("bash", 2, command="true")], [say("resumed")]]
+    )
+    try:
+        h = make_session(tmp_path, srv.url)
+        mod = load_runtime(h)
+        assert mod.Agent(h).run() == 0
+        agent = mod.Agent(h)
+
+        def die(kind, data):
+            if kind == "tool_end":
+                raise SystemExit(73)
+
+        agent.observer = die
+        with pytest.raises(SystemExit):
+            agent.run()
+        before = transcript(h)
+        holder = mod.Agent(h)
+        with holder._session_lock():
+            mod.Agent(h).start()
+        assert transcript(h) == before
+        assert mod.Agent(h).run() == 0
+    finally:
+        srv.close()
+
+
+def test_two_edits_in_one_batch_keep_both_results_after_history_shrinks(tmp_path):
+    srv = FakeResponses([[call("bash", 1, command="shorten"), call("bash", 2, command="append")], [say("ok")]])
+    try:
+        h = make_session(tmp_path, srv.url)
+        a = load_runtime(h).Agent(h)
+        a.start()
+        a.items = [say(str(n)) for n in range(10)]
+        a.save_transcript()
+
+        def edit(args, k):
+            items = transcript(h)
+            items = items[:1] if k == 1 else items + [say("later")]
+            (h / "transcript.json").write_text(json.dumps({"items": items}))
+            return f"result {k}"
+
+        a.tool_bash = edit
+        assert a.submit("go")[0] == "replied"
+        assert [i["output"] for i in srv.requests[1]["input"] if i.get("type") == "function_call_output"] == [
+            "result 1",
+            "result 2",
+        ]
+    finally:
+        srv.close()
+
+
+def test_busy_reader_never_repairs_a_stale_batch_when_writer_finishes(tmp_path):
+    h = make_session(tmp_path, "http://127.0.0.1:1")
+    mod = load_runtime(h)
+    writer, reader = mod.Agent(h), mod.Agent(h)
+    writer.start()
+    writer.items = [call("bash", 1, command="true")]
+    writer.save_transcript(good=False)
+    writer.save_meta()
+    read = reader.load_state
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        stack.enter_context(writer._session_lock())
+
+        def load():
+            resumed = read()
+            writer.items.append(writer.provider.tool_result("call_bash_1", "completed"))
+            writer.save_transcript()
+            writer.save_meta()
+            stack.close()
+            return resumed
+
+        reader.load_state = load
+        assert reader.start()
+    assert transcript(h) == writer.items

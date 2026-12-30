@@ -29,8 +29,9 @@ boundary around fhl, and inside it every decision is the model's.
   `shell_environment_policy` in `config.json` leaves them out (`{"ignore_default_excludes": false}` drops every
   `*KEY*`, `*SECRET*` and `*TOKEN*` variable).
 - **Undo is a convenience, not a backup.** `/undo` restores files in the working directory from per-turn snapshots.
-  Files your `.gitignore` excludes, files over 1 MB, dependency and cache folders (`node_modules`, `.venv`, ...),
+  Files your `.gitignore` excludes, files over 10 MiB, partial downloads, dependency and cache folders (`node_modules`, `.venv`, ...),
   anything outside the working directory and anything sent over the network are not covered.
+  [File history](usage.md#undo) is limited to 100 checkpoints per session and expires after 30 idle days.
 - **Local files.** `~/.config/fhl` and `~/.local/share/fhl` are private to you (mode 0700). Credentials (the
   sign-in and saved API keys) are stored in `~/.config/fhl/auth.json` (mode 0600). Commands run as you, so they
   can read it too. Sessions in `~/.local/share/fhl/sessions/` are plain text and contain

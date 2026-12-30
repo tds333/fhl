@@ -1249,7 +1249,7 @@ def test_cmd_gc_cleanup_errors_output_mtime_and_stale_snapshot_repos(tmp_path, m
     assert cli.cmd_gc(ns(dry_run=False, days=0)) == 0
     out = capsys.readouterr().out
     assert "could not remove trash/old-item" in out
-    assert runs == [["git", f"--git-dir={snap}", "gc", "--auto", "--quiet"]]
+    assert not runs  # This is not a managed snapshot store.
     assert snap.is_dir() and bare.is_dir()
 
 

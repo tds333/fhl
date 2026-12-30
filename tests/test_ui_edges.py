@@ -1251,11 +1251,13 @@ def test_put_back_and_undo_paths(tmp_path, monkeypatch):
         disabled=None,
         overwritten=None,
         entries=lambda: [{"commit": "c", "label": "work"}],
-        changes_since=lambda c: [("M", "f")],
+        changes_since=lambda c: [("M", str(i)) for i in range(31)],
     )
-    obj.renderer = SimpleNamespace(info=lambda *a: None)
+    listings = []
+    obj.renderer = SimpleNamespace(info=listings.append)
     obj.select = lambda *a, **k: 0
     ui.Interactive.undo(obj)
+    assert "1 more" in listings[0].plain
     assert any(text == "Kept." for text, _ in said)
 
     undo_calls = []

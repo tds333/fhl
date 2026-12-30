@@ -26,6 +26,11 @@ def test_ignores_case_matches_the_file_system(tmp_path):
     assert not ignores_case(tmp_path / "missing")
 
 
+def finish_turn(snaps):
+    start = snaps.entries()[-1]["commit"]
+    snaps.finish(start, snaps.diff(start, max_chars=0)["to"])
+
+
 def test_undo_keeps_a_file_renamed_only_in_case_where_the_work_tree_ignores_case(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
@@ -39,6 +44,7 @@ def test_undo_keeps_a_file_renamed_only_in_case_where_the_work_tree_ignores_case
     git(work, f"--git-dir={snaps.git_dir}", "config", "core.ignorecase", "false")
     (work / "Foo.txt").rename(work / "tmp.txt")
     (work / "tmp.txt").rename(work / "foo.txt")
+    finish_turn(snaps)
     snaps.undo()
     assert [p.read_text() for p in work.iterdir()] == ["keep me"]
 
@@ -60,6 +66,7 @@ def test_undo_restores_modified_deleted_and_removes_added_files(tmp_path):
         ("D", "b.txt"),
         ("M", "a.txt"),
     ]
+    finish_turn(snaps)
     undone = snaps.undo()
     assert undone is not None
     last, done = undone
@@ -97,6 +104,7 @@ def test_snapshots_never_touch_the_projects_own_repository(tmp_path):
     (work / "build").mkdir()
     (work / "build" / "out.bin").write_text("ignored output")
     (work / "a.txt").write_text("a2")
+    finish_turn(snaps)
     snaps.undo()
     assert (work / "a.txt").read_text() == "a1"
     assert (work / "build" / "out.bin").read_text() == "ignored output"  # ignored: not snapshotted, not undone
@@ -111,8 +119,10 @@ def test_two_undos_go_back_two_turns(tmp_path):
     (work / "f.txt").write_text("v1")
     snaps.checkpoint("one")
     (work / "f.txt").write_text("v2")
+    finish_turn(snaps)
     snaps.checkpoint("two")
     (work / "f.txt").write_text("v3")
+    finish_turn(snaps)
     snaps.undo()
     assert (work / "f.txt").read_text() == "v2"
     snaps.undo()
@@ -216,6 +226,7 @@ def test_large_files_and_what_can_be_made_again_are_left_out_and_stay_out(tmp_pa
     (work / "data [1].bin").write_bytes(b"small now")  # shrunk: still not a "new" file to undo
     (work / "code.py").write_text("print(2)")
     assert snaps.changes_since(commit) == [("M", "code.py")]
+    finish_turn(snaps)
     snaps.undo()
     assert (work / "data [1].bin").read_bytes() == b"small now" and (work / "code.py").read_text() == "print(1)"
 
@@ -248,7 +259,9 @@ def test_a_nested_repository_with_no_commit_yet_is_left_out_and_undo_stays_on(tm
     git(work / "fresh", "init", "-q")
     (work / "fresh" / "f.txt").write_text("f")
     assert snaps.changes_since(commit) == [("M", "code.py")]
+    finish_turn(snaps)
     assert snaps.checkpoint("second") and snaps.disabled is None
+    finish_turn(snaps)
     snaps.undo()
     snaps.undo()
     assert (work / "code.py").read_text() == "print(1)"
@@ -323,6 +336,7 @@ def test_sessions_in_one_folder_share_one_store_and_a_repository_lends_its_objec
     assert objects_in(a.git_dir) <= stored + 1  # only its commit
     assert objects_in(work / ".git") == project_objects  # nothing written to the project
     (work / "f1.py").write_text("broken\n")
+    finish_turn(b)
     b.undo()
     assert git(work, "status", "--porcelain") == status  # the project's index is untouched
     assert (work / "f1.py").read_text() == "print(1)\n" * 50 and (work / "f0.py").read_text() == "changed\n"
@@ -340,6 +354,7 @@ def test_a_session_from_before_the_shared_store_keeps_its_own(tmp_path):
     assert snaps.git_dir == old / "snapshots.git"
     assert snaps.checkpoint("old style")
     (work / "a.txt").write_text("a2")
+    finish_turn(snaps)
     snaps.undo()
     assert (work / "a.txt").read_text() == "a1"
 
@@ -589,10 +604,13 @@ def test_undo_without_a_recorded_turn_end_and_a_single_file_revert_keep_formerly
     (work / ".env").write_text("KEY=1\n")
     commit = snaps.checkpoint("change the rules")
     assert commit
+    snaps._save([{"commit": commit, "label": "legacy"}])
     (work / ".gitignore").write_text("")
     snaps.restore_paths(commit, [".env"])
     assert (work / ".env").read_text() == "KEY=1\n"
+    (work / "new").touch()
     snaps.undo()
+    assert not (work / "new").exists()
     assert (work / ".gitignore").read_text() == ".env\n" and (work / ".env").read_text() == "KEY=1\n"
 
 
@@ -678,7 +696,7 @@ def test_warm_index_is_shared_but_only_send_decides_what_undo_restores(tmp_path)
     (work / "note").write_text("draft")
     (work / "local").write_text("before ignore")
     (work / "gone").write_text("gone")
-    (work / "small").write_bytes(b"x" * 1_100_000)
+    (work / "small").write_bytes(b"x" * (snapshots.MAX_FILE_BYTES + 1))
     (work / "large").write_text("temporary")
     git(work, "add", "note")
     original = (work / ".git" / "index").read_bytes()
@@ -695,7 +713,7 @@ def test_warm_index_is_shared_but_only_send_decides_what_undo_restores(tmp_path)
     assert not snaps._git("rev-parse", "--verify", "-q", "HEAD", check=False)
     assert (work / ".git" / "index").read_bytes() == original
     (work / "small").write_text("now small")
-    (work / "large").write_bytes(b"x" * 1_100_000)
+    (work / "large").write_bytes(b"x" * (snapshots.MAX_FILE_BYTES + 1))
     (work / "note").write_text("typed before sending")
     (work / "gone").unlink()
     (work / "extra").write_text("new")
@@ -707,6 +725,7 @@ def test_warm_index_is_shared_but_only_send_decides_what_undo_restores(tmp_path)
     assert set(paths) == {"note", "extra", ".gitignore", "small"}
     (work / "note").write_text("model edit")
     (work / "local").write_text("ignored")
+    finish_turn(snaps)
     snaps.undo()
     assert (work / "note").read_text() == "typed before sending"
     assert (work / "local").read_text() == "ignored" and not (work / "gone").exists()
@@ -742,3 +761,34 @@ def test_new_terminal_session_warms_before_the_first_message(tmp_path):
         assert not drv.app.snaps.entries() and not drv.app.messages()
     finally:
         drv.quit()
+
+
+def test_undo_reports_snapshot_check_error_without_dropping_checkpoint():
+    from typing import Any
+
+    from fhl.ui import Interactive
+
+    class BrokenSnapshots:
+        disabled = None
+        overwritten = None
+
+        def __init__(self):
+            self.dropped = []
+
+        def entries(self):
+            return [{"commit": "deadbeef", "label": "last turn"}]
+
+        def changes_since(self, commit):
+            raise SnapshotError("bad object deadbeef")
+
+        def drop(self, commit):
+            self.dropped.append(commit)
+
+    said = []
+    interface: Any = object.__new__(Interactive)
+    interface._wait_snapshot = lambda: None
+    interface.snaps = BrokenSnapshots()
+    interface.say = lambda msg, style="": said.append((msg, style))
+    interface.undo()
+    assert said == [("The files could not be checked: bad object deadbeef", "err")]
+    assert interface.snaps.dropped == []

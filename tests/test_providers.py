@@ -1102,3 +1102,77 @@ def test_a_tool_result_that_is_already_a_string_goes_out_unchanged():
         tools=[],
     )
     assert [m for m in chat.body(agent)["messages"] if m["role"] == "tool"] == items
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "model_context_window_exceeded"])
+def test_anthropic_only_continues_an_output_limit(tmp_path, monkeypatch, stop):
+    first = [text("unfinished")]
+    if stop != "max_tokens":
+        first.append(tool_use("bash", 7, command="touch should-not-run"))
+    srv = FakeAnthropic([(first, stop), [text("continued")]])
+    try:
+        h = anthropic_session(tmp_path, srv.url, monkeypatch, context_window=200000)
+        a = load_runtime(h).Agent(h)
+        a.start()
+        status, answer = a.submit("start")
+    finally:
+        srv.close()
+    if stop == "max_tokens":
+        assert (status, answer) == ("replied", "continued")
+        assert len(srv.requests) == 2 and "unfinished" in str(srv.requests[-1]["messages"])
+    else:
+        assert not (tmp_path / "work" / "should-not-run").exists()
+        assert status == "context_full" and "200,000" in answer
+        assert len(srv.requests) == meta(h)["model_calls"] == 1
+        assert meta(h)["tool_calls"] == 0 and meta(h)["output_tokens"] > 0
+        assert transcript(h) == srv.requests[0]["messages"]
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize("router_fee", [0, 0.00001])
+def test_openrouter_byok_spend_counts_toward_the_session_limit(tmp_path, stream, router_fee):
+    usage = {
+        "prompt_tokens": 10,
+        "completion_tokens": 2,
+        "cost": router_fee,
+        "is_byok": True,
+        "cost_details": {"upstream_inference_cost": 0.00007},
+    }
+    answer = {"content": "done"}
+    srv = FakeChat([answer if stream else ("json", answer)], usage=usage)
+    try:
+        h = chat_session(tmp_path, srv.url, model="anthropic/claude-sonnet-5.5", stream=stream, max_cost_usd=0.00006)
+        agent = load_runtime(h).Agent(h)
+        agent.start()
+        assert agent.submit("first")[0] == "replied"
+        assert agent.submit("second")[0] == "stopped_max_cost"
+    finally:
+        srv.close()
+    assert len(srv.requests) == 1
+    assert meta(h)["cost_known"] is True
+    assert meta(h)["cost_usd"] == pytest.approx(0.00007 + router_fee)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "reason", ["context_length_exceeded", "context_window_exceeded", "model_context_window_exceeded"]
+)
+def test_chat_context_stop_cannot_execute_calls(tmp_path, stream, reason):
+    import io
+
+    h = chat_session(tmp_path, "http://127.0.0.1:1", max_turns=1)
+    agent = load_runtime(h).Agent(h)
+    agent.start()
+    msg = {
+        "tool_calls": [
+            {"id": "one", "function": {"name": "bash", "arguments": json.dumps({"command": "touch unexpected"})}}
+        ]
+    }
+    data = {"choices": [{"finish_reason": reason, "delta" if stream else "message": msg}]}
+    if stream:
+        resp = agent.provider.read_stream(io.BytesIO(f"data: {json.dumps(data)}\n\ndata: [DONE]\n\n".encode()), agent)
+    else:
+        resp = agent.provider.from_json(data)
+    agent.call_model = lambda: resp
+    assert agent.submit("start")[0] == "context_full"
+    assert agent.meta["tool_calls"] == 0 and not (tmp_path / "work" / "unexpected").exists()
