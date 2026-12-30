@@ -1798,7 +1798,6 @@ class Interactive:
         self.prefill = ""
         self.model_cache: dict[tuple[Any, Any], list[str]] = {}
         self.resumed = False
-        self.context_estimate: tuple[float, Any] | None = None
         self.hold_lock = threading.RLock()
         self.held: list[tuple[str, dict[str, Any]]] | None = None  # events printed after the stage's line
         self.stage_closed = threading.Event()
@@ -1860,15 +1859,12 @@ class Interactive:
         self.renderer(kind, data)
 
     def context_edited(self, data: dict[str, Any], play: bool = True) -> bool:
-        """Until the next request reports real usage, the bar shows the runtime's token estimate of the edited
-        context (not its byte size: an image is hundreds of KB of base64 but only a couple thousand tokens). When the
-        move is big enough to see it plays on the stage, and the stage's last line goes to the scrollback when it
-        closes, with whatever the model printed meanwhile after it (True)."""
-        before, window, t1 = self.context_level(), self.agent.cfg.get("context_window"), data.get("tokens_after_est")
-        if before is None or not window or t1 is None:
+        """Animate from the pre-edit count: the agent already holds the new estimate when it notifies us."""
+        window = self.agent.cfg.get("context_window")
+        t0, t1 = data.get("tokens_before"), data.get("tokens_after_est")
+        if not window or t0 is None or t1 is None:
             return False
-        after = min(1.0, t1 / window)
-        self.context_estimate = (after, self.agent.meta.get("last_context_tokens"))
+        before, after = min(1.0, t0 / window), min(1.0, t1 / window)
         if not play or not self.prompt or data.get("viewed") or abs(after - before) <= 0.005:
             return False
         self.held = []
@@ -1987,8 +1983,10 @@ class Interactive:
         return self.renderer.p
 
     def context_level(self) -> float | None:
-        if self.context_estimate and self.context_estimate[1] == self.agent.meta.get("last_context_tokens"):
-            return self.context_estimate[0]
+        estimate = self.agent.context_est
+        if estimate is not None:
+            window = self.agent.cfg.get("context_window")
+            return min(1.0, estimate / window) if window else None
         return context_share(self.agent)
 
     def footer_parts(self) -> tuple[str, float | None, str]:
@@ -2923,7 +2921,7 @@ class Interactive:
             self.agent.save_meta()
             self.save_messages(records[: max(pick - offset, 0)])
             self.fresh = self.fresh or cut == 0
-            self.context_estimate = None
+            self.agent.context_est = None
             if "code" not in what and changes:
                 self.agent.notes.append(
                     "[harness] the user rewound the conversation to before one of their messages; "
@@ -4125,7 +4123,6 @@ class Interactive:
         r.end_group()
         r.in_turn = r.in_reply = False
         r.last_output = None
-        self.context_estimate = None
         if self.logc is not None:
             self.logc.clear()
             r.printed, r.last_kind = False, None

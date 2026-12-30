@@ -286,8 +286,6 @@ def test_ui_renderer_retry_command_detail_and_events(tmp_path, monkeypatch):
 def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
     obj: Any = object.__new__(ui.Interactive)
     obj.agent = SimpleNamespace(cfg={"context_window": 1000}, meta={"last_context_tokens": 0})
-    obj.context_estimate = None
-    obj.context_level = lambda: 0.1
     obj.held = None
     obj.hold_lock = __import__("threading").RLock()
     obj.stage_closed = __import__("threading").Event()
@@ -311,11 +309,14 @@ def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
 
     obj.prompt = Prompt()
     obj.flash = lambda text: played.append(("flash", text))
-    assert obj.context_edited({"tokens_after_est": 300}, play=False) is False
-    assert obj.context_estimate == (0.3, 0)
-    assert obj.context_edited({"tokens_after_est": 100, "before": 3, "after": 1}, play=True) is False
+    assert obj.context_edited({"tokens_before": 100, "tokens_after_est": 300}, play=False) is False
+    assert (
+        obj.context_edited({"tokens_before": 100, "tokens_after_est": 100, "before": 3, "after": 1}, play=True) is False
+    )
     obj.held = None
-    assert obj.context_edited({"tokens_after_est": 900, "before": 5, "after": 1}, play=True) is True
+    assert (
+        obj.context_edited({"tokens_before": 100, "tokens_after_est": 900, "before": 5, "after": 1}, play=True) is True
+    )
     assert played and played[0][0] == 0.1
     obj.stage_closed.set()
     obj.wait_stage(cut=True)

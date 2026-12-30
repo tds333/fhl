@@ -110,6 +110,7 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
         "tokens_before": 7_800,
         "tokens_after_est": 1_560,
     }
+    app.agent.context_est = edit["tokens_after_est"]
     app.observe("transcript_edit", edit)
     assert len(played) == 1 and played[0][0] == 0.78 and abs(played[0][1] - 0.156) < 1e-9
     assert played[0][2] == "7.8K → ≈1.6K tokens (-80%)"
@@ -121,8 +122,36 @@ def test_a_context_edit_plays_the_slam_and_the_bar_shows_the_estimate(tmp_path):
     assert printed == ["transcript_edit", "stream"] and app.held is None
     head, level, _tail = app.footer_parts()
     assert level is not None and head == "deepseek-v4.1-flash · high" and abs(level - 0.156) < 1e-9
-    app.agent.meta["last_context_tokens"] = 2_000  # the next request's real usage
+    app.agent.account({"usage": {"input_tokens": 2_000}})
     assert app.context_level() == 0.2
+
+
+@pytest.mark.parametrize(
+    "event,window", [("transcript_edit", 10_000), ("transcript_edit", None), ("compaction", 10_000)]
+)
+def test_footer_rescales_estimate_on_model_switch(tmp_path, monkeypatch, event, window):
+    app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput())
+    app.agent.cfg.update(context_window=window, model_options={"larger": {"context_window": 20_000}})
+    monkeypatch.setattr(app, "models", lambda: ["larger"])
+    monkeypatch.setattr(ui.fhl_config, "save_session_setting", lambda *args: None)
+    monkeypatch.setattr(type(app.renderer), "__call__", lambda *args: None)
+    app.agent.meta["last_context_tokens"] = 8_000
+    app.agent.context_est = 2_000  # The runtime sets this before notifying the UI.
+    if event == "transcript_edit":
+        app.observe(event, {"tokens_before": 8_000, "tokens_after_est": 2_000})
+    else:
+        app.observe(event, {"estimated_tokens_after": 2_000})
+    assert app.footer_parts()[1] == (0.2 if window else None)
+
+    app.command("/model larger")
+    assert app.footer_parts()[1] == 0.1
+    app.agent.cfg["context_window"] = 1_000
+    assert app.footer_parts()[1] == 1.0
+    app.agent.cfg["context_window"] = None
+    assert app.footer_parts()[1] is None
+    app.agent.cfg["context_window"] = 20_000
+    app.agent.account({"usage": {"input_tokens": 8_000}})
+    assert app.footer_parts()[1] == 0.4
 
 
 def test_a_context_edit_that_adds_images_moves_the_bar_by_tokens_not_bytes(tmp_path):
@@ -144,6 +173,7 @@ def test_a_context_edit_that_adds_images_moves_the_bar_by_tokens_not_bytes(tmp_p
             },
         )(),
     )
+    app.agent.context_est = 8_280
     app.observe(
         "transcript_edit",
         {
@@ -194,6 +224,7 @@ def test_a_model_viewing_images_shows_a_view_line_not_the_context_edit_stage(tmp
         "viewed": [{"kb": 420, "w": 1400, "h": 954}, {"kb": 400, "w": 1400, "h": 954}],
     }
     app.renderer.c.print = lambda *a, **k: printed.append("".join(str(x) for x in a))
+    app.agent.context_est = edit["tokens_after_est"]
     app.observe("transcript_edit", edit)
     assert played == []  # a big move, but no stage
     assert app.context_level() == pytest.approx(0.22)  # the bar still follows

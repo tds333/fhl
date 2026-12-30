@@ -327,7 +327,6 @@ def test_interactive_observe_context_theme_activity_and_paste(tmp_path, monkeypa
     obj.observe("retry", {})
     assert obj._said == ""
 
-    obj.context_level = lambda: 0.1
     obj.agent.cfg = {"context_window": None}
     assert obj.context_edited({"tokens_after_est": 10}) is False
 
@@ -900,7 +899,6 @@ def test_interactive_credentials_command_copy_start_over_fork_adopt(tmp_path, mo
 
     # start_over with a full-screen log.
     obj2: Any = object.__new__(ui.Interactive)
-    obj2.context_estimate = None
     obj2.resumed = False
     obj2.logc = SimpleNamespace(clear=lambda: None)
     obj2.renderer = SimpleNamespace(
@@ -1042,7 +1040,6 @@ def _rewind_obj(tmp_path, monkeypatch, *, shown, records, items, snaps, answers,
     obj.overwrite_ok = lambda exc: overwrite_ok
     obj.prefill = ""
     obj.fresh = False
-    obj.context_estimate = None
     calls = []
     monkeypatch.setattr(ui.export, "timeline", lambda d: shown)
     return obj, said, calls, redraw
