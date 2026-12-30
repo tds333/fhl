@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - 2026-12-30
+
+### Added
+
+- `--trust` loads project instructions and skills for a new interactive or `fhl run` session without saving folder trust.
 
 ### Changed
 
@@ -9,6 +13,11 @@
 - **Breaking:** Interactive startup no longer accepts `--api-format`, `--api-base` or `--api-key-env`.
   Use `fhl login` to save a connection, then select it with `--provider`. `fhl run` still accepts the API flags.
 - **Breaking:** Use `--fork` instead of the removed `--fork-session` alias.
+- Bundled model metadata was refreshed.
+
+### Fixed
+
+- `/status` shows the credentials in use and reports the active account correctly after switching connections.
 
 ## 0.11.0 - 2026-12-28
 
