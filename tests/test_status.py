@@ -64,3 +64,39 @@ def test_status_falls_back_to_the_service_or_host_without_a_profile(capsys):
     assert "Default connection: OpenCode Zen" in status(capsys)
     fhl_config.write_settings({"api_format": providers.CHAT, "api_base": "https://localhost:9000/v1", "model": "local"})
     assert "Default connection: localhost:9000" in status(capsys)
+
+
+def test_status_counts_gateway_and_connection_key_variables(capsys, monkeypatch):
+    monkeypatch.setenv("GW_KEY", "gw-secret")
+    fhl_config.write_settings(
+        {
+            "gateway": {"api_base": "https://gw.example/v1", "api_key_env": "GW_KEY"},
+            "model": "m",
+            "connections": {
+                "broken": [],
+                "odd": {"name": "Odd", "config": {"gateway": ["x"]}},
+                "unknown": {"name": "Unknown", "config": {"api_format": "no-such-format"}},
+            },
+        }
+    )
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "API key GW_KEY: environment" in out
+
+    fhl_config.write_settings(
+        {
+            "connections": {
+                "work": {
+                    "name": "Work",
+                    "config": {
+                        "api_format": providers.CHAT,
+                        "api_base": "https://w.example/v1",
+                        "api_key_env": "WORK_KEY",
+                    },
+                }
+            }
+        }
+    )
+    monkeypatch.setenv("WORK_KEY", "work-secret")
+    assert cli.main(["status"]) == 0
+    assert "API key WORK_KEY: environment" in capsys.readouterr().out

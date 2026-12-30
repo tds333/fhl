@@ -725,7 +725,7 @@ def copy_to_clipboard(text: str, output: Any) -> None:
                 subprocess.run(cmd, input=text.encode(), timeout=2, check=True)
                 return
             except OSError, subprocess.SubprocessError:
-                break
+                continue
     output.write_raw("\x1b]52;c;" + base64.b64encode(text.encode()).decode() + "\x07")
     output.flush()
 
@@ -1216,6 +1216,10 @@ class InputArea:
             if not after or after.isalnum() or after == "_":
                 self.buffer.insert_text(" ")
         self.menu_closed = not insert.endswith("/")
+        if kind == "shell" and insert.endswith("/"):
+            self.menu, self.menu_at = self._suggest(self.buffer.document.text_before_cursor), 0
+            if not self.menu:
+                self.menu_kind, self.menu_span = "", 0
         return insert
 
     def _submit(self) -> None:
@@ -1766,6 +1770,8 @@ def wrap(text: str, width: int) -> list[str]:
         while get_cwidth(word) > width:  # a word longer than the line is cut where the line ends
             room = width - get_cwidth(line) - (1 if line else 0)
             head = cells(word, 0, room) if room > 0 else ""
+            while head and get_cwidth(head) > room:
+                head = head[:-1]
             lines.append((line + " " if line and head else line) + head)
             line, word = "", word[len(head) :]
         if line and get_cwidth(line) + 1 + get_cwidth(word) > width:
@@ -1994,6 +2000,9 @@ def select(
     @kb.add("backspace")
     def _(event: Any) -> None:
         state["filter"] = state["filter"][:-1]
+        idx = shown()
+        if idx and state["at"] not in idx:
+            state["at"] = idx[0]
 
     if filterable:
 

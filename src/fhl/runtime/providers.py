@@ -1450,6 +1450,7 @@ class Chat:
             out = _post(agent, url, headers, body, lambda resp: self.read_stream(resp, agent))
         except HTTPStatusError as exc:
             if exc.status == 400 and "stream_options" in exc.body and body.get("stream_options"):
+                agent._outcome(False, status=exc.status, error=exc.body)
                 agent._no_stream_options = True
                 body = self.body(agent)
                 agent.sending(body, "messages")
@@ -1998,7 +1999,8 @@ class Anthropic:
         url = anthropic.messages_url(str(agent.cfg.get("api_base") or self.api_base))
         params = self.params(agent)
         points = self.cache_points(agent.request_ends, params["messages"])
-        agent.sending(params, "messages", points)
+        body = {**params, "stream": True}
+        agent.sending(body, "messages", points)
         wire = {**params, "messages": mark_cache_points(params["messages"], points)} if points else params
         started = time.monotonic()  # generation time counts against the cache lifetime
 

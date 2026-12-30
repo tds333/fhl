@@ -18,6 +18,7 @@ Standard library only. This client asks for tools and nothing else: a server's o
 elicitation) are answered "not supported".
 """
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -174,6 +175,8 @@ class Stdio:
             self.proc.wait(3)
         except OSError, subprocess.TimeoutExpired:
             self.proc.kill()
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                self.proc.wait(3)
 
 
 class Http:
@@ -241,7 +244,7 @@ class Http:
             )
             with _OPENER.open(req, timeout=self.timeout) as resp:
                 self.session = resp.headers.get("Mcp-Session-Id") or self.session
-                kind = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
+                kind = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                 if kind == "text/event-stream":
                     data: list[str] = []
                     wanted = message.get("id") if "method" in message else None
@@ -565,6 +568,18 @@ class PersistentClient:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
         self.name, self.spec, self.timeout = name, spec, timeout
         self.sock = _socket_path(name, spec)
+        self._proc: Any = None
+
+    def _reap(self) -> None:
+        proc = getattr(self, "_proc", None)
+        if proc is None:
+            return
+        poll = getattr(proc, "poll", None)
+        if callable(poll) and poll() is None:
+            return
+        with contextlib.suppress(AttributeError, OSError):
+            proc.wait()
+        self._proc = None
 
     def _answers(self) -> bool:
         try:
@@ -580,13 +595,16 @@ class PersistentClient:
         if self._answers():
             return
         _unlink_socket(self.sock, socket_id)
+        reap = getattr(self, "_reap", None)
+        if callable(reap):
+            reap()
         # The bundled CLI is a frozen binary that takes fhl's arguments, not Python's -m.
         command = (
             [sys.executable, "mcp", "_daemon", self.name]
             if getattr(sys, "frozen", False)
             else pylaunch.module_command("fhl", "mcp", "_daemon", self.name)
         )
-        subprocess.Popen(
+        self._proc = subprocess.Popen(
             command,
             env=pylaunch.child_env(),
             stdin=subprocess.DEVNULL,
@@ -606,7 +624,7 @@ class PersistentClient:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        pass
+        self._reap()
 
     def tools(self) -> list[dict[str, Any]]:
         return list(_sock_call(self.sock, {"op": "tools", "timeout": self.timeout}, self.timeout).get("tools") or [])

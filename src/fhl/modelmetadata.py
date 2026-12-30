@@ -68,8 +68,8 @@ def _host_and_key(api_base: Any) -> tuple[str, str]:
         port = parsed.port
     except ValueError:
         port = None
-    default = {"http": 80, "https": 443}.get((parsed.scheme or "").lower())
-    return host, f"{host}:{port}" if port is not None and port != default else host
+    defaults = {"http": {80}, "https": {443}}.get((parsed.scheme or "").lower(), {80, 443})
+    return host, f"{host}:{port}" if port is not None and port not in defaults else host
 
 
 def service_key(api_base: Any, *, fallback: str = "") -> str:

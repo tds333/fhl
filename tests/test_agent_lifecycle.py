@@ -274,3 +274,16 @@ def test_load_state_ignores_a_last_good_whose_hash_differs_from_the_accepted_has
     obj.load_state()
     assert obj.items == raw["items"]
     assert obj.transcript_sha == agent.sha((tmp_path / "transcript.json").read_bytes())
+
+
+def test_add_user_context_saves_meta_so_sync_does_not_look_like_an_edit(tmp_path):
+    from fakes import make_session
+
+    h = make_session(tmp_path, "http://127.0.0.1:1")
+    obj = agent.Agent(h)
+    obj.start()
+    obj.save_transcript()
+    obj.save_meta()
+    obj.add_user_context("shared command output")
+    saved = json.loads((h / ".state" / "meta.json").read_text(encoding="utf-8"))
+    assert saved["transcript_sha"] == agent.sha((h / "transcript.json").read_bytes())

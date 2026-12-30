@@ -535,13 +535,30 @@ def cmd_status(args: argparse.Namespace) -> int:
     else:
         print("Not signed in with ChatGPT (`fhl login chatgpt`).")
     saved = store.api_keys()
-    names = sorted({v[2] for v in KEY_SERVICES.values()} | set(saved))
-    found = [(n, "environment" if os.environ.get(n) else "saved") for n in names if os.environ.get(n) or n in saved]
+    settings = fhl_config.load_settings()
+    from fhl import connections
+
+    names = {v[2] for v in KEY_SERVICES.values()} | set(saved)
+    if isinstance(settings.get("api_key_env"), str):
+        names.add(settings["api_key_env"])
+    gw = settings.get("gateway")
+    if isinstance(gw, dict) and isinstance(gw.get("api_key_env"), str):
+        names.add(gw["api_key_env"])
+    profiles = settings.get("connections")
+    if isinstance(profiles, dict):
+        for profile in profiles.values():
+            if isinstance(profile, dict) and isinstance(profile.get("config"), dict):
+                try:
+                    names.update(connections.key_references_for(profile["config"]))
+                except AttributeError, KeyError, TypeError, ValueError:
+                    continue
+    found = [
+        (n, "environment" if os.environ.get(n) else "saved") for n in sorted(names) if os.environ.get(n) or n in saved
+    ]
     for name, where in found:
         print(f"API key {name}: {where}")
     if not found:
         print("No API keys (`fhl login openai`, `fhl login anthropic`, or the environment).")
-    settings = fhl_config.load_settings()
     print(f"Default connection: {new_session_connection(settings)}")
     print(f"Credentials: {store.path}")
     return 0 if signed_in or found else 1
@@ -1480,13 +1497,17 @@ def cmd_gc(args: argparse.Namespace) -> int:
             actions.append(f"  skipped {label}: it is reached through a link or is not under {home}")
             return
         size = 0 if path.is_symlink() else _dir_bytes(path)
+        if dry:
+            freed += size
+            actions.append(f"  would remove {label} ({_fmt_bytes(size)})")
+            return
+        try:
+            safepath.remove(home, path)
+        except (safepath.OutsideRoot, OSError) as exc:
+            actions.append(f"  could not remove {label}: {exc}")
+            return
         freed += size
-        actions.append(f"  {'would remove' if dry else 'removed'} {label} ({_fmt_bytes(size)})")
-        if not dry:
-            try:
-                safepath.remove(home, path)
-            except (safepath.OutsideRoot, OSError) as exc:
-                actions.append(f"  could not remove {label}: {exc}")
+        actions.append(f"  removed {label} ({_fmt_bytes(size)})")
 
     # 1. Trash entries older than --days
     trash = home / "trash"

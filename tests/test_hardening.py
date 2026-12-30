@@ -504,3 +504,12 @@ def test_shell_environment_policy_none_and_invalid_set_entries():
     base = {"PATH": "/usr/bin", "HOME": "/tmp/u"}
     filtered = shellenv.filter_env(base, {"inherit": "none", "set": {"A": 1, "B": None, 3: "x"}})
     assert filtered == {"A": "1"}
+
+
+def test_shell_environment_policy_treats_a_string_pattern_as_one_pattern():
+    base = {"PATH": "/bin", "HOME": "/h", "SECRET_KEY": "x"}
+    filtered = shellenv.filter_env(base, {"exclude": "*KEY*"})
+    assert filtered == {"PATH": "/bin", "HOME": "/h"}
+    filtered = shellenv.filter_env(base, {"include_only": "PATH"})
+    assert filtered == {"PATH": "/bin"}
+    assert shellenv.filter_env(base, {"set": "not-a-map"}) == base

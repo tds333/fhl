@@ -287,3 +287,17 @@ def test_exact_model_metadata_is_not_overwritten_by_aliases():
     exact = modelmetadata.lookup("Aleph-Alpha/Kolibri-1")
     assert exact["max_output_tokens"] == 262144
     assert fhl_config.model_metadata("Aleph-Alpha/Kolibri-1")["max_output_tokens"] == exact["max_output_tokens"]
+
+
+def test_full_name_lowercase_alias_beats_the_bare_alias(monkeypatch):
+    def lookup(name):
+        return (
+            {"max_output_tokens": 1}
+            if name == "hy4-flash"
+            else {"max_output_tokens": 2}
+            if name == "accounts/fireworks/models/hy4-flash"
+            else {}
+        )
+
+    monkeypatch.setattr(modelmetadata, "lookup", lookup)
+    assert fhl_config.model_metadata("Accounts/fireworks/models/hy4-flash")["max_output_tokens"] == 2

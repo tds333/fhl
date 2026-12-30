@@ -85,7 +85,10 @@ def info(d: Path) -> dict[str, Any]:
     if not isinstance(meta, dict):
         meta = {}
     data["turns"] = meta.get("turn", 0)
-    data["updated"] = (d / ".state" / "meta.json").stat().st_mtime if meta else (d / "session.json").stat().st_mtime
+    try:
+        data["updated"] = (d / ".state" / "meta.json").stat().st_mtime if meta else (d / "session.json").stat().st_mtime
+    except OSError:
+        return {}
     # when the person last sent a message: what lists are ordered by, so a session does not move while it works
     try:
         records = json.loads((d / "messages.json").read_text(encoding="utf-8"))
@@ -306,11 +309,22 @@ def _move_to_trash(d: Path) -> Path:
     return target
 
 
-def set_title(d: Path, title: str) -> None:
+def _write_title(d: Path, title: str) -> None:
     path = d / "session.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data["title"] = title
     fhl_config._atomic_write_json(path, data)
+
+
+@contextlib.contextmanager
+def _title_lock(d: Path) -> Generator[None]:
+    with _file_lock(d, "title.lock"):
+        yield
+
+
+def set_title(d: Path, title: str) -> None:
+    with _title_lock(d):
+        _write_title(d, title)
 
 
 TITLE_PROMPT = (
@@ -359,9 +373,15 @@ def auto_title(d: Path) -> str | None:
         except Exception:  # noqa: BLE001  -- a name is a nicety: any failure leaves the session as it was
             return None
     title = clean_title(reply)
-    if not title or calls or json.loads((d / "session.json").read_text(encoding="utf-8")).get("title"):
-        return None  # named by the person meanwhile: theirs stays
-    set_title(d, title)
+    if not title or calls:
+        return None
+    try:
+        with _title_lock(d):
+            if json.loads((d / "session.json").read_text(encoding="utf-8")).get("title"):
+                return None  # named by the person meanwhile: theirs stays
+            _write_title(d, title)
+    except OSError, RuntimeError, ValueError:
+        return None
     return title
 
 
@@ -445,7 +465,8 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
                 raw = Path(str(ev.get("output"))).read_text(encoding="utf-8", errors="replace")
             except OSError, ValueError:
                 pass
-            text = raw.removeprefix(f"$ {bash_command}\n") if bash_command else raw.split("\n", 1)[-1]
+            prefix = f"$ {bash_command}\n" if bash_command else None
+            text = raw[len(prefix) :] if prefix and raw.startswith(prefix) else raw.split("\n", 1)[-1]
             bash_command = ""
             body = text.rstrip("\n").splitlines()
             if len(body) > max_output_lines:

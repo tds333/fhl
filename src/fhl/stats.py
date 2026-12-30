@@ -124,8 +124,10 @@ def codex(since: float, by: dict[str, Totals], root: Path | None = None) -> None
                 model = payload["model"]
             elif ev.get("type") == "event_msg" and payload.get("type") == "token_count" and isinstance(info, dict):
                 calls += 1
-                total = info.get("total_token_usage") or total
-        if total:
+                usage = info.get("total_token_usage")
+                if isinstance(usage, dict) and usage:
+                    total = usage
+        if isinstance(total, dict) and total:
             by.setdefault(f"Codex|{model}", Totals()).add(
                 path.stem,
                 model,

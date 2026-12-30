@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import http.server
 import json
 import os
@@ -168,7 +169,7 @@ def _fetch(
             status, hdrs, raw = resp.status, resp.headers, resp.read()
     except urllib.error.HTTPError as exc:
         status, hdrs, raw = exc.code, exc.headers, exc.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
         raise OAuthError(f"could not reach {url} ({getattr(exc, 'reason', exc)})") from None
     try:
         parsed = json.loads(raw.decode("utf-8", "replace"))

@@ -222,3 +222,17 @@ def test_hook_timeout_handles_a_missing_group_and_unresponsive_wait(monkeypatch)
     with pytest.raises(subprocess.TimeoutExpired):
         hooks._run_shell_json("x", {}, 1)
     assert proc.killed
+
+
+def test_attach_captures_specs_for_later_lifecycle_events(tmp_path, monkeypatch):
+    fhl_config.save_setting(
+        "hooks",
+        {
+            "post_turn": [{"command": "after"}],
+            "on_session_end": [{"command": "bye"}],
+        },
+    )
+    agent = SimpleNamespace()
+    hooks.attach(agent, tmp_path / "session-id", tmp_path)
+    assert agent.hook_specs["post_turn"] == [{"command": "after", "timeout_s": 15.0}]
+    assert agent.hook_specs["on_session_end"] == [{"command": "bye", "timeout_s": 15.0}]

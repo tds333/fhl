@@ -307,3 +307,21 @@ def test_codex_and_claude_stats_skip_non_object_jsonl_lines(tmp_path):
     stats.codex(0, by, root=codex_root)
     stats.claude_code(0, by, root=claude_root)
     assert by == {}
+
+
+def test_codex_stats_ignore_a_non_object_total_token_usage(tmp_path):
+    root = tmp_path / "codex"
+    root.mkdir()
+    (root / "rollout-1.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "event_msg",
+                "payload": {"type": "token_count", "info": {"total_token_usage": "bad"}},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    by = {}
+    stats.codex(0, by, root=root)
+    assert by == {}

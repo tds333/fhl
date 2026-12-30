@@ -1025,12 +1025,17 @@ def model_name(model: str, *, api_base: Any = None, cache: dict[str, Any] | None
 
 def model_metadata(model: str, *, api_base: Any = None, cache: dict[str, Any] | None = None) -> dict[str, Any]:
     root = _cache_root(cache)
-    names = _lookup_names(model)
+    raw = str(model or "")
+    plain = raw.split("@", 1)[0]
+    bm = base_model(raw)
+    bare = plain.rsplit("/", 1)[-1].split(":", 1)[0]
+    names = [n for n in dict.fromkeys((bare.lower(), bare, bm.lower(), bm, plain.lower(), plain, raw)) if n]
     metadata: dict[str, Any] = {}
-    for name in reversed(names):
+    for name in names:
         metadata.update(modelmetadata.lookup(name))
+    lookup_names = list(reversed(names))
     for table in reversed(_service_layers(root)):
-        metadata.update(modelmetadata.clean(modelmetadata.service_lookup(table, api_base, names)))
+        metadata.update(modelmetadata.clean(modelmetadata.service_lookup(table, api_base, lookup_names)))
     window = context_window(model, api_base=api_base, cache=root)
     if window:
         metadata["context_window"] = window

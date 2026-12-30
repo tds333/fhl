@@ -6,14 +6,20 @@ carried.
 """
 
 import base64
+import contextlib
 import html
 import json
 import re
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover  (Windows: image numbering is not serialized across processes)
+    fcntl = None  # type: ignore[assignment]
 
 from fhl import session
 from fhl.runtime import sessionconfig
@@ -80,10 +86,13 @@ def _known_calls(d: Path) -> dict[str, Any]:
     except OSError, ValueError:
         return {}
     out: dict[str, Any] = {}
-    for it in (data.get("items") if isinstance(data, dict) else data) or []:
+    items = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return out
+    for it in items:
         if isinstance(it, dict) and it.get("role") == "assistant" and isinstance(it.get("content"), list):
             text = "".join(str(c.get("text") or "") for c in it["content"] if isinstance(c, dict))
-            if len(text) > OLD_TEXT_CUT:
+            if len(text) >= OLD_TEXT_CUT:
                 out["text:" + text[:OLD_TEXT_CUT]] = text
         if isinstance(it, dict) and isinstance(it.get("arguments"), str):
             try:
@@ -250,21 +259,37 @@ def stored_images(d: Path) -> list[Path]:
     return sorted(folder.iterdir()) if folder.is_dir() else []
 
 
+@contextlib.contextmanager
+def _images_lock(d: Path) -> Generator[None]:
+    if fcntl is None:
+        yield
+        return
+    lock = d / ".state" / "images.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
 def store_image(d: Path, data: bytes) -> Path:
     folder = d / "images"
     folder.mkdir(parents=True, exist_ok=True)
     ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}.get(
         image_mime(data), ".bin"
     )
-    number = max((int(p.stem) for p in folder.iterdir() if p.stem.isdecimal()), default=0) + 1
-    while True:
-        path = folder / f"{number:04d}{ext}"
-        try:
-            with path.open("xb") as stream:
-                stream.write(data)
-            return path
-        except FileExistsError:  # another writer may have chosen this number meanwhile
-            number += 1
+    with _images_lock(d):
+        number = max((int(p.stem) for p in folder.iterdir() if p.stem.isdecimal()), default=0) + 1
+        while True:
+            path = folder / f"{number:04d}{ext}"
+            try:
+                with path.open("xb") as stream:
+                    stream.write(data)
+                return path
+            except FileExistsError:  # another writer may have chosen this number meanwhile
+                number += 1
 
 
 # ---- HTML -------------------------------------------------------------------------------------------------------- #

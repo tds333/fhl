@@ -1549,3 +1549,18 @@ def test_cmd_check_sign_in_respects_configured_auth_and_key(monkeypatch, tmp_pat
     assert ("Sign in with ChatGPT" in captured.out) is chatgpt
     if not chatgpt:
         assert "no key" in captured.err
+
+
+def test_cmd_gc_does_not_count_a_failed_removal_as_freed(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "data"
+    old = home / "trash" / "old-item"
+    old.mkdir(parents=True)
+    (old / "f").write_bytes(b"x" * 100)
+    t = time.time() - 5 * 86400
+    os.utime(old, (t, t))
+    monkeypatch.setattr(cli.auth, "data_home", lambda: home)
+    monkeypatch.setattr(session, "sessions_dir", lambda: home / "sessions")
+    monkeypatch.setattr(cli.safepath, "remove", lambda root, path: (_ for _ in ()).throw(PermissionError("denied")))
+    assert cli.cmd_gc(ns(dry_run=False, days=0)) == 0
+    out = capsys.readouterr().out
+    assert "Freed 0 B" in out and "100 B" not in out.splitlines()[-1]

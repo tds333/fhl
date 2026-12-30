@@ -695,3 +695,63 @@ def test_ask_distinguishes_an_empty_enter_from_cancel():
     with create_pipe_input() as inp:
         inp.send_text("\x1b")
         assert tui.ask("Ask", style=style.pt_style(style.PALETTES["dark"]), input=inp, output=DummyOutput()) is None
+
+
+def test_select_backspace_clamps_the_selection_to_the_shown_rows():
+    with create_pipe_input() as inp:
+        inp.send_text("z\x7f\x12")
+        result = tui.select(
+            "Pick",
+            [("one", ""), ("two", "")],
+            style=style.pt_style(DARK),
+            input=inp,
+            output=DummyOutput(),
+            typed=("Use {}", "extra"),
+            actions={"c-r": "act"},
+            keys="ctrl-r act",
+        )
+    assert result == ("act", 0)
+
+
+def test_copy_to_clipboard_tries_later_commands_after_a_failure(monkeypatch):
+    ran = []
+
+    def run(cmd, **kwargs):
+        ran.append(cmd)
+        if cmd == ["wl-copy"]:
+            raise OSError("no display")
+        return SimpleNamespace(returncode=0)
+
+    import shutil
+    import subprocess
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/" + name if name in ("wl-copy", "xclip") else None)
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    out = SimpleNamespace(write_raw=lambda data: None, flush=lambda: None)
+    tui.copy_to_clipboard("hello", out)
+    assert ran == [["wl-copy"], ["xclip", "-selection", "clipboard"]]
+
+
+def test_wrap_keeps_wide_characters_within_the_width():
+    assert tui.wrap("测试测试", 5) == ["测试", "测试"]
+    assert all(tui.get_cwidth(line) <= 5 for line in tui.wrap("测试测试", 5))
+
+
+def test_accepting_a_shell_folder_keeps_the_folder_menu_open(monkeypatch):
+    area = make_area()
+    area.buffer.text = "!cd sr"
+    area.buffer.cursor_position = len(area.buffer.text)
+    area.menu = [("src/", "src/", "folder")]
+    area.menu_at = 0
+    area.menu_kind = "shell"
+    area.menu_span = 2
+    area.menu_closed = True
+    suggested = []
+    monkeypatch.setattr(
+        area, "_suggest", lambda before, **k: suggested.append(before) or [("src/app.py", "app.py", "")]
+    )
+    area._accept_menu()
+    assert suggested == ["!cd src/"]
+    assert area.menu == [("src/app.py", "app.py", "")]
+    assert area.menu_visible()

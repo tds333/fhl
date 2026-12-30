@@ -98,3 +98,15 @@ def test_the_acp_command_is_not_listed_and_falls_back_to_a_message(capsys, monke
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
     assert cli.main(["acp"]) == 2
     assert "needs a terminal" in capsys.readouterr().err
+
+
+def test_unknown_leading_slash_word_still_expands_inline_skills(tmp_path, monkeypatch):
+    from fhl import commands
+
+    monkeypatch.setattr(
+        commands,
+        "available",
+        lambda *a, **k: [{"name": "deploy", "description": "d", "kind": "skill", "path": "/skills/deploy/SKILL.md"}],
+    )
+    expanded = commands.expand(tmp_path, "/tmp thing /deploy")
+    assert expanded is not None and "/tmp thing /deploy" in expanded and "/skills/deploy/SKILL.md" in expanded

@@ -28,6 +28,7 @@ Nothing here is shown to the model; the record only grows (resumed sessions cont
 import hashlib
 import json
 import time
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -75,8 +76,12 @@ class Trace:
         if self.blobs.exists():
             with open(self.blobs, encoding="utf-8") as f:
                 for line in f:
-                    if line.startswith('{"h":"'):
-                        self.seen.add(line[6:70])
+                    if not line.startswith('{"h":"'):
+                        continue
+                    try:
+                        self.seen.add(json.loads(line)["h"])
+                    except ValueError, TypeError, KeyError:
+                        continue
         for rec in _lines(self.requests):
             if rec.get("kind") == "request":
                 self.n, self.last = rec["n"], self.last[: rec["keep"]] + rec["add"]
@@ -85,8 +90,13 @@ class Trace:
         text = _json(value)
         h = _sha(text)
         if h not in self.seen:
-            with open(self.blobs, "a", encoding="utf-8") as f:
-                f.write(f'{{"h":"{h}","v":{text}}}\n')
+            with open(self.blobs, "a+b") as f:
+                f.seek(0, 2)
+                if f.tell():
+                    f.seek(-1, 2)
+                    if f.read(1) != b"\n":
+                        f.write(b"\n")  # a crash-truncated line has no newline yet
+                f.write(f'{{"h":"{h}","v":{text}}}\n'.encode())
             self.seen.add(h)
         return h
 
@@ -120,8 +130,10 @@ class Trace:
         return self.n
 
     def response(self, n: int, ok: bool, **fields: Any) -> None:
-        if isinstance(fields.get("output"), list):
-            fields["output"] = [self.put(it) for it in fields["output"]]
+        output = fields.get("output")
+        if isinstance(output, (list, dict)):
+            values = output if isinstance(output, list) else [output]
+            fields["output"] = [self.put(it) for it in values]
         self._write({"n": n, "kind": "response", "ts": round(time.time(), 3), "ok": ok, **fields})
 
     def note(self, n: int | None, kind: str, **fields: Any) -> None:
@@ -131,15 +143,27 @@ class Trace:
     def edit(self, turn: int, when: str, old: list[dict[str, Any]], new: list[dict[str, Any]]) -> None:
         """A context edit: the items before it (`old`, without this turn's tail) and after it (`new`)."""
         before, after = [self.put(it) for it in old], [self.put(it) for it in new]
-        in_before, in_after = set(before), set(after)
+        after_counts, before_counts = Counter(after), Counter(before)
+        removed = []
+        for h in before:
+            if after_counts[h]:
+                after_counts[h] -= 1
+            else:
+                removed.append(h)
+        added = []
+        for h in after:
+            if before_counts[h]:
+                before_counts[h] -= 1
+            else:
+                added.append(h)
         self._write(
             {
                 "kind": "edit",
                 "ts": round(time.time(), 3),
                 "turn": turn,
                 "when": when,
-                "removed": [h for h in before if h not in in_after],
-                "added": [h for h in after if h not in in_before],
+                "removed": removed,
+                "added": added,
                 "after": after,
             }
         )

@@ -115,8 +115,18 @@ def test_switch_api_rejects_unconvertible_and_closes_the_old_provider(tmp_path, 
     obj.journal = lambda *a, **k: None
     obj.save_transcript = lambda: None
     obj.save_meta = lambda: None
+    ws_closed = []
+
+    class WS:
+        def close(self):
+            ws_closed.append(True)
+
+    obj._ws_off, obj._no_stream_options = True, True
+    obj._ws_conn = ("url", {}, WS(), 0.0)
     obj.switch_api("new-model", "new")
     assert closed == [True] and obj.cfg["model"] == "new-model"
+    assert obj._ws_off is False and obj._no_stream_options is False
+    assert obj._ws_conn is None and ws_closed == [True]
 
 
 def test_save_transcript_without_provider_and_recover_turn_nonmatching_outputs(tmp_path):

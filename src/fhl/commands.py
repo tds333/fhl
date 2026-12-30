@@ -51,7 +51,7 @@ def expand(
     commands = available(cwd, project, taken, cfg)
     command = next((c for c in commands if c["name"] == name), None)
     if command is None:
-        return None
+        return expand_inline(cwd, text, project, taken, cfg)
     return _with_skills(args, inline_names(text.strip()), commands, leading=name)
 
 

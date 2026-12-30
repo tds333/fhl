@@ -255,10 +255,11 @@ class _Store:
             self._permanent_disabled = True
 
     def _clear_stale_index_lock(self) -> None:
-        try:
-            (self.git_dir / "index.lock").unlink(missing_ok=True)
-        except OSError:
-            pass
+        for name in ("index.lock", "warm-index.lock"):
+            try:
+                (self.git_dir / name).unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @contextlib.contextmanager
     def _locked(self, *, blocking: bool = True, cleanup: bool = True) -> Any:
@@ -493,10 +494,13 @@ class _Store:
             raise SnapshotLimit("Changes exceed the file snapshot budget. No partial checkpoint was saved.")
         # Bounded read, not copyfile: a background writer can append between lstat and open, or during read.
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        with os.fdopen(os.open(source, flags), "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return None
-            data = stream.read(info.st_size + 1)
+        try:
+            with os.fdopen(os.open(source, flags), "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    return None
+                data = stream.read(info.st_size + 1)
+        except OSError:
+            return None
         if len(data) != info.st_size:
             return None
         target.parent.mkdir(parents=True, exist_ok=True)

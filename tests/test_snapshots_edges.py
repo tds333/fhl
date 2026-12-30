@@ -404,3 +404,19 @@ def test_workdir_rejects_a_malformed_recorded_session(tmp_path):
     (folder / "session.json").write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="unknown original working directory"):
         snapshot_gc._workdir(folder)
+
+
+def test_warm_index_lock_is_cleared_as_stale(tmp_path):
+    snap = make_snap(tmp_path)
+    (snap.git_dir / "warm-index.lock").write_text("", encoding="utf-8")
+    snap._clear_stale_index_lock()
+    assert not (snap.git_dir / "warm-index.lock").exists()
+
+
+def test_copy_bounded_skips_a_file_that_vanished(tmp_path):
+    snap = make_snap(tmp_path)
+    source = snap.workdir / "vanished"
+    source.write_text("hi", encoding="utf-8")
+    info = source.stat()
+    source.unlink()
+    assert snap._copy_bounded(source, snap.git_dir / "out", info, 100) is None

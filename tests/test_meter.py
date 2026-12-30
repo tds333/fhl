@@ -282,3 +282,9 @@ def test_stage_fits_a_bar_longer_than_the_terminal():
     for width in (4, 8, 10):
         rows = meter.stage(s, width, P, (12, 12), now=now)
         assert len(rows) == meter.STAGE_ROWS and all(len(row) == width for row in rows)
+
+
+def test_slam_percentage_never_exceeds_100():
+    slam = meter.Slam(1.0, 0.99, start=0.0)
+    peak = max(slam.edge(f) for f in range(300))
+    assert peak <= 100.0

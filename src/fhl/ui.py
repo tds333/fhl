@@ -827,12 +827,17 @@ class Renderer:
 
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                first = f.readline(LINE_CHARS)
-                if first.startswith("$ "):
-                    if not first.endswith("\n"):  # the header line is not complete yet, or is a long command
-                        drain(f, lambda _text: None)
+                command = str(self.tool[1].get("command", "")) if self.tool and self.tool[0] == "bash" else None
+                if command is not None:
+                    if f.read(len(f"$ {command}\n")) != f"$ {command}\n":
+                        return [], 0
                 else:
-                    f.seek(0)
+                    first = f.readline(LINE_CHARS)
+                    if first.startswith("$ "):
+                        if not first.endswith("\n"):  # the header line is not complete yet, or is a long command
+                            drain(f, lambda _text: None)
+                    else:
+                        f.seek(0)
                 lines: list[str] = []
                 while len(lines) < limit:
                     line = f.readline(LINE_CHARS)
@@ -992,6 +997,7 @@ class Renderer:
         """A model call is tried again. What the failed attempt had already streamed comes off the screen (the
         retry streams the whole reply again); on the full screen the activity line says why, elsewhere a line."""
         self.spinner.stop()
+        self.phase, self.phase_t0 = "thinking", time.time()
         streamed = self.partial or self.md or self.open
         self.partial, self.open, self.md, self.fence = "", None, [], False
         self.summary, self.summary_shown, self.title = "", 0, None
@@ -1290,7 +1296,7 @@ class Renderer:
             body, ok, status = bash_parts(result)
             self.last_output = (
                 Deferred(lambda: self.header(name, args, Text(status, style="dim" if ok else "err"))),
-                result,
+                body,
             )
             if g.printed:
                 if running and g.details:
@@ -1312,7 +1318,7 @@ class Renderer:
                 self.gap("tool")
                 self.c.print(head)
             self.output_lines(body, "" if self.live or ok else status)
-            self.last_output = (head, result)
+            self.last_output = (head, body)
         else:
             self.result(name, args, False, result.splitlines()[:3])
 
@@ -1814,8 +1820,13 @@ class Interactive:
         if first and self.setup_due:
             self.prefill = first
 
+    def run_hook(self, event: str, payload: dict[str, Any]) -> None:
+        specs = getattr(self.agent, "hook_specs", None)
+        selected = specs.get(event) if isinstance(specs, dict) else None
+        hooks.run_event(event, payload, cwd=self.cwd, blocking=False, specs=selected)
+
     def end_session(self) -> None:
-        hooks.run_event("on_session_end", {"session": self.dir.name, "cwd": str(self.cwd)}, cwd=self.cwd)
+        self.run_hook("on_session_end", {"session": self.dir.name, "cwd": str(self.cwd)})
 
     def open(self, session_dir: Path, *, cwd: Path | None = None) -> None:
         if hasattr(self, "dir"):
@@ -2043,7 +2054,12 @@ class Interactive:
     def on_paste(self, data: str) -> str:
         path = inputs.image_path(data, self.cwd)
         if path:
-            token = self.add_image(attachments.read(path), path.name)
+            try:
+                image = attachments.read(path)
+            except OSError as exc:
+                self.flash(f"Could not read {path.name}: {exc}")
+                return ""
+            token = self.add_image(image, path.name)
             if token:
                 self.image_paths[len(self.images)] = str(path)
                 return token + " "
@@ -2141,13 +2157,16 @@ class Interactive:
         *every* (ctrl+o draws them all)."""
         entries = [e for e in export.timeline(self.dir) if e["kind"] not in ("step", "shared", "refusal")]
         r = self.renderer
-        self.hidden_steps = 0 if every else max(len(entries) - REPLAY_STEPS, 0)
-        if self.hidden_steps:
-            r.notice(f"… {self.hidden_steps} earlier steps · ctrl+o shows them (/export the whole session)")
+        hidden = 0 if every else max(len(entries) - REPLAY_STEPS, 0)
+        if hidden:
             entries = entries[-REPLAY_STEPS:]
             while entries and entries[0]["kind"] != "user":  # from the start of a turn, not halfway into one
-                self.hidden_steps += 1
+                hidden += 1
                 entries.pop(0)
+            self.hidden_steps = hidden
+            r.notice(f"… {hidden} earlier steps · ctrl+o shows them (/export the whole session)")
+        else:
+            self.hidden_steps = 0
         started = last = None
 
         def close() -> None:
@@ -2777,11 +2796,9 @@ class Interactive:
         self.renderer.settle()
         self.renderer.close_line()
         elapsed = time.time() - t0
-        hooks.run_event(
+        self.run_hook(
             "post_turn",
             {"session": self.dir.name, "cwd": str(self.cwd), "status": status, "elapsed_s": round(elapsed, 1)},
-            cwd=self.cwd,
-            blocking=False,
         )
         if status == "context_full":
             self.renderer.close_turn(
@@ -3450,7 +3467,11 @@ class Interactive:
             self.resume()
         elif cmd == "/rename":
             if arg:
-                session.set_title(self.dir, arg)
+                try:
+                    session.set_title(self.dir, arg)
+                except (OSError, RuntimeError) as exc:
+                    self.say(f"Not renamed: {exc}", "err")
+                    return None
                 self.say(f"Renamed: {arg}", "dim")
             else:
                 self.say("Usage: /rename <title>", "dim")
@@ -4136,6 +4157,7 @@ class Interactive:
         (asked which, when it has several)."""
         replies = self.replies()
         what, _, rest = arg.partition(" ")
+        rest = rest.strip()
         code = what == "code"
         nth = rest if code else what
         if nth and not nth.isdigit():
@@ -4248,7 +4270,10 @@ class Interactive:
                 elif at is not None and what == "rename":
                     title = self.ask("Rename the session", default=str(found[at].get("title") or ""))
                     if title:
-                        session.set_title(found[at]["path"], title)
+                        try:
+                            session.set_title(found[at]["path"], title)
+                        except (OSError, RuntimeError) as exc:
+                            self.say(f"Not renamed: {exc}", "err")
                 elif at is not None and what == "delete":
                     title = tui.fit(str(found[at].get("title") or found[at]["path"].name), 50)
                     trash = short_path(auth.data_home() / "trash")

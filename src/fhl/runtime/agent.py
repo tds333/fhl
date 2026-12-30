@@ -1112,6 +1112,9 @@ class Agent:
         self.load_prompt()  # the image note names the new format
         self.request_ends = []
         self._last_wire, self._keepalive_off = None, False
+        _providers._ws_drop(self)
+        self._ws_off = False
+        self._no_stream_options = False
         self._request_gzip_off = False
         self._request_gzip_ok = False
         self.meta.pop("request_gzip_off", None)
@@ -1242,7 +1245,16 @@ class Agent:
                     if items[i] == item:
                         del items[i]
                         break
-        self.items = self.items + extra if append_view else items + tail
+            old_history = list(self.items[:before])
+            for item in reversed(batch):
+                for i in reversed(range(len(old_history))):
+                    if old_history[i] == item:
+                        del old_history[i]
+                        break
+            boundary = len(old_history)
+            self.items = items[:boundary] + tail + items[boundary:]
+        else:
+            self.items = self.items + extra if append_view else items + tail
         self.transcript_sha = sha(raw)
         if not append_view:
             # What the file now holds, so a second edit before the next save takes only items added after it.
@@ -2262,8 +2274,7 @@ class Agent:
             self._append_user(text)
             self.journal("user", text=text, context_only=True)
             self.save_transcript()
-            if self.edited_pending:
-                self.save_meta()
+            self.save_meta()
 
     def submit(
         self,

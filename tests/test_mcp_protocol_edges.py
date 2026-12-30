@@ -6,7 +6,7 @@ import queue
 import urllib.error
 from collections import deque
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -443,3 +443,78 @@ def test_http_client_wraps_an_oauth_refresh_failure(monkeypatch):
     )
     with pytest.raises(mcp.McpError, match="refresh"):
         client._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+
+
+def test_stdio_close_waits_after_killing(monkeypatch):
+    import subprocess
+
+    stdio: Any = object.__new__(mcp.Stdio)
+    waits = []
+
+    class Proc:
+        stdin = None
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired("x", timeout or 1.0)
+            return -9
+
+        def kill(self):
+            self.killed = True
+
+    stdio.proc = proc = Proc()
+    stdio.close()
+    assert proc.killed and len(waits) == 2
+
+
+def test_persistent_client_reaps_an_exited_daemon():
+    client = mcp.PersistentClient("p", {})
+    waits = []
+
+    class Proc:
+        def poll(self):
+            return 0
+
+        def wait(self):
+            waits.append(True)
+            return 0
+
+    client._proc = Proc()
+    client.__exit__(None, None, None)
+    assert waits == [True] and client._proc is None
+
+    class Running(Proc):
+        def poll(self):
+            return None
+
+    running = Running()
+    client._proc = running
+    client._reap()
+    assert client._proc is running and waits == [True]
+
+
+def test_http_media_type_is_case_insensitive(monkeypatch):
+    class Response:
+        headers: ClassVar[dict[str, str]] = {"Content-Type": "Text/Event-Stream"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def __iter__(self):
+            return iter([b'data: {"jsonrpc":"2.0","id":1,"result":{"tools":[]}}\n', b"\n"])
+
+        def read(self):
+            return b""
+
+    class Opener:
+        def open(self, req, timeout=None):
+            return Response()
+
+    monkeypatch.setattr(mcp, "_OPENER", Opener())
+    client = mcp.Http({"url": "https://example.test/mcp"})
+    client._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert next(iter(client.inbox))["result"] == {"tools": []}

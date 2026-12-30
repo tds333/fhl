@@ -169,3 +169,31 @@ def test_reader_tolerates_truncated_lines_loads_blobs_notes_and_failed_outputs(t
     assert r.output(1) is None and r.output(2) is None
     assert r.output(3) == [1]
     assert r.notes == [{"kind": "note", "text": "hello"}]
+
+
+def test_a_dict_response_output_is_stored_as_a_blob(tmp_path):
+    trace = calltrace.Trace(tmp_path / "trace")
+    n = trace.request({"model": "m", "messages": []}, "messages", 1)
+    trace.response(n, True, output={"role": "assistant", "content": "hi"})
+    reader = calltrace.Reader(tmp_path / "trace")
+    assert reader.output(n) == [{"role": "assistant", "content": "hi"}]
+
+
+def test_edit_records_one_removed_copy_of_duplicate_items(tmp_path):
+    trace = calltrace.Trace(tmp_path / "trace")
+    item = {"role": "user", "content": "same"}
+    trace.edit(1, "between turns", [item, item], [item])
+    record = json.loads((tmp_path / "trace" / "requests.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert len(record["removed"]) == 1 and record["added"] == []
+
+
+def test_a_truncated_blob_line_is_not_marked_as_seen(tmp_path):
+    trace = tmp_path / "trace"
+    trace.mkdir()
+    value = {"x": 1}
+    blob = calltrace._sha(calltrace._json(value))
+    (trace / "blobs.jsonl").write_text(f'{{"h":"{blob}","v":{{"x":1', encoding="utf-8")
+    writer = calltrace.Trace(trace)
+    assert blob not in writer.seen
+    assert writer.put(value) == blob
+    assert calltrace.Reader(trace).blobs[blob] == value

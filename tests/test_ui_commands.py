@@ -243,3 +243,20 @@ def test_ui_command_context_skills_new_rename_export_usage(tmp_path, monkeypatch
     state.meta["auth"] = "api_key"
     obj.command("/usage")
     assert any(c[0] == "say" and "This session" in c[1] for c in calls)
+
+
+def test_rename_reports_a_busy_session_instead_of_crashing(tmp_path, monkeypatch):
+    from fhl import ui
+
+    obj: Any = object.__new__(ui.Interactive)
+    obj.cwd = tmp_path
+    obj.dir = tmp_path
+    said = []
+    obj.say = lambda text, style_="": said.append(text)
+    monkeypatch.setattr(
+        ui.session,
+        "set_title",
+        lambda d, title: (_ for _ in ()).throw(RuntimeError("the model is working in that session")),
+    )
+    obj.command("/rename New")
+    assert any("Not renamed" in text and "working" in text for text in said)

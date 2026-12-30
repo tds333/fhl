@@ -287,3 +287,13 @@ def test_discover_accepts_a_null_optional_registration_endpoint(monkeypatch):
 
     monkeypatch.setattr(oauth, "_fetch", fetch)
     assert oauth.discover(URL)["registration_endpoint"] is None
+
+
+def test_fetch_wraps_http_client_errors():
+    import http.client
+
+    with (
+        patch.object(oauth._OPENER, "open", side_effect=http.client.IncompleteRead(b"x")),
+        pytest.raises(oauth.OAuthError, match="could not reach"),
+    ):
+        oauth._fetch(URL)

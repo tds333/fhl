@@ -99,6 +99,10 @@ def _run_shell_json(
                 proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
                 proc.kill()
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
             raise
         return returncode, _read_stream(stdout, strip=False), _read_stream(stderr, strip=True)
 
@@ -141,6 +145,7 @@ def attach(agent: Any, session_dir: Path, cwd: Path) -> None:
     # Hooks are read once when the session starts; changing them takes a new session.
     raw = fhl_config.load_settings().get("hooks")
     specs = {event: _specs(raw, event) for event in EVENTS}
+    agent.hook_specs = specs
 
     def pre_bash(command: str) -> str | None:
         return run_event(

@@ -562,3 +562,52 @@ def test_edit_made_while_stopped_is_reverted_when_the_api_rejects_it(tmp_path):
     assert good[: len(accepted)] == accepted and orphan not in good
     assert orphan not in transcript(h)
     assert "second" in [i["content"][0]["text"] for i in requests[-1]["input"] if i.get("role") == "user"]
+
+
+def test_mid_turn_batch_is_reattached_before_items_the_edit_appended(tmp_path):
+    h = make_session(tmp_path, "http://127.0.0.1:1")
+    agent = load_runtime(h).Agent(h)
+    first = {"role": "user", "content": "question"}
+    agent.items = [first]
+    agent.save_transcript()
+    call = {"type": "function_call", "name": "bash", "call_id": "c1", "arguments": "{}"}
+    result = {"type": "function_call_output", "call_id": "c1", "output": "done"}
+    agent.items.extend([call, result])
+    image = {
+        "role": "user",
+        "content": [
+            {"type": "input_text", "text": "look"},
+            {"type": "input_image", "image_url": "data:image/png;base64,AAAA"},
+        ],
+    }
+    (h / "transcript.json").write_text(json.dumps({"items": [first, call, result, image]}))
+    agent.load_transcript_if_edited(when="mid-turn", batch=[call, result])
+    assert agent.items == [first, call, result, image]
+
+
+def test_mid_turn_batch_stays_before_an_image_appended_during_a_later_tool(tmp_path):
+    h = make_session(tmp_path, "http://127.0.0.1:1")
+    agent = load_runtime(h).Agent(h)
+    u0 = {"role": "user", "content": "question"}
+    agent.items = [u0]
+    agent.save_transcript()
+    a1 = {"role": "assistant", "content": "looking"}
+    call = {"type": "function_call", "name": "bash", "call_id": "c1", "arguments": "{}"}
+    agent.items.extend([a1, call])
+    batch = [a1, call]
+    agent.save_mid_turn(batch)
+    assert agent.saved_len == 3
+    u0_edited = {"role": "user", "content": "edited question"}
+    image = {
+        "role": "user",
+        "content": [
+            {"type": "input_text", "text": "look"},
+            {"type": "input_image", "image_url": "data:image/png;base64,AAAA"},
+        ],
+    }
+    (h / "transcript.json").write_text(json.dumps({"items": [u0_edited, a1, call, image]}))
+    result = {"type": "function_call_output", "call_id": "c1", "output": "done"}
+    agent.items.append(result)
+    batch.append(result)
+    agent.save_mid_turn(batch)
+    assert agent.items == [u0_edited, a1, call, result, image]

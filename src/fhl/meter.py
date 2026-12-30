@@ -201,7 +201,7 @@ class Slam:
         if f < HIT:
             return self.a + pull + (self.b - self.a - pull) * ((f - GO) / (HIT - GO)) ** 4
         t = f - HIT
-        return max(0.0, self.b + 2.6 * math.exp(-t / 5) * math.sin(t * 0.8))
+        return min(100.0, max(0.0, self.b + 2.6 * math.exp(-t / 5) * math.sin(t * 0.8)))
 
 
 def ramp(stops: list[str], t: float) -> str:

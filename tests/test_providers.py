@@ -12,7 +12,7 @@ from fakes import expected_prompt, load_runtime, make_session, meta, transcript
 
 from fhl import config as fhl_config
 from fhl import session
-from fhl.runtime import providers
+from fhl.runtime import calltrace, providers
 
 
 def anthropic_session(tmp_path, url, monkeypatch, **cfg):
@@ -743,6 +743,10 @@ def test_openrouter_reasoning_details_and_mistral_quirks_and_stream_options_fall
     m = meta(h)
     assert m["finish_summary"] == "mistral ok" and len(srv.requests) == 3
     assert m["cost_known"] is True and m["cost_usd"] == 0.0025
+    trace = calltrace.Reader(calltrace.trace_dir(h))
+    assert sorted(trace.requests) == [1, 2, 3] and all(n in trace.responses for n in trace.requests)
+    rejected = trace.responses[1][0]
+    assert not rejected["ok"] and rejected["status"] == 400
 
 
 def test_service_presets_configure_chat_sessions(tmp_path, monkeypatch, capsys):
@@ -1189,3 +1193,14 @@ def test_anthropic_send_preserves_network_error_cause(tmp_path, monkeypatch):
     with pytest.raises(urllib.error.URLError) as caught:
         agent.provider.send(agent, "key", "chatgpt")
     assert isinstance(caught.value.reason, ssl.SSLCertVerificationError)
+
+
+def test_anthropic_trace_matches_the_streamed_request_body(tmp_path, monkeypatch):
+    srv = FakeAnthropic([[text("ok")]])
+    try:
+        h = anthropic_session(tmp_path, srv.url, monkeypatch)
+        assert load_runtime(h).Agent(h).run() == 0
+    finally:
+        srv.close()
+    trace = calltrace.Reader(calltrace.trace_dir(h))
+    assert trace.body(1) == srv.requests[0] and trace.body(1)["stream"] is True

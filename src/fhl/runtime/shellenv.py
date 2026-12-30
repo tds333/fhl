@@ -55,15 +55,21 @@ def filter_env(env: dict[str, str], env_policy: dict[str, Any] | None = None) ->
     else:
         out = dict(env)
     ignore_defaults = env_policy.get("ignore_default_excludes", True)
+
+    def patterns(value: Any) -> list[str]:
+        values = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+        return [item.upper() for item in values if isinstance(item, str)]
+
     excludes = list(DEFAULT_ENV_EXCLUDES) if ignore_defaults is False else []
-    excludes += [str(p) for p in (env_policy.get("exclude") or []) if isinstance(p, str)]
+    excludes += patterns(env_policy.get("exclude"))
     if excludes:
-        pats = [p.upper() for p in excludes]
-        out = {k: v for k, v in out.items() if not any(fnmatch.fnmatchcase(k.upper(), p) for p in pats)}
-    only = [str(p).upper() for p in (env_policy.get("include_only") or []) if isinstance(p, str)]
+        out = {k: v for k, v in out.items() if not any(fnmatch.fnmatchcase(k.upper(), p) for p in excludes)}
+    only = patterns(env_policy.get("include_only"))
     if only:
         out = {k: v for k, v in out.items() if any(fnmatch.fnmatchcase(k.upper(), p) for p in only)}
-    for k, v in (env_policy.get("set") or {}).items():
-        if isinstance(k, str) and v is not None:
-            out[k] = str(v)
+    extra = env_policy.get("set")
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if isinstance(k, str) and v is not None:
+                out[k] = str(v)
     return out

@@ -81,6 +81,10 @@ def test_output_head_drain_header_errors_and_short_lines(tmp_path):
     assert r.output_head(5)[0] == ["short"]
     out.write_text("$ " + "y" * (ui.LINE_CHARS * 2) + "\n", encoding="utf-8")
     assert r.output_head(5)[0] == []
+    r.tool = ("bash", {"command": "echo one\necho two"})
+    out.write_text("$ echo one\n", encoding="utf-8")
+    assert r.output_head(5) == ([], 0)
+    r.tool = None
     r.tool_file = str(tmp_path)
     assert r.output_head(5) == ([], 0)
 
@@ -1899,3 +1903,139 @@ def test_a_snapshot_that_finishes_after_cancellation_is_dropped(tmp_path, monkey
     assert obj.send("hello") is False
     saved[0]("c1")
     assert dropped == ["c1"] and finishes == []
+
+
+def test_output_head_skips_a_multiline_command_header(tmp_path):
+    r, _buf = make_renderer(tmp_path)
+    out = tmp_path / "cmd.out"
+    out.write_text("$ echo one\necho two\none\ntwo\n", encoding="utf-8")
+    r.tool_file, r.tool = str(out), ("bash", {"command": "echo one\necho two"})
+    assert r.output_head(5)[0] == ["one", "two"]
+
+
+def test_expand_last_omits_the_exit_status_line(tmp_path):
+    r, buf = make_renderer(tmp_path, live=True)
+    r.tool_end("bash", {"command": "echo hi"}, "hi\n[exit 0, 0.1s]")
+    assert "[exit" not in r.last_output[1]
+    r.expand_last()
+    assert "[exit" not in buf.getvalue()
+
+
+def test_on_paste_reports_an_unreadable_image(tmp_path, monkeypatch):
+    obj: Any = object.__new__(ui.Interactive)
+    obj.cwd = tmp_path
+    flashes = []
+    obj.flash = lambda text, *a: flashes.append(text)
+    obj.image_paths, obj.images, obj.pastes = {}, {}, {}
+    monkeypatch.setattr(ui.inputs, "image_path", lambda data, cwd: tmp_path / "secret.png")
+    monkeypatch.setattr(ui.attachments, "read", lambda path: (_ for _ in ()).throw(PermissionError("denied")))
+    assert ui.Interactive.on_paste(obj, "secret.png") == ""
+    assert flashes and "denied" in flashes[0]
+
+
+def test_copy_code_n_accepts_extra_whitespace(monkeypatch):
+    obj: Any = object.__new__(ui.Interactive)
+    copied, said = [], []
+    obj.pt_output = None
+    obj.prompt = None
+    obj.replies = lambda: ["```a\nfirst\n```", "```b\nsecond\n```"]
+    obj.say = lambda text, style_="": said.append(text)
+    monkeypatch.setattr(ui.tui, "copy_to_clipboard", lambda text, output: copied.append(text))
+    ui.Interactive.copy(obj, "code  2")
+    assert copied == ["first"] and any("Copied" in text for text in said)
+
+
+def test_replay_reports_the_hidden_count_after_trimming_a_mid_turn_start(monkeypatch):
+    calls = []
+
+    class Renderer:
+        in_turn = False
+
+        def notice(self, text, style_="dim"):
+            calls.append(("notice", text))
+
+        def replay(self, e):
+            pass
+
+        def close_turn(self, text):
+            pass
+
+        def end_group(self):
+            pass
+
+    obj: Any = object.__new__(ui.Interactive)
+    obj.renderer = Renderer()
+    obj.agent = SimpleNamespace(meta={"turn": 1}, items=[], cfg={})
+    obj.cwd = Path.cwd()
+    obj.dir = Path.cwd()
+    monkeypatch.setattr(ui, "REPLAY_STEPS", 2)
+    monkeypatch.setattr(
+        ui.export,
+        "timeline",
+        lambda d: [{"kind": "user"}, {"kind": "assistant"}, {"kind": "assistant"}, {"kind": "assistant"}],
+    )
+    monkeypatch.setattr(ui, "footer_parts", lambda a: ("", "", ""))
+    monkeypatch.setattr(ui, "context_share", lambda a: None)
+    monkeypatch.setattr(ui, "REPLAY_STEPS", 2)
+    ui.Interactive.replay(obj, resumed=False)
+    notices = [text for kind, text in calls if kind == "notice"]
+    assert any("4 earlier steps" in text for text in notices) and not any("2 earlier steps" in text for text in notices)
+    assert obj.hidden_steps == 4
+
+
+def test_retry_resets_the_spinner_phase(tmp_path):
+    r, _buf = make_renderer(tmp_path)
+    r.phase = "writing"
+    r.retry({"reason": "cut", "attempt": 1, "max_retries": 3, "wait_s": 0})
+    assert r.phase == "thinking"
+
+
+def test_hooks_use_specs_captured_at_session_start(tmp_path, monkeypatch):
+    obj: Any = object.__new__(ui.Interactive)
+    obj.cwd = tmp_path
+    obj.dir = tmp_path / "session"
+    specs = {
+        "on_session_end": [{"command": "bye", "timeout_s": 1.0}],
+        "post_turn": [{"command": "post", "timeout_s": 1.0}],
+    }
+    obj.agent = SimpleNamespace(hook_specs=specs)
+    seen = []
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: seen.append((a, k)))
+    ui.Interactive.end_session(obj)
+    ui.Interactive.run_hook(obj, "post_turn", {"status": "done"})
+    assert [k["specs"] for _a, k in seen] == [specs["on_session_end"], specs["post_turn"]]
+
+
+def test_resume_rename_reports_a_busy_session(tmp_path, monkeypatch):
+    current = tmp_path / "current"
+    current.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    sessions = [{"path": other, "title": "Other", "meta": {}, "turns": 1, "updated": time.time(), "cwd": other}]
+    monkeypatch.setattr(session, "for_cwd", lambda cwd: sessions)
+    monkeypatch.setattr(session, "all_sessions", lambda: sessions)
+    monkeypatch.setattr(
+        session,
+        "set_title",
+        lambda path, title: (_ for _ in ()).throw(RuntimeError("the model is working in that session")),
+    )
+    obj: Any = object.__new__(ui.Interactive)
+    obj.dir = current
+    obj.cwd = current
+    said = []
+    obj.say = lambda text, style_="": said.append(text)
+    obj.ask_text = False
+    obj.ask = lambda *a, **k: "Renamed"
+
+    answers = iter([("rename", 0), None])
+
+    def select(*a, **k):
+        value = next(answers)
+        if value == ("rename", 0) and not obj.ask_text:
+            obj.ask_text = True
+            return value
+        return value
+
+    obj.select = select
+    ui.Interactive.resume(obj)
+    assert any("Not renamed" in text and "working" in text for text in said)

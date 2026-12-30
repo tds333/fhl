@@ -767,3 +767,148 @@ def test_markdown_export_restores_a_clipped_assistant_reply(tmp_path):
         json.dumps({"kind": "assistant", "text": full[:4000]}) + "\n", encoding="utf-8"
     )
     assert full in session.export_markdown(d)
+
+
+def test_session_info_survives_a_metadata_stat_race(tmp_path, monkeypatch):
+    d = session.create(tmp_path / "work", interactive=True)
+    (d / ".state").mkdir(exist_ok=True)
+    (d / ".state" / "meta.json").write_text(json.dumps({"turn": 1}), encoding="utf-8")
+    real_stat = Path.stat
+    meta = d / ".state" / "meta.json"
+
+    def racy_stat(self, *a, **k):
+        if self == meta:
+            raise FileNotFoundError(self)
+        return real_stat(self, *a, **k)
+
+    monkeypatch.setattr(Path, "stat", racy_stat)
+    assert session.info(d) == {}
+
+
+def test_auto_title_rechecks_the_title_under_the_session_lock(tmp_path, monkeypatch):
+    import fhl.runtime.agent as agent_module
+
+    work = tmp_path / "work"
+    work.mkdir()
+    d = session.create(work, interactive=True)
+    (d / "log").mkdir()
+    (d / "log" / "journal.jsonl").write_text(json.dumps({"kind": "user", "text": "hello"}) + "\n", encoding="utf-8")
+
+    class Agent:
+        def __init__(self, h):
+            self.log_to_stderr = True
+            self.provider = SimpleNamespace(
+                user=lambda parts: {"type": "message", "content": parts},
+                digest=lambda output, flag: ([], 0, "Auto Title"),
+            )
+
+        def start(self):
+            pass
+
+        def call_model(self):
+            return {}
+
+    monkeypatch.setattr(agent_module, "Agent", Agent)
+    from contextlib import contextmanager
+
+    real_locked = session._title_lock
+    events = []
+
+    @contextmanager
+    def locked(path):
+        events.append("lock")
+        data = json.loads((path / "session.json").read_text(encoding="utf-8"))
+        data["title"] = "Manual"
+        (path / "session.json").write_text(json.dumps(data), encoding="utf-8")
+        with real_locked(path):
+            yield
+
+    monkeypatch.setattr(session, "_title_lock", locked)
+    assert session.auto_title(d) is None
+    assert events == ["lock"]
+
+
+def test_markdown_export_falls_back_when_the_bash_header_differs(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    (d / "log").mkdir(exist_ok=True)
+    outputs = d / "log" / "outputs"
+    outputs.mkdir()
+    out = outputs / "t001_c1.txt"
+    out.write_text("$ legacy command\necho continuation\nresult\n", encoding="utf-8")
+    (d / "log" / "journal.jsonl").write_text(
+        json.dumps({"kind": "tool_call", "tool": "bash", "args": json.dumps({"command": "echo other"})})
+        + "\n"
+        + json.dumps({"kind": "tool_result", "tool": "bash", "output": str(out), "exit_code": 0, "duration_s": 0.1})
+        + "\n",
+        encoding="utf-8",
+    )
+    markdown = session.export_markdown(d)
+    assert "legacy command" not in markdown and "echo continuation" in markdown and "result" in markdown
+
+
+def test_export_timeline_survives_a_scalar_transcript_and_marks_exact_4000_complete(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    (d / "log").mkdir()
+    text = "y" * export.OLD_TEXT_CUT
+    (d / "log" / "journal.jsonl").write_text(json.dumps({"kind": "assistant", "text": text}) + "\n", encoding="utf-8")
+    (d / "transcript.json").write_text("123", encoding="utf-8")
+    entries = list(export.timeline(d))
+    assert entries and entries[0]["partial"] is True
+
+    (d / "transcript.json").write_text(
+        json.dumps({"items": [{"role": "assistant", "content": [{"type": "output_text", "text": text}]}]}),
+        encoding="utf-8",
+    )
+    entries = list(export.timeline(d))
+    assert entries[0]["text"] == text and entries[0]["partial"] is False
+
+
+def test_metadata_service_lookup_prefers_the_exact_model_id(monkeypatch):
+    from fhl import modelmetadata
+
+    seen = []
+
+    def service_lookup(table, api_base, names):
+        seen.append(list(names))
+        return {}
+
+    monkeypatch.setattr(modelmetadata, "service_lookup", service_lookup)
+    monkeypatch.setattr(config, "_service_layers", lambda root: [{}])
+    monkeypatch.setattr(config, "context_window", lambda *a, **k: None)
+    config.model_metadata("alibaba/deepseek-v4-pro")
+    assert seen and seen[0][0] == "alibaba/deepseek-v4-pro"
+
+
+def test_auto_title_returns_none_when_the_session_lock_is_busy(tmp_path, monkeypatch):
+    import fhl.runtime.agent as agent_module
+
+    work = tmp_path / "work"
+    work.mkdir()
+    d = session.create(work, interactive=True)
+    (d / "log").mkdir()
+    (d / "log" / "journal.jsonl").write_text(json.dumps({"kind": "user", "text": "hello"}) + "\n", encoding="utf-8")
+
+    class Agent:
+        def __init__(self, h):
+            self.log_to_stderr = True
+            self.provider = SimpleNamespace(
+                user=lambda parts: {"type": "message", "content": parts},
+                digest=lambda output, flag: ([], 0, "Auto Title"),
+            )
+
+        def start(self):
+            pass
+
+        def call_model(self):
+            return {}
+
+    monkeypatch.setattr(agent_module, "Agent", Agent)
+    from contextlib import contextmanager
+
+    @contextmanager
+    def busy(path):
+        raise RuntimeError("the model is working in that session")
+        yield
+
+    monkeypatch.setattr(session, "_title_lock", busy)
+    assert session.auto_title(d) is None
