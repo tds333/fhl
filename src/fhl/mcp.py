@@ -480,10 +480,12 @@ def serve_daemon(name: str, spec: dict[str, Any], idle_s: float = DAEMON_IDLE_S)
 
     try:
         with Client(name, {**spec, "persistent": False}) as client:
-            while time.time() - last_active < idle_s and _client_alive(client):
+            while time.time() - last_active < idle_s:
                 try:
                     conn, _ = srv.accept()
                 except TimeoutError:
+                    if not _client_alive(client):
+                        break
                     continue
                 last_active = time.time()
                 with conn:
