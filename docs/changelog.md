@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- Resuming a session by ID from another directory now uses the session's recorded folder for the interface,
+  including `@` files, history, and `!` commands.
 - Snapshots keep private copies of uncommitted content and borrowed trees that Git might prune.
   Restores verify and materialize saved content before changing files; missing content stops undo or
   rewind without changing files or dropping checkpoints.

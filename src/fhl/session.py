@@ -450,6 +450,17 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
     return "\n".join(out)
 
 
+def resume_cwd(d: Path, current: Path, recorded: Any = None) -> Path:
+    """The folder a resumed session works in: its recorded cwd when that still exists, else *current*."""
+    if recorded is None:
+        recorded = info(d).get("cwd")
+    if isinstance(recorded, (str, Path)) and str(recorded):
+        where = Path(recorded).expanduser()
+        if where.is_absolute() and where != current and where.is_dir():
+            return where
+    return current
+
+
 def for_cwd(cwd: Path, interactive_only: bool = True) -> list[dict[str, Any]]:
     """Sessions started in *cwd* (the interactive ones, unless told otherwise), most recently used first."""
     root = sessions_dir()

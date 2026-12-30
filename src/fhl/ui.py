@@ -4204,8 +4204,8 @@ class Interactive:
                             self.say(f"Not deleted: {exc}", "err")
                 continue
             chosen = found[pick]
-            where = Path(str(chosen.get("cwd") or self.cwd))
-            moved = where != self.cwd and where.is_dir()
+            where = session.resume_cwd(chosen["path"], self.cwd, chosen.get("cwd"))
+            moved = where != self.cwd
             self.open(chosen["path"], cwd=where if moved else self.cwd)
             self.forget_inputs()
             if moved:  # its folder: commands and @ files are there

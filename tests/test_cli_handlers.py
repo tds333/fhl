@@ -1462,3 +1462,42 @@ def test_models_rejects_subcommand_api_format(isolated_home):
     with pytest.raises(SystemExit) as exc:
         cli.main(["models", "--api-format", "anthropic"])
     assert exc.value.code == 2
+
+
+def test_resume_by_id_from_another_directory_uses_the_sessions_folder(tmp_path, monkeypatch):
+    from fhl import ui
+
+    work, launch = tmp_path / "work", tmp_path / "launch"
+    work.mkdir()
+    launch.mkdir()
+    d = session.create(work, interactive=True)
+    seen = {}
+
+    def run(self):
+        seen.update(cwd=self.cwd, workdir=self.agent.cfg["workdir"], snaps=self.snaps.workdir)
+        return 0
+
+    monkeypatch.chdir(launch)
+    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(ui.Interactive, "run", run)
+    assert cli.main(["--resume", d.name]) == 0
+    assert seen == {"cwd": work.resolve(), "workdir": str(work.resolve()), "snaps": work.resolve()}
+
+
+def test_resume_cwd_uses_an_existing_recorded_folder_and_falls_back(tmp_path):
+    work, launch = tmp_path / "work", tmp_path / "launch"
+    work.mkdir()
+    launch.mkdir()
+    d = session.create(work, interactive=True)
+    assert session.resume_cwd(d, launch) == work
+    assert session.resume_cwd(d, work) == work
+    assert session.resume_cwd(tmp_path / "missing", launch) == launch
+    meta = json.loads((d / "session.json").read_text(encoding="utf-8"))
+    for bad in ("", "relative/path", None, 5):
+        meta["cwd"] = bad
+        (d / "session.json").write_text(json.dumps(meta), encoding="utf-8")
+        assert session.resume_cwd(d, launch) == launch
+    meta["cwd"] = str(work)
+    (d / "session.json").write_text(json.dumps(meta), encoding="utf-8")
+    work.rmdir()
+    assert session.resume_cwd(d, launch) == launch

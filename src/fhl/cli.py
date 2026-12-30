@@ -997,6 +997,8 @@ def run_interactive(
         before = d.name
         d = session.fork(d)
         print(f"Forked {before} into {d.name}.", file=sys.stderr)
+    if d is not None:
+        cwd = session.resume_cwd(d, cwd)
     if d is None:
         if not overrides.get("project_instructions") and session.trust(cwd) is None and ask_trust(cwd) is None:
             return 0
