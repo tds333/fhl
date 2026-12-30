@@ -1,5 +1,6 @@
 """Named, human-managed model connections. Flat settings remain the active connection for CLI compatibility."""
 
+import hashlib
 import json
 import os
 import re
@@ -95,8 +96,18 @@ def new_id(config: dict, name: str | None = None, taken: set[str] | None = None,
 
 
 def isolated_key_env(cid: str) -> str:
-    """The auth.json variable that holds a connection's own key."""
+    """The auth.json variable that holds a connection's own key: injective over connection IDs."""
+    slug = re.sub(r"[^A-Za-z0-9]", "_", cid).upper()
+    digest = hashlib.sha256(cid.encode("utf-8")).hexdigest()[:8].upper()
+    return f"FHL_CONNECTION_{slug}_{digest}_API_KEY"
+
+
+def _legacy_isolated_key_env(cid: str) -> str:
     return f"FHL_CONNECTION_{re.sub(r'[^A-Za-z0-9]', '_', cid).upper()}_API_KEY"
+
+
+def _was_isolated_key(cid: str, env: str) -> bool:
+    return env in (isolated_key_env(cid), _legacy_isolated_key_env(cid))
 
 
 def materialize(settings: dict) -> dict:
@@ -457,8 +468,20 @@ def validate(config: Any) -> dict:
     require(len(json.dumps(config)) <= 100_000, "Connection is too large.")
     validate_advanced(config)
     config = {k: deepcopy(v) for k, v in config.items() if v is not None}
+    explicit = set(config)
     if not config.get("gateway") and not config.get("api_format"):
-        config = {**fhl_config.default_route(), **config}
+        route = fhl_config.default_route()
+        config = {**route, **config}
+        inherited = config.get("api_key_env")
+        same_base = str(config.get("api_base") or "").rstrip("/") == str(route.get("api_base") or "").rstrip("/")
+        if (
+            "api_key_env" not in explicit
+            and inherited == route.get("api_key_env")
+            and not same_base
+            and not fhl_config.preset_owns_key(str(route.get("api_format") or ""), config.get("api_base"), inherited)
+        ):
+            # A preset's key variable belongs to the presets that use that variable; a custom address must name its own key.
+            config.pop("api_key_env", None)
     require(
         config.get("auth") != "none" or config.get("api_format") != providers.ANTHROPIC,
         "Anthropic Messages currently requires an API key; use an API-key connection.",
@@ -592,7 +615,7 @@ def mutate(request: dict, *, custom_login: bool = False) -> dict:
                     for other_cid, other in profiles.items()
                     if other_cid != cid
                 )
-                if old_env == isolated_key_env(cid) and not used_by_others:
+                if isinstance(old_env, str) and _was_isolated_key(cid, old_env) and not used_by_others:
                     auth.Store().set_api_key(old_env, None)
             check_required = (
                 previous is None

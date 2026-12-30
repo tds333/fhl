@@ -516,3 +516,49 @@ PY
 @pytest.mark.parametrize("empty", [False, True], ids=["tool-call", "empty-retry"])
 def test_rejected_reasoning_from_input_transformations_is_pruned_from_transcript(tmp_path, empty):
     _reasoning_removal_case(tmp_path, empty)
+
+
+def test_edit_made_while_stopped_is_reverted_when_the_api_rejects_it(tmp_path):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            request = read_json(self)
+            requests.append(request)
+            if any(i.get("call_id") == "orphan" for i in request["input"]):
+                reply(self, 400, {"error": {"message": "No tool call found for function call output"}})
+            else:
+                reply(
+                    self,
+                    200,
+                    {
+                        "id": f"resp{len(requests)}",
+                        "status": "completed",
+                        "output": [say("ok")],
+                        "usage": {"input_tokens": 10, "output_tokens": 1},
+                    },
+                )
+
+    server, url = serve(Handler)
+    try:
+        h = make_session(tmp_path, url, stream=False)
+        first = load_runtime(h).Agent(h)
+        first.start()
+        assert first.submit("first") == ("replied", "ok")
+        accepted = transcript(h)
+        orphan = {"type": "function_call_output", "call_id": "orphan", "output": "invalid edit"}
+        (h / "transcript.json").write_text(json.dumps({"items": [*accepted, orphan]}), encoding="utf-8")
+
+        resumed = load_runtime(h).Agent(h)
+        resumed.start()
+        assert resumed.submit("second") == ("replied", "ok")
+    finally:
+        server.shutdown()
+        server.server_close()
+    good = json.loads((h / ".state" / "transcript.last_good.json").read_text())["items"]
+    assert good[: len(accepted)] == accepted and orphan not in good
+    assert orphan not in transcript(h)
+    assert "second" in [i["content"][0]["text"] for i in requests[-1]["input"] if i.get("role") == "user"]

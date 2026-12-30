@@ -1,6 +1,8 @@
 """Anthropic and OpenAI-compatible Chat Completions, against scripted fake services."""
 
 import json
+import ssl
+import urllib.error
 from types import SimpleNamespace
 from typing import ClassVar
 
@@ -1176,3 +1178,14 @@ def test_chat_context_stop_cannot_execute_calls(tmp_path, stream, reason):
     agent.call_model = lambda: resp
     assert agent.submit("start")[0] == "context_full"
     assert agent.meta["tool_calls"] == 0 and not (tmp_path / "work" / "unexpected").exists()
+
+
+def test_anthropic_send_preserves_network_error_cause(tmp_path, monkeypatch):
+    h = anthropic_session(tmp_path, "https://api.anthropic.com", monkeypatch)
+    agent = load_runtime(h).Agent(h)
+    agent.start()
+    error = urllib.error.URLError(ssl.SSLCertVerificationError("untrusted certificate"))
+    monkeypatch.setattr(providers, "_post", lambda *a, **k: (_ for _ in ()).throw(error))
+    with pytest.raises(urllib.error.URLError) as caught:
+        agent.provider.send(agent, "key", "chatgpt")
+    assert isinstance(caught.value.reason, ssl.SSLCertVerificationError)

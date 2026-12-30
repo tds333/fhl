@@ -338,6 +338,7 @@ def test_serve_daemon_serves_operations_and_cleans_up(tmp_path, monkeypatch):
     while time.time() < deadline and not sock_path.exists():
         time.sleep(0.01)
     assert sock_path.exists()
+    time.sleep(1.1)  # let the accept timeout pass once while the child is alive
     assert mcp._sock_call(sock_path, {"op": "tools"}, 2.0) == {"tools": [{"name": "t"}]}
     assert mcp._sock_call(sock_path, {"op": "call", "tool": "t", "arguments": {}}, 2.0)["result"]["content"]
     state["raise_call"] = True

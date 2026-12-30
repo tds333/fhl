@@ -274,3 +274,11 @@ def test_line_without_a_note_and_narrow_stage_edges():
         now=(meter.TRAVEL + meter.WAIT + meter.HIT + 4) / meter.FPS,
     )
     assert narrow and all(len(row) == 8 for row in narrow)
+
+
+def test_stage_fits_a_bar_longer_than_the_terminal():
+    s = meter.Slam(0.78, 0.16, "note", start=0.0)
+    now = (meter.TRAVEL + meter.WAIT + meter.HIT + 4) / meter.FPS
+    for width in (4, 8, 10):
+        rows = meter.stage(s, width, P, (12, 12), now=now)
+        assert len(rows) == meter.STAGE_ROWS and all(len(row) == width for row in rows)

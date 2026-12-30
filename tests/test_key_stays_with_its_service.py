@@ -5,6 +5,8 @@ An address set for another service gets a key only when the config names the var
 
 import argparse
 import json
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fake_providers import FakeChat
@@ -195,7 +197,7 @@ def test_a_key_typed_for_another_address_is_not_saved_over_the_openai_key(keys):
     saved = connections.mutate({"operation": "save", "name": "Example", "key": OTHER, "config": custom})
     kept = auth.Store().api_keys()
     assert kept["OPENAI_API_KEY"] == OPENAI  # a connection of its own keeps a key of its own
-    assert kept[f"FHL_CONNECTION_{saved['id'].upper()}_API_KEY"] == OTHER
+    assert kept[connections.isolated_key_env(saved["id"])] == OTHER
     # the settings in use have no name of their own to save it under: asked for, not borrowed from OpenAI
     with pytest.raises(connections.ConnectionRequestError, match="Name the environment variable"):
         connections.mutate({"operation": "save", "id": "current", "name": "Current", "key": OTHER, "config": custom})
@@ -260,3 +262,127 @@ def test_model_discovery_rejects_an_invalid_selected_key(monkeypatch):
     with pytest.raises(auth.NeedLogin, match="OTHER_API_KEY") as error:
         ui._fetch_models({"api_format": providers.CHAT, "api_key_env": "OTHER_API_KEY"})
     assert OTHER not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "settings, token, base",
+    [
+        (
+            {
+                "api_format": "openai-responses",
+                "api_base": "https://custom.example/v1",
+                "api_key_env": "OTHER_API_KEY",
+            },
+            OTHER,
+            "https://custom.example/v1",
+        ),
+        ({"api_format": "openai-responses", "auth": "api_key"}, OPENAI, providers.Responses.api_base),
+        ({"api_format": "openai-responses", "auth": "none"}, None, providers.Responses.api_base),
+    ],
+)
+def test_cmd_models_uses_the_credential_a_session_would(keys, monkeypatch, capsys, settings, token, base):
+    asked = []
+    monkeypatch.setattr(auth, "list_models", lambda tok, where, **kw: asked.append((tok, where)) or [])
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    monkeypatch.setattr(
+        auth.Store, "access_token", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("chatgpt token used"))
+    )
+    if "api_base" not in settings:
+        fhl_config.save_setting("api_base", base)
+    for key, value in settings.items():
+        fhl_config.save_setting(key, value)
+    assert cli.cmd_models(argparse.Namespace(api_format=None, sync=False)) == 0
+    assert asked == [(token, base)]
+
+
+def test_new_config_does_not_inherit_a_preset_key_for_a_custom_address(tmp_path):
+    inherited = fhl_config.new_config(tmp_path, interactive=True, settings={"api_base": "https://custom.example/v1"})
+    assert inherited["api_key_env"] is None
+    explicit = fhl_config.new_config(
+        tmp_path,
+        interactive=True,
+        settings={"api_base": "https://custom.example/v1", "api_key_env": "OTHER_API_KEY"},
+    )
+    assert explicit["api_key_env"] == "OTHER_API_KEY"
+
+
+def test_validate_does_not_inherit_the_default_key_for_a_custom_address():
+    inherited = connections.validate({"api_base": "https://custom.example/v1"})
+    assert inherited["api_base"] == "https://custom.example/v1" and not inherited.get("api_key_env")
+    explicit = connections.validate({"api_base": "https://custom.example/v1", "api_key_env": "OTHER_API_KEY"})
+    assert explicit["api_key_env"] == "OTHER_API_KEY"
+
+
+def test_new_config_keeps_custom_settings_when_the_explicit_format_is_the_real_default(tmp_path):
+    settings = {"api_base": "https://custom.example/v1", "api_key_env": "OTHER_API_KEY", "model": "some-model"}
+    same = fhl_config.new_config(
+        tmp_path, interactive=False, overrides={"api_format": "openai-chat"}, settings=settings
+    )
+    assert same["api_base"] == "https://custom.example/v1"
+    assert same["api_key_env"] == "OTHER_API_KEY" and same["model"] == "some-model"
+    other = fhl_config.new_config(
+        tmp_path, interactive=False, overrides={"api_format": "openai-responses"}, settings=settings
+    )
+    assert other["api_base"] == providers.Responses.api_base
+    assert other["api_key_env"] == "OPENAI_API_KEY" and other["model"] != "some-model"
+
+
+def test_interactive_model_refresh_never_spends_a_chatgpt_login_off_openai(monkeypatch):
+    calls = []
+    obj: Any = object.__new__(ui.Interactive)
+    obj.agent = SimpleNamespace(
+        cfg={
+            "api_format": "openai-responses",
+            "api_base": "https://custom.example/v1",
+            "model": "m",
+            "api_key_env": "OTHER_API_KEY",
+            "auth": "auto",
+        }
+    )
+
+    class InlineThread:
+        def __init__(self, target, name, daemon):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(ui.threading, "Thread", InlineThread)
+    monkeypatch.setattr(ui.fhl_config, "models_stale", lambda: True)
+    monkeypatch.setattr(ui.auth.Store, "has_login", lambda self: True)
+    monkeypatch.setattr(ui.auth.Store, "access_token", lambda self, *a, **k: "chatgpt-token")
+    monkeypatch.setattr(ui.fhl_config, "refresh_models", lambda *a, **k: calls.append(a) or [])
+    obj.refresh_models_later()
+    assert calls == []
+
+
+def test_preset_keys_stay_with_any_built_in_address_and_trailing_slashes(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "opencode-key")
+    go = fhl_config.SERVICES["opencode-go"]["api_base"]
+    zen = fhl_config.SERVICES["opencode-zen"]["api_base"]
+    for base in (zen, go + "/"):
+        cfg = fhl_config.new_config(tmp_path, interactive=True, settings={"api_base": base})
+        assert cfg["api_key_env"] == "OPENCODE_API_KEY"
+        validated = connections.validate({"api_base": base})
+        assert validated["api_base"] == base.rstrip("/") and validated["api_key_env"] == "OPENCODE_API_KEY"
+    assert not fhl_config.preset_owns_key("openai-chat", zen, None)
+    assert not fhl_config.preset_owns_key("openai-chat", zen, "OTHER_API_KEY")
+
+
+@pytest.mark.parametrize(
+    "explicit, token, base",
+    [
+        ("openai-chat", OTHER, "https://custom.example/v1"),
+        ("openai-responses", "chatgpt-token", providers.Responses.api_base),
+    ],
+)
+def test_cmd_models_explicit_format_uses_the_route_a_session_would(keys, monkeypatch, capsys, explicit, token, base):
+    asked = []
+    monkeypatch.setattr(auth, "list_models", lambda tok, where, **kw: asked.append((tok, where)) or [])
+    monkeypatch.setattr(fhl_config, "refresh_models", lambda *a, **k: [])
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    monkeypatch.setattr(auth.Store, "access_token", lambda self, *a, **k: "chatgpt-token")
+    fhl_config.save_setting("api_base", "https://custom.example/v1")
+    fhl_config.save_setting("api_key_env", "OTHER_API_KEY")
+    assert cli.cmd_models(argparse.Namespace(api_format=explicit, sync=False)) == 0
+    assert asked == [(token, base)]

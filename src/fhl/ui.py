@@ -2171,7 +2171,7 @@ class Interactive:
     def refresh_models_later(self) -> None:
         def work() -> None:
             try:
-                if fhl_config.models_stale() and auth.Store().has_login():
+                if fhl_config.models_stale() and plan_signs(self.agent.cfg):
                     fhl_config.refresh_models(auth.Store().access_token(), self.agent.cfg["api_base"])
                     window = fhl_config.context_window(
                         str(self.agent.cfg["model"]), api_base=self.agent.cfg.get("api_base")
@@ -2656,6 +2656,8 @@ class Interactive:
         for _, data in images or []:
             export.store_image(self.dir, data)
             parts.append(image_part(data))
+        before_submit = len(self.agent.items)
+        fresh_used = self.fresh
         if self.fresh:
             text = session.context_block(self.cwd, project=self.trusted(), cfg=self.agent.cfg) + text
             self.fresh = False
@@ -2688,6 +2690,8 @@ class Interactive:
                 self.finish_snapshot()
             else:
                 finish_text()
+            if fresh_used and len(self.agent.items) == before_submit:
+                self.fresh = True
             return False
         except SessionBusy as exc:
             ready.wait()
@@ -2695,6 +2699,8 @@ class Interactive:
             self.wait_stage(cut=True)
             self.renderer.settle(finished=False)
             self.renderer.close_turn(Text(str(exc), style="err"))
+            if fresh_used and len(self.agent.items) == before_submit:
+                self.fresh = True
             return False
         except Exception as exc:  # noqa: BLE001
             ready.wait()
@@ -2703,6 +2709,8 @@ class Interactive:
             self.wait_stage(cut=True)
             self.renderer.settle(finished=False)
             self.renderer.close_turn(Text(f"error: {exc!r}", style="err"))
+            if fresh_used and len(self.agent.items) == before_submit:
+                self.fresh = True
             return False
         self.agent.tools_gate = None
         if self.agent.meta["tool_calls"] > tools_before:

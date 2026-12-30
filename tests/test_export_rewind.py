@@ -65,3 +65,69 @@ def test_rewind_to_start_discards_all_previous_turns(tmp_path):
     agent.journal("user", text="New conversation")
     for text in (session.export_markdown(d), export.export_html(d)):
         assert "Discarded" not in text and "New conversation" in text
+
+
+def test_fork_copies_and_rewrites_tool_output_paths(tmp_path):
+    import shutil
+
+    d = session.create(tmp_path, interactive=True)
+    a = Agent(d)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    out = a.out_dir / "t001_c1.txt"
+    out.write_text("$ echo hi\nhi\n", encoding="utf-8")
+    a.journal("tool_call", tool="bash", args=json.dumps({"command": "echo hi"}))
+    a.journal("tool_result", tool="bash", exit_code=0, duration_s=0.1, chars=3, output=str(out))
+
+    branch = session.fork(d)
+    saved = [
+        json.loads(line)
+        for line in (branch / "log" / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    result = next(ev for ev in saved if ev.get("kind") == "tool_result")
+    assert result["output"] == str(branch / "log" / "outputs" / "t001_c1.txt")
+
+    shutil.rmtree(d)
+    text = session.export_markdown(branch)
+    assert "hi" in text and "[exit 0, 0.1s]" in text
+
+
+def test_fork_keeps_malformed_journal_lines_and_rewrites_only_local_outputs(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    (d / "log" / "outputs").mkdir(parents=True)
+    outside = tmp_path / "outside.out"
+    outside.write_text("elsewhere", encoding="utf-8")
+    local = d / "log" / "outputs" / "t001_c1.txt"
+    local.write_text("local", encoding="utf-8")
+    journal = d / "log" / "journal.jsonl"
+    journal.write_text(
+        "not json\n"
+        + json.dumps({"kind": "tool_result", "tool": "bash", "output": str(outside)})
+        + "\n"
+        + json.dumps({"kind": "tool_result", "tool": "bash", "output": str(local)})
+        + "\n",
+        encoding="utf-8",
+    )
+    branch = session.fork(d)
+    lines = (branch / "log" / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "not json"
+    assert json.loads(lines[1])["output"] == str(outside)
+    assert json.loads(lines[2])["output"] == str(branch / "log" / "outputs" / "t001_c1.txt")
+
+
+def test_fork_journal_rewrite_keeps_unicode_line_separators_and_escaping(tmp_path):
+    d = session.create(tmp_path, interactive=True)
+    (d / "log" / "outputs").mkdir(parents=True)
+    local = d / "log" / "outputs" / "t001_c1.txt"
+    local.write_text("local", encoding="utf-8")
+    line = json.dumps(
+        {"kind": "tool_result", "tool": "bash", "output": str(local), "note": "left\u2028right", "name": "Grüße"},
+        ensure_ascii=False,
+    )
+    (d / "log" / "journal.jsonl").write_text(line + "\n", encoding="utf-8")
+    branch = session.fork(d)
+    text = (branch / "log" / "journal.jsonl").read_text(encoding="utf-8")
+    saved = [json.loads(part) for part in text.split("\n") if part]
+    assert len(saved) == 1 and saved[0]["note"] == "left\u2028right" and saved[0]["name"] == "Grüße"
+    assert saved[0]["output"] == str(branch / "log" / "outputs" / "t001_c1.txt")
+    assert "Grüße" in text

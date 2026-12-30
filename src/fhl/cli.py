@@ -572,33 +572,32 @@ def cmd_models(args: argparse.Namespace) -> int:
         base = str(extra.get("api_base") or "")
         env = str(extra.get("api_key_env") or "")
     else:
-        name = args.api_format or settings.get("api_format") or providers.RESPONSES
+        default_format = settings.get("api_format") or fhl_config.default_api_format()
+        name = args.api_format or default_format
         prov = providers.get(name)
-        mine = (settings.get("api_format") or providers.RESPONSES) == name  # api_base and the key variable are its own
+        mine = default_format == name  # api_base and the key variable are its own
+        gateway_env = (gw or {}).get("api_key_env")
+        key_env = gateway_env or (mine and settings.get("api_key_env"))
+        auth_mode = "api_key" if gw else (mine and settings.get("auth")) or "auto"
         base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
-        env = str(
-            providers.api_key_env(
-                {
-                    "api_base": base,
-                    "api_key_env": (gw or {}).get("api_key_env") or (mine and settings.get("api_key_env")),
-                },
-                prov,
-            )
-            or ""
-        )
+        env = str(providers.api_key_env({"api_base": base, "api_key_env": key_env}, prov) or "")
     if not base:
         print('This API format has no default address: set "api_base" in config.json.', file=sys.stderr)
         return 1
+    if args.api_format is None and not settings.get("api_format") and not gw:
+        key_env = settings.get("api_key_env")
+        auth_mode = settings.get("auth") or "auto"
+    sign_cfg = {"api_format": name, "api_base": base, "api_key_env": key_env, "auth": auth_mode}
     try:
-        if name == providers.RESPONSES and not gw and auth.Store().has_login():
+        if runtime.plan_signs(sign_cfg):
             # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s
             # leaves a retired token behind and the next refresh signs the person out.
             token = auth.Store().access_token()
             models = auth.list_models(token, base)
             fhl_config.refresh_models(token, base, timeout=5)
         else:
-            key = providers.request_key(env)
-            if not key and base.rstrip("/") == prov.api_base.rstrip("/"):
+            key = None if auth_mode == "none" else providers.request_key(env)
+            if auth_mode != "none" and not key and base.rstrip("/") == prov.api_base.rstrip("/"):
                 print(fhl_config.credentials_problem({"api_format": name}) or f"Set {env}.", file=sys.stderr)
                 return 1
             if name == providers.ANTHROPIC:

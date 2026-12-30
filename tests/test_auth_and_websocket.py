@@ -42,6 +42,10 @@ class MemStore:
         self.data = data
         self.saved.append(data)
 
+    @contextmanager
+    def _locked(self):
+        yield
+
 
 def test_auth_jwt_api_keys_and_token_application(tmp_path, monkeypatch):
     claims = {"sub": "u", "aud": "c", "iss": auth.auth_base(), "exp": time.time() + 60, "nonce": "n"}

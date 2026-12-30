@@ -166,11 +166,11 @@ def test_mutate_save_activate_models_delete_and_copy(tmp_path, monkeypatch, stor
     work = saved["id"]
     assert saved["check_required"]
     data = json.loads(settings.read_text())
-    assert data["connections"][work]["config"]["api_key_env"] == f"FHL_CONNECTION_{work.upper()}_API_KEY"
+    assert data["connections"][work]["config"]["api_key_env"] == connections.isolated_key_env(work)
     assert data["connections"][work]["name"] == "Work"
-    assert FakeStore.keys == {f"FHL_CONNECTION_{work.upper()}_API_KEY": "secret"}
+    assert FakeStore.keys == {connections.isolated_key_env(work): "secret"}
 
-    env_name = f"FHL_CONNECTION_{work.upper()}_API_KEY"
+    env_name = connections.isolated_key_env(work)
     saved2 = connections.mutate(
         {
             "operation": "save",
@@ -380,7 +380,7 @@ def test_switching_a_connection_to_a_keyless_auth_removes_its_isolated_key(store
     config = {"api_format": providers.CHAT, "api_base": "https://example.test/v1"}
     saved = connections.mutate({"name": "Custom", "key": "own-key", "config": config})
     env = connections.fhl_config.read_settings()["connections"][saved["id"]]["config"]["api_key_env"]
-    assert env == f"FHL_CONNECTION_{saved['id'].upper()}_API_KEY" and store.keys[env] == "own-key"
+    assert env == connections.isolated_key_env(saved["id"]) and store.keys[env] == "own-key"
     connections.mutate({"id": saved["id"], "name": "Custom", "config": {**config, "auth": "none"}})
     assert env not in store.keys
     assert store.keys["OPENAI_API_KEY"] == "shared"
@@ -445,3 +445,22 @@ def test_remove_missing_connection_before_or_after_lock(monkeypatch):
     reads = iter([{"connections": {"gone": {"name": "Gone", "config": {}}}}, {}])
     monkeypatch.setattr(connections.fhl_config, "read_settings", lambda: next(reads))
     assert not connections.remove("gone")
+
+
+def test_isolated_key_names_are_unique_for_distinct_connection_ids():
+    ids = ["a-b", "a_b", "Work", "work", "work.1"]
+    envs = [connections.isolated_key_env(cid) for cid in ids]
+    assert len(set(envs)) == len(ids) and all(env.startswith("FHL_CONNECTION_") for env in envs)
+
+
+def test_switching_a_legacy_isolated_connection_to_keyless_removes_its_key(store):
+    store.keys = {"FHL_CONNECTION_LEGACY_API_KEY": "legacy-key"}
+    config = {
+        "api_format": providers.CHAT,
+        "api_base": "https://example.test/v1",
+        "api_key_env": "FHL_CONNECTION_LEGACY_API_KEY",
+    }
+    saved = connections.mutate({"name": "Legacy", "config": config})
+    assert saved["id"] == "Legacy"
+    connections.mutate({"id": "Legacy", "name": "Legacy", "config": {**config, "auth": "none"}})
+    assert "FHL_CONNECTION_LEGACY_API_KEY" not in store.keys

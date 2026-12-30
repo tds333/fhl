@@ -430,7 +430,14 @@ def test_interactive_replay_and_refresh_models(monkeypatch, tmp_path):
     monkeypatch.setattr(ui.fhl_config, "models_stale", lambda: True)
     monkeypatch.setattr(ui.auth, "Store", lambda: SimpleNamespace(has_login=lambda: True, access_token=lambda: "t"))
     monkeypatch.setattr(ui.fhl_config, "refresh_models", lambda *a, **k: None)
-    obj.agent = SimpleNamespace(cfg={"api_base": "https://x", "model": "m", "context_window": 100})
+    obj.agent = SimpleNamespace(
+        cfg={
+            "api_format": "openai-responses",
+            "api_base": providers.Responses.api_base,
+            "model": "m",
+            "context_window": 100,
+        }
+    )
     monkeypatch.setattr(ui.fhl_config, "context_window", lambda model, api_base=None: 200)
     obj.set_session_config = lambda key, value: saved.append((key, value))
     obj.refresh_models_later()

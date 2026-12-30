@@ -420,7 +420,14 @@ def test_interactive_replay_hides_steps_from_a_turn_start_and_models_branches(tm
     assert obj.hidden_steps >= 3
 
     saved = []
-    obj.agent = SimpleNamespace(cfg={"api_base": "https://x", "model": "m", "context_window": 100})
+    obj.agent = SimpleNamespace(
+        cfg={
+            "api_format": "openai-responses",
+            "api_base": providers.Responses.api_base,
+            "model": "m",
+            "context_window": 100,
+        }
+    )
 
     class InlineThread:
         def __init__(self, target, name, daemon):
@@ -1564,3 +1571,48 @@ def test_resume_branch_variants(tmp_path, monkeypatch):
     obj3.prompt = SimpleNamespace(files=None, buffer=SimpleNamespace(history=history))
     ui.Interactive.resume(obj3)
     assert history is not None
+
+
+def test_a_first_turn_that_never_starts_keeps_the_context_block(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    monkeypatch.setattr(ui.session, "context_block", lambda *a, **k: "CONTEXT ")
+
+    def busy(*a, **k):
+        raise ui.SessionBusy("busy elsewhere")
+
+    obj, _chats, _calls = make_send_obj(tmp_path / "busy-first", busy)
+    obj.fresh = True
+    obj.trusted = lambda: False
+    assert obj.send("hello") is False
+    assert obj.fresh is True
+
+    seen = []
+
+    def ok(text, parts, **kwargs):
+        seen.append(text)
+        return ("done", "reply")
+
+    obj.agent.submit = ok
+    assert obj.send("hello") is True
+    assert seen == ["CONTEXT hello"]
+    assert obj.fresh is False
+
+
+@pytest.mark.parametrize("failure", ["cancelled", "error"])
+def test_a_first_turn_cancelled_or_failed_before_appending_keeps_the_context_block(tmp_path, monkeypatch, failure):
+    monkeypatch.setattr(ui.hooks, "run_event", lambda *a, **k: None)
+    monkeypatch.setattr(ui.session, "context_block", lambda *a, **k: "CONTEXT ")
+
+    def submit(text, parts, clear_cancel=False, on_cancel=None):
+        if failure == "cancelled":
+            assert on_cancel is not None
+            on_cancel()
+            raise ui.Cancelled()
+        raise RuntimeError("boom")
+
+    obj, _chats, _calls = make_send_obj(tmp_path / failure, submit)
+    obj.fresh = True
+    obj._said = ""
+    obj.trusted = lambda: False
+    assert obj.send("hello") is False
+    assert obj.fresh is True

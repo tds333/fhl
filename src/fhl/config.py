@@ -651,6 +651,14 @@ def service_of(api_format: str, api_base: str) -> str | None:
     return None
 
 
+def preset_owns_key(api_format: str, api_base: Any, env: Any) -> bool:
+    """Whether *env* is the key variable of the built-in preset serving *api_base* for *api_format*."""
+    if not isinstance(env, str) or not env:
+        return False
+    owner = service_of(api_format, str(api_base or ""))
+    return owner is not None and SERVICES.get(owner, {}).get("api_key_env") == env
+
+
 def set_default_api_format(
     name: str, extra: dict[str, Any] | None = None, *, connection_name: str | None = None
 ) -> list[str]:
@@ -1065,9 +1073,20 @@ def new_config(
     if prov.api_base:
         config["api_base"] = prov.api_base
     config.update(default_extra)
-    same = bool(route) or not explicit_api_format or (settings.get("api_format") or providers.RESPONSES) == name
+    same = bool(route) or not explicit_api_format or (settings.get("api_format") or default_api_format()) == name
     config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in API_FORMAT_SETTINGS)})
     config.update(route or {})
+    if (
+        not route
+        and "api_key_env" not in settings
+        and "api_key_env" not in ov
+        and config.get("api_key_env")
+        and config["api_key_env"] == default_extra.get("api_key_env")
+        and str(config.get("api_base") or "").rstrip("/") != str(default_extra.get("api_base") or "").rstrip("/")
+        and not preset_owns_key(name, config.get("api_base"), config["api_key_env"])
+    ):
+        # A preset's key variable belongs to the presets that use that variable; a custom address must name its own key.
+        config["api_key_env"] = None
     if interactive:
         config.update(max_turns=None, reasoning_summary="auto")  # no turn cap: the person can interrupt any time
         # Someone is watching: tell them what is happening unless they said no. Headless runs keep the runtime's off.

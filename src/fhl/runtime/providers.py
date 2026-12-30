@@ -30,6 +30,7 @@ import math
 import os
 import re
 import socket
+import ssl
 import threading
 import time
 import types
@@ -110,7 +111,7 @@ def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | Non
     """Assemble a streamed Responses API call into the response object a non-streamed call returns.
     Output items come from `response.output_item.done` (complete items, including encrypted reasoning); the final
     `response.completed` (or `response.incomplete`) supplies status and usage. Anything else is a failure."""
-    items: list[tuple[int, dict[str, Any]]] = []
+    items: dict[int, dict[str, Any]] = {}
     for event, data in iter_sse(lines):
         if data.strip() == "[DONE]":
             break
@@ -122,11 +123,11 @@ def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | Non
         if listener:
             listener(kind, d)
         if kind == "response.output_item.done" and isinstance(d.get("item"), dict):
-            items.append((int(d.get("output_index", len(items))), d["item"]))
+            items[int(d.get("output_index", len(items)))] = d["item"]
         elif kind in ("response.completed", "response.incomplete"):
             final = dict(d.get("response") or {})
             if items:
-                final["output"] = [it for _, it in sorted(items, key=lambda p: p[0])]
+                final["output"] = [items[i] for i in sorted(items)]
             return final
         elif kind == "response.failed":
             err = (d.get("response") or {}).get("error") or {}
@@ -520,7 +521,7 @@ class Responses:
 
         output: list[dict[str, Any]] = []
         consumed: list[str] = []
-        items: list[tuple[int, dict[str, Any]]] = []
+        items: dict[int, dict[str, Any]] = {}
         last: dict[str, Any] | None = None
         streaming = True  # a response of the chain is under way
         received = False
@@ -558,14 +559,14 @@ class Responses:
                             early, state["early"] = state["early"], []
                             for text in early:
                                 send_steer(text)
-                        items, streaming = [], True
+                        items, streaming = {}, True
                     agent._on_stream(kind, d)
                     if kind == "response.output_item.done" and isinstance(d.get("item"), dict):
-                        items.append((int(d.get("output_index", len(items))), d["item"]))
+                        items[int(d.get("output_index", len(items)))] = d["item"]
                     elif kind in ("response.completed", "response.incomplete"):
                         final = dict(d.get("response") or {})
                         if items:
-                            final["output"] = [it for _, it in sorted(items, key=lambda p: p[0])]
+                            final["output"] = [items[i] for i in sorted(items)]
                         output.extend(final.get("output") or [])
                         if last is not None:
                             agent.account(last)  # an earlier response of the chain
@@ -2021,6 +2022,9 @@ class Anthropic:
         except TimeoutError:
             agent._check_cancel()
             raise TimeoutError("the Anthropic API timed out") from None
+        except urllib.error.URLError, ssl.SSLError:
+            agent._check_cancel()
+            raise
         except OSError as exc:
             agent._check_cancel()
             cause = f" ({exc.__cause__})" if exc.__cause__ else ""

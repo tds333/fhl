@@ -195,6 +195,29 @@ def fork(
     (new / "log").mkdir(exist_ok=True)
     if (d / "log" / "journal.jsonl").exists():
         shutil.copy2(d / "log" / "journal.jsonl", new / "log" / "journal.jsonl")
+    old_outputs, new_outputs = d / "log" / "outputs", new / "log" / "outputs"
+    if old_outputs.is_dir():
+        shutil.copytree(old_outputs, new_outputs)
+        journal = new / "log" / "journal.jsonl"
+        if journal.exists():
+            lines = []
+            for line in journal.read_text(encoding="utf-8").split("\n"):
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    lines.append(line)
+                    continue
+                output = event.get("output") if isinstance(event, dict) else None
+                if isinstance(output, str):
+                    try:
+                        rel = Path(output).relative_to(old_outputs)
+                    except ValueError:
+                        pass
+                    else:
+                        event["output"] = str(new_outputs / rel)
+                        line = json.dumps(event, ensure_ascii=False)
+                lines.append(line)
+            journal.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     meta = {}
     try:
         meta = json.loads((d / ".state" / "meta.json").read_text(encoding="utf-8"))

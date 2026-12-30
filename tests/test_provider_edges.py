@@ -26,6 +26,45 @@ def test_iter_sse_and_responses_read_stream_edges():
     assert kept == [{"type": "web_search_call", "id": "w"}] and calls == [] and text == ""
 
 
+def test_responses_read_stream_keeps_one_item_per_output_index():
+    def event_lines(event, payload):
+        return [f"event: {event}\n".encode(), f"data: {json.dumps(payload)}\n".encode(), b"\n"]
+
+    first = {"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"}
+    second = {"type": "function_call", "call_id": "c2", "name": "bash", "arguments": "{}"}
+    lines = [
+        *event_lines(
+            "response.output_item.done", {"type": "response.output_item.done", "output_index": 0, "item": first}
+        ),
+        *event_lines(
+            "response.output_item.done", {"type": "response.output_item.done", "output_index": 0, "item": first}
+        ),
+        *event_lines(
+            "response.output_item.done", {"type": "response.output_item.done", "output_index": 1, "item": second}
+        ),
+        *event_lines(
+            "response.completed", {"type": "response.completed", "response": {"status": "completed", "output": []}}
+        ),
+    ]
+    assert providers.read_stream(lines)["output"] == [first, second]
+
+
+def test_ws_exchange_replaces_a_replayed_done_item():
+    from fhl.runtime import providers as p
+
+    agent = FakeAgent()
+    item = {"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"}
+    actions = [
+        {"type": "response.created", "response": {"id": "r1"}},
+        {"type": "response.output_item.done", "output_index": 0, "item": item},
+        {"type": "response.output_item.done", "output_index": 0, "item": item},
+        {"type": "response.completed", "response": {"id": "r1", "status": "completed"}},
+    ]
+    ws = FakeWS(actions, agent)
+    result = p.Responses()._ws_exchange(agent, ws, wsclient, {"type": "response.create"}, p._SocketTracker(agent))
+    assert result["output"] == [item]
+
+
 def test_responses_ws_handshake_status_errors_become_http_errors(monkeypatch):
     provider = providers.Responses()
     agent = SimpleNamespace(

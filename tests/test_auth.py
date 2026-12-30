@@ -1,6 +1,7 @@
 """Sign in with ChatGPT against a fake OpenAI auth server; the browser is simulated by following the redirect."""
 
 import base64
+import fcntl
 import hashlib
 import json
 import stat
@@ -253,3 +254,96 @@ def test_callback_does_not_claim_login_success_before_save(fake_auth, isolated_h
         auth.login(store, port=0, open_browser=browser(fake_auth, pages=pages), notify=lambda s: None)
     assert len(pages) == 1 and b"Signed in" not in pages[0]
     assert b"Return to fhl" in pages[0]
+
+
+def lock_is_held(store):
+    """Whether another file description already holds Store._locked() (flock is per open file description)."""
+    with open(store.root / "auth.lock", "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        "[]",
+        "null",
+        '"broken"',
+        "42",
+        '{"active": "user-1", "accounts": []}',
+        '{"api_keys": []}',
+        '{"active": ["u"], "accounts": {}}',
+        '{"active": "u", "accounts": {"u": "x"}}',
+        '{"active": "u", "accounts": {"u": []}}',
+    ],
+)
+def test_store_load_treats_damaged_auth_json_as_signed_out(tmp_path, raw):
+    store = auth.Store(tmp_path)
+    store.path.write_text(raw, encoding="utf-8")
+    data = store.load()
+    assert data["accounts"] == {}
+    assert not store.has_login() and store.active() is None
+    assert store.api_keys() == {}
+
+
+def test_login_and_logout_read_modify_write_under_the_store_lock(fake_auth, isolated_home, monkeypatch):
+    store = auth.Store()
+    events = []
+    real_load, real_save = store.load, store.save
+    monkeypatch.setattr(store, "load", lambda: events.append(("load", lock_is_held(store))) or real_load())
+    monkeypatch.setattr(store, "save", lambda data: (events.append(("save", lock_is_held(store))), real_save(data)))
+    auth.login(store, port=0, open_browser=browser(fake_auth), notify=lambda s: None)
+    assert ("load", True) in events and ("save", True) in events
+    events.clear()
+    assert auth.logout(store) is True
+    assert ("load", True) in events and ("save", True) in events
+
+
+def test_logout_keeps_a_key_saved_while_revocation_is_in_flight(fake_auth, isolated_home, monkeypatch):
+    signed_in_store(isolated_home)
+    store = auth.Store()
+    other = auth.Store()
+    real_post = auth.post_form
+
+    def post_while_another_window_saves(url, fields, timeout=60):
+        result = real_post(url, fields, timeout)
+        other.set_api_key("SAVED_KEY", "value")
+        return result
+
+    monkeypatch.setattr(auth, "post_form", post_while_another_window_saves)
+    assert auth.logout(store) is True
+    assert store.api_keys() == {"SAVED_KEY": "value"}
+
+
+def test_logout_tolerates_the_account_disappearing_during_revocation(fake_auth, isolated_home, monkeypatch):
+    signed_in_store(isolated_home)
+    store = auth.Store()
+    real_post = auth.post_form
+
+    def post_while_account_is_removed(url, fields, timeout=60):
+        result = real_post(url, fields, timeout)
+        store.path.write_text(json.dumps({"active": None, "accounts": {}}), encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(auth, "post_form", post_while_account_is_removed)
+    assert auth.logout(store) is True
+    assert store.active() is None
+
+
+def test_logout_clears_tokens_when_the_account_has_no_client_id(isolated_home, monkeypatch):
+    signed_in_store(isolated_home)
+    store = auth.Store()
+    data = json.loads(store.path.read_text(encoding="utf-8"))
+    del data["accounts"]["user-1"]["client_id"]
+    store.path.write_text(json.dumps(data), encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(auth, "post_form", lambda *a, **k: calls.append(1) or {})
+    assert auth.logout(store) is False
+    assert calls == []
+    acct = store.active()
+    assert acct is not None and "refresh_token" not in acct and "access_token" not in acct

@@ -1349,13 +1349,39 @@ class Agent:
         if not p.exists():
             return bool(meta)
         raw = p.read_bytes()
+        accepted_sha = self.meta.get("transcript_sha")
+        if isinstance(accepted_sha, str) and accepted_sha and sha(raw) != accepted_sha:
+            good = self.state_dir / "transcript.last_good.json"
+            try:
+                good_raw = good.read_bytes()
+                if sha(good_raw) != accepted_sha:
+                    raise ValueError("last good transcript does not match the accepted hash")
+                self.items = self._transcript_items(good_raw)
+            except OSError, ValueError, KeyError:
+                pass
+            else:
+                # The file was edited while fhl was stopped: keep the accepted history as what the API last saw,
+                # so load_transcript_if_edited() presents the edit provisionally and a rejection can restore it.
+                self.transcript_sha = sha(good_raw)
+                self.saved_len = len(self.items)
+                self.saved_bytes = len(good_raw)
+                if self.items and "cost_usd" not in meta:
+                    self.meta["cost_known"] = False
+                return bool(meta or self.items)
         try:
             self.items = self._transcript_items(raw)
             self.transcript_sha = sha(raw)
         except ValueError, KeyError:
             good = self.state_dir / "transcript.last_good.json"
-            self.items = self._transcript_items(good.read_bytes())
-            self.transcript_sha = ""
+            try:
+                self.items = self._transcript_items(good.read_bytes())
+                self.transcript_sha = ""
+            except FileNotFoundError:
+                raise ValueError(
+                    "transcript.json could not be read and there is no transcript.last_good.json to recover from"
+                ) from None
+            except OSError, ValueError, KeyError:
+                raise ValueError("transcript.json and transcript.last_good.json could not be read") from None
         self.saved_len = len(self.items)
         # A crash can leave the conversation on disk before its counters. Missing spend isn't zero spend.
         if self.items and "cost_usd" not in meta:

@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
+
 from fhl.runtime import agent, providers
 
 
@@ -190,3 +192,85 @@ def test_agent_main_error_handling(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "Agent", Crash)
     assert agent.main() == 1
     assert (tmp_path / "last_error.txt").read_text().startswith("Traceback")
+
+
+@pytest.mark.parametrize("raw", ["not json", "42", "null", '{"items": "nope"}'])
+def test_load_state_reports_a_corrupt_transcript_without_overwriting_it(tmp_path, raw):
+    state = tmp_path / ".state"
+    state.mkdir()
+    (state / "meta.json").write_text(json.dumps({"turn": 0, "cost_usd": 0}), encoding="utf-8")
+    (tmp_path / "transcript.json").write_text(raw, encoding="utf-8")
+    obj = bare_agent(
+        h=tmp_path,
+        state_dir=state,
+        out_dir=tmp_path / "out",
+        log_dir=tmp_path / "log",
+        notes=[],
+        meta={"turn": 0, "cost_usd": 0},
+    )
+    with pytest.raises(ValueError, match="transcript"):
+        obj.load_state()
+    assert (tmp_path / "transcript.json").read_text(encoding="utf-8") == raw
+
+
+def _state_with(tmp_path, meta, transcript, last_good=None):
+    state = tmp_path / ".state"
+    state.mkdir()
+    (state / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    (tmp_path / "transcript.json").write_text(json.dumps(transcript), encoding="utf-8")
+    if last_good is not None:
+        (state / "transcript.last_good.json").write_text(json.dumps(last_good), encoding="utf-8")
+    return bare_agent(
+        h=tmp_path,
+        state_dir=state,
+        out_dir=tmp_path / "out",
+        log_dir=tmp_path / "log",
+        notes=[],
+        meta={"turn": 0},
+    )
+
+
+def test_load_state_falls_back_to_the_transcript_when_the_mismatched_last_good_is_unreadable(tmp_path):
+    edited = {"items": [{"type": "message", "role": "user", "content": []}]}
+    obj = _state_with(tmp_path, {"turn": 0, "transcript_sha": "stale"}, edited, last_good={"bad": 1})
+    assert obj.load_state() is True
+    assert obj.items == edited["items"]
+    assert obj.transcript_sha == agent.sha((tmp_path / "transcript.json").read_bytes())
+
+
+def test_load_state_uses_the_last_good_copy_for_an_edit_made_while_stopped(tmp_path):
+    good = {"items": [{"type": "message", "role": "user", "content": []}]}
+    good_sha = agent.sha(json.dumps(good).encode())
+    edited = {"items": [*good["items"], {"type": "function_call_output", "call_id": "orphan", "output": "x"}]}
+    obj = _state_with(tmp_path, {"turn": 0, "transcript_sha": good_sha}, edited, last_good=good)
+    assert obj.load_state() is True
+    assert obj.items == good["items"] and obj.transcript_sha == good_sha
+    assert obj.saved_len == 1 and obj.meta["cost_known"] is False
+
+
+def test_load_state_reports_when_both_the_transcript_and_last_good_are_corrupt(tmp_path):
+    state = tmp_path / ".state"
+    state.mkdir()
+    (state / "meta.json").write_text(json.dumps({"turn": 0}), encoding="utf-8")
+    (tmp_path / "transcript.json").write_text("not json", encoding="utf-8")
+    (state / "transcript.last_good.json").write_text("not json", encoding="utf-8")
+    obj = bare_agent(
+        h=tmp_path,
+        state_dir=state,
+        out_dir=tmp_path / "out",
+        log_dir=tmp_path / "log",
+        notes=[],
+        meta={"turn": 0},
+    )
+    with pytest.raises(ValueError, match="last_good"):
+        obj.load_state()
+
+
+def test_load_state_ignores_a_last_good_whose_hash_differs_from_the_accepted_hash(tmp_path):
+    raw = {"items": [{"type": "message", "role": "user", "content": []}]}
+    stale = {"items": [{"type": "message", "role": "assistant", "content": []}]}
+    meta = {"turn": 0, "transcript_sha": agent.sha(b"some older transcript body")}
+    obj = _state_with(tmp_path, meta, raw, last_good=stale)
+    obj.load_state()
+    assert obj.items == raw["items"]
+    assert obj.transcript_sha == agent.sha((tmp_path / "transcript.json").read_bytes())

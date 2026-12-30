@@ -341,6 +341,7 @@ def stage(
         u = ease((g - TRAVEL - WAIT - END - HOLD) / TRAVEL)
         pct = slam.b
         x, n = round(tx + (origin[0] - tx) * u), max(4, round(tn + (origin[1] - tn) * u))
+    n = min(n, width)
     x = max(0, min(x, width - n - 6))
 
     if f >= HIT:  # the result line, the diamond flashing white as it lands
