@@ -18,7 +18,7 @@ the model can make them well: with weaker models, traditional harnesses still do
 
 ## Installation
 
-Install it from the GitHub source:
+Install the latest release from PyPI:
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/tds333/fhl/main/install.sh | sh
@@ -27,12 +27,14 @@ curl -LsSf https://raw.githubusercontent.com/tds333/fhl/main/install.sh | sh
 The script installs [uv](https://docs.astral.sh/uv/) if needed and uses it to install
 fhl with Python 3.15.
 
-Or, with [uv](https://docs.astral.sh/uv/) already installed, install the latest
-release from PyPI:
+Or, with [uv](https://docs.astral.sh/uv/) already installed:
 
 ```bash
 uv tool install --upgrade fhl
 ```
+
+Set `FHL_INSTALL_SPEC` to install something else, such as the GitHub source
+(`git+https://github.com/tds333/fhl`) or a local checkout.
 
 ## Start here
 

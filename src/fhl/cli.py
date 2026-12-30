@@ -21,7 +21,7 @@ lazy from fhl.runtime import agent as runtime
 lazy from fhl.runtime import sessionconfig
 
 DIST = "fhl"  # the distribution name; the command and the package are called fhl
-SOURCE = "git+https://github.com/tds333/fhl"  # what install.sh and the pip fallback in cmd_update use
+SOURCE = "git+https://github.com/tds333/fhl"  # the pip fallback in cmd_update installs from it
 CHECK_MODEL = "gpt-6.1-sol"  # live checks use this model by default, not the benchmark model (gpt-6-astra)
 # `fhl login <service>` saves an API key under the variable the provider reads it from.
 KEY_SERVICES = {

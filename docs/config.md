@@ -333,7 +333,7 @@ numbers and usage totals remain cumulative. `max_cost_usd` still limits the tota
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` | standard XDG base directories; fhl uses their `fhl/` subdirectory |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | API keys; any other name can be set with `api_key_env` |
 | `VISUAL`, `EDITOR` | the editor `/context` and Ctrl-G open |
-| `FHL_INSTALL_SPEC` | for `install.sh`: what to install instead of the GitHub source, such as a local checkout |
+| `FHL_INSTALL_SPEC` | for `install.sh`: what to install instead of the PyPI release, such as the GitHub source or a local checkout |
 | `FHL_NO_UPDATE_CHECK` | set to `1`: no update check and no notice, whatever `update_check` says |
 
 An entry of `mcp_servers` is `{"command": "...", "args": [...], "env": {...}}` for a server started as a process,

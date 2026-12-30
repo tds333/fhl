@@ -193,8 +193,8 @@ def test_install_sh_says_how_to_reach_fhl_when_its_directory_is_not_on_path(tmp_
     assert "not on" not in run(f"{fake}:{tools}:/usr/bin:/bin")
 
 
-def test_install_sh_builds_from_the_github_source_unless_told_otherwise(tmp_path):
-    # the one-line install builds from the GitHub source unless FHL_INSTALL_SPEC says otherwise.
+def test_install_sh_installs_the_pypi_release_unless_told_otherwise(tmp_path):
+    # the one-line install installs the latest release from PyPI unless FHL_INSTALL_SPEC says otherwise.
     import os
     import subprocess
 
@@ -214,7 +214,7 @@ def test_install_sh_builds_from_the_github_source_unless_told_otherwise(tmp_path
         env={**env, "PATH": f"{fake}:/usr/bin:/bin", **extra},
     )
     run()
-    assert "tool install --upgrade --python 3.15 git+https://github.com/tds333/fhl" in log.read_text()
+    assert log.read_text().splitlines()[0] == "tool install --upgrade --python 3.15 fhl"
     log.unlink()
     run(FHL_INSTALL_SPEC=str(tmp_path / "checkout"))
     assert f"tool install --upgrade --python 3.15 {tmp_path / 'checkout'}" in log.read_text()
