@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- The context meter now uses the new model's context window as soon as you switch models, even after a context
+  edit or compaction.
 - Context exhaustion no longer executes partial tool calls; HTTP 413 byte limits are reported without needless compaction.
 - Avoid retries for exhausted credits and context overflow, and handle malformed Chat tool-call streams more safely.
 - Include upstream costs in OpenRouter bring-your-own-key accounting and match provider hostnames by domain.

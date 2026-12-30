@@ -97,6 +97,10 @@ stays under that line with how it ended and the end of its output; Ctrl-O shows 
 While the model works, a line above the input names the command that is running and for how long. Below sit the
 input and a footer with the model, effort, context use and cost.
 
+The context meter updates immediately when you switch models. It shows the percentage of the active model's
+context window in use. After a context edit or compaction, it uses an estimated token count until the next
+request reports actual usage.
+
 | Key | What it does |
 |---|---|
 | Enter | send; while the model works, the message is delivered at its next step |
