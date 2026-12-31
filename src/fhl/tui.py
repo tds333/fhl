@@ -928,7 +928,7 @@ class InputArea:
         self.menu: list[tuple[str, str, str]] = []  # (text to insert, label, description)
         self.menu_at = 0
         self.menu_closed = False
-        self.menu_kind = ""  # command | file | skill | shell
+        self.menu_kind = ""  # command | folder | file | skill | shell
         self.menu_span = 0  # characters before the cursor the insert replaces
         self.help = False
         self.help_page = 0
@@ -1142,6 +1142,14 @@ class InputArea:
             starts = [c for c in self.commands if c.startswith(before)]
             inside = [c for c in self.commands if before[1:] and before[1:] in c[1:] and c not in starts]
             return [(c, c, self.commands[c]) for c in starts + inside]
+        if match := re.fullmatch(r"/(?:new|clear) +@(.*)", before):
+            path = match[1]
+            self.menu_span, self.menu_kind = len(path) + 1, "folder"
+            # Slash commands take the whole argument literally, without shell escaping.
+            return [
+                ("@" + label, label, "folder")
+                for _, label, _ in inputs.shell_paths(path, self._shell_cwd(), dirs_only=True)
+            ]
         word = before.split()[-1] if before and not before[-1].isspace() else ""
         if word.startswith("/") and len(before) > len(word) and not before.startswith("!"):
             visible = commands.prose(before)
@@ -1300,15 +1308,13 @@ class InputArea:
         def _(event: Any) -> None:
             insert = self.menu[self.menu_at][0]
             kind = getattr(self, "menu_kind", "")
-            if kind == "command":
-                if insert in self.needs_arg:
-                    self._accept_menu()
-                    self.buffer.insert_text(" ")
-                    return
+            if kind == "command" and insert in self.needs_arg:
                 self._accept_menu()
+                self.buffer.insert_text(" ")
+                return
+            self._accept_menu()
+            if kind in ("command", "folder"):
                 self._submit()
-            else:
-                self._accept_menu()
 
         @kb.add("enter", filter=~menu & typing)
         def _(event: Any) -> None:

@@ -147,3 +147,17 @@ def test_replay_keeps_long_replies_and_pasted_context_tags(tmp_path):
     r = ui.Renderer(Console(file=buf, width=100))
     r.replay(cut)
     assert "not kept in the log" in buf.getvalue()
+
+
+def test_new_directory_menu_browses_with_tab_and_submits_with_enter(tmp_path):
+    parent = tmp_path / "my project"
+    (parent / "nested").mkdir(parents=True)
+    (parent / "note.txt").touch()
+    with create_pipe_input() as inp:
+        app = ui.Interactive(
+            session.create(tmp_path, interactive=True), tmp_path, pt_input=inp, pt_output=DummyOutput()
+        )
+        area = app.make_prompt()
+        assert area._suggest("/new @my project/") == [("@my project/nested/", "my project/nested/", "folder")]
+        inp.send_text("/new @my\t\rX\r")
+        assert area.read() == "/new @my project/nested/"
