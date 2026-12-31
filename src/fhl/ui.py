@@ -78,7 +78,7 @@ COMMAND_GROUPS = [
     (
         "Session",
         {
-            "/new": "start a new session in this directory",
+            "/new": "start a new session here or in another folder (/new FOLDER)",
             "/resume": "switch to an earlier session (ctrl+a: every folder's; ctrl+r renames, ctrl+d deletes)",
             "/rename": "give this session a title",
             "/status": "model, credentials, context and cost of this session",
@@ -3460,10 +3460,51 @@ class Interactive:
                 grid.add_row(s["name"], s["description"])
             self.renderer.info(grid if found else Text("No skills: `fhl skills` says where they go.", style="dim"))
         elif cmd == "/new":
-            self.open(session.create(self.cwd, interactive=True, overrides={**self.overrides, **self.permissions()}))
+            where = self.cwd
+            raw = arg[1:].strip() if arg.startswith("@") else arg
+            if raw:
+                try:
+                    target = Path(raw).expanduser()
+                    if not target.is_absolute():
+                        target = self.cwd / target
+                    target = target.resolve(strict=True)
+                except OSError, RuntimeError:
+                    self.say(f"Not a folder: {raw}", "err")
+                    return None
+                if not target.is_dir():
+                    self.say(f"Not a folder: {short_path(target)}", "err")
+                    return None
+                where = target
+            moved = where != self.cwd
+            if moved and session.trust(where) is None:
+                rows = [
+                    ("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
+                    ("No", "its AGENTS.md and project skills are left out"),
+                ]
+                pick = self.select(
+                    "Do you trust the files in this folder?",
+                    rows,
+                    filterable=False,
+                    subtitle=f"{session.project_key(where)}\n Either way, commands run with your permissions: fhl "
+                    "has no sandbox. Use a container for code you do not trust.",
+                )
+                if pick is None:
+                    return None
+                session.set_trust(where, pick == 0)
+            overrides = {**self.overrides, **self.permissions()}
+            if moved:
+                # Trust belongs to a folder: session.create() takes it from the destination's own entry.
+                overrides.pop("project_instructions", None)
+            new_dir = session.create(where, interactive=True, overrides=overrides)
+            if moved:
+                self.open(new_dir, cwd=where)
+            else:
+                self.open(new_dir)
             self.forget_inputs()
+            if moved:
+                self._use_folder(where)
             self.start_over()
-            self.say(f"New session {self.dir.name}", "dim")
+            self.say(f"New session {self.dir.name}" + (f" in {short_path(where)}" if moved else ""), "dim")
         elif cmd == "/resume":
             self.resume()
         elif cmd == "/rename":
@@ -4202,6 +4243,15 @@ class Interactive:
         self.image_paths.clear()
         self.pastes.clear()
 
+    def _use_folder(self, where: Path) -> None:
+        """Point this session's commands, @ files and history at *where* when it moves folder."""
+        self.cwd = where
+        if self.prompt is not None:
+            self.prompt.files = inputs.FileIndex(where)
+            history = self.prompt.buffer.history
+            if isinstance(history, inputs.ProjectHistory):
+                history.set_cwd(where)
+
     def start_over(self) -> None:
         """Another session on the screen (/new, /resume, /fork): the last one's conversation goes; this one's welcome
         and, when it has one, its conversation. Inline (no full screen) the terminal keeps what it printed, so a
@@ -4295,12 +4345,7 @@ class Interactive:
             self.open(chosen["path"], cwd=where if moved else self.cwd)
             self.forget_inputs()
             if moved:  # its folder: commands and @ files are there
-                self.cwd = where
-                if self.prompt is not None:
-                    self.prompt.files = inputs.FileIndex(where)
-                    history = self.prompt.buffer.history
-                    if isinstance(history, inputs.ProjectHistory):
-                        history.set_cwd(where)
+                self._use_folder(where)
             self.start_over()
             if moved:
                 self.say(f"This session works in {short_path(where)}: commands and @ files are from there now.", "dim")

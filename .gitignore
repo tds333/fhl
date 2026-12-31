@@ -12,6 +12,7 @@ htmlcov/
 dist/
 .DS_Store
 /tmp
+.vscode
 
 # secrets and local tool state
 .env

@@ -4,6 +4,8 @@ import io
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from fhl import ui
 from fhl.runtime import providers
 
@@ -260,3 +262,223 @@ def test_rename_reports_a_busy_session_instead_of_crashing(tmp_path, monkeypatch
     )
     obj.command("/rename New")
     assert any("Not renamed" in text and "working" in text for text in said)
+
+
+def _new_prompt(tmp_path):
+    from fhl import inputs
+
+    history = inputs.ProjectHistory(str(tmp_path / "history"), tmp_path)
+    prompt = SimpleNamespace(files=inputs.FileIndex(tmp_path), buffer=SimpleNamespace(history=history))
+    return prompt, history
+
+
+def test_new_accepts_a_folder_path_and_moves_completion_there(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    created = tmp_path / "created"
+    created.mkdir()
+    prompt, history = _new_prompt(tmp_path)
+    obj.prompt = prompt
+    seen = []
+    monkeypatch.setattr(session, "create", lambda cwd, **kw: (seen.append(cwd), created)[1])
+    obj.open = lambda d, cwd=None: (calls.append(("open", d.name, cwd)), setattr(obj, "cwd", cwd or obj.cwd))
+
+    obj.command("/new other")
+
+    assert seen == [other.resolve()]
+    assert obj.cwd == other.resolve()
+    assert prompt.files.root == other.resolve()
+    assert history.cwd == str(other.resolve())
+    assert ("open", "created", other.resolve()) in calls
+    assert ("start-over",) in calls
+    assert any(c[0] == "say" and "other" in c[1] for c in calls)
+
+
+def test_new_accepts_at_selected_absolute_and_home_paths(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, _calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    created = tmp_path / "created"
+    created.mkdir()
+    monkeypatch.setattr(session, "create", lambda *a, **k: created)
+    obj.open = lambda d, cwd=None: setattr(obj, "cwd", cwd or obj.cwd)
+    for arg, expected in (("@other/", other), (str(other), other), ("~", tmp_path)):
+        obj.cwd = tmp_path
+        prompt, history = _new_prompt(tmp_path)
+        obj.prompt = prompt
+        monkeypatch.setenv("HOME", str(tmp_path))
+        obj.command(f"/new {arg}")
+        assert obj.cwd == expected.resolve()
+        assert prompt.files.root == expected.resolve()
+        assert history.cwd == str(expected.resolve())
+
+
+def test_new_rejects_a_path_that_is_not_a_folder(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, calls = make_interactive(tmp_path, monkeypatch)
+    (tmp_path / "note.txt").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(session, "create", lambda *a, **k: pytest.fail("unexpected session"))
+    open_called = []
+    obj.open = lambda *a, **k: open_called.append(a)
+
+    obj.command("/new note.txt")
+    obj.command("/new missing")
+    obj.command("/new @note.txt")
+
+    assert not open_called
+    errors = [c[1] for c in calls if c[0] == "say" and c[2] == "err"]
+    assert len(errors) == 3 and all("Not a folder" in e for e in errors)
+
+
+def test_new_reports_an_unknown_home_user_as_not_a_folder(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, calls = make_interactive(tmp_path, monkeypatch)
+    monkeypatch.setattr(session, "create", lambda *a, **k: pytest.fail("unexpected session"))
+    open_called = []
+    obj.open = lambda *a, **k: open_called.append(a)
+
+    obj.command("/new ~nosuchuser_for_fhl")
+    obj.command("/new @~nosuchuser_for_fhl/project")
+
+    assert not open_called
+    errors = [c[1] for c in calls if c[0] == "say" and c[2] == "err"]
+    assert len(errors) == 2 and all("Not a folder" in e for e in errors)
+
+
+def test_new_in_another_folder_uses_that_folders_trust(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, _calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    created = tmp_path / "created"
+    created.mkdir()
+    obj.prompt, _history = _new_prompt(tmp_path)
+    seen = []
+
+    def create(cwd, **kw):
+        seen.append((cwd, kw))
+        return created
+
+    monkeypatch.setattr(session, "create", create)
+    obj.open = lambda d, cwd=None: setattr(obj, "cwd", cwd or obj.cwd)
+
+    obj.command("/new other")
+    assert seen[0][0] == other.resolve()
+    assert "project_instructions" not in seen[0][1]["overrides"]
+
+    obj.command("/new")
+    assert seen[1][1]["overrides"]["project_instructions"] is True
+
+
+def test_new_asks_trust_for_an_unrecorded_folder_and_records_it(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, _calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    created = tmp_path / "created"
+    created.mkdir()
+    obj.prompt, _history = _new_prompt(tmp_path)
+    monkeypatch.setattr(session, "create", lambda *a, **k: created)
+    obj.open = lambda d, cwd=None: setattr(obj, "cwd", cwd or obj.cwd)
+    asked = []
+
+    def select(question, rows, **kw):
+        asked.append((question, rows, kw))
+        return 0
+
+    obj.select = select
+    obj.command("/new other")
+
+    assert asked and asked[0][0] == "Do you trust the files in this folder?"
+    assert asked[0][2].get("filterable") is False
+    assert session.trust(other) is True
+    assert obj.cwd == other.resolve()
+
+
+def test_new_trust_question_declined_leaves_the_folder_untrusted(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, _calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    created = tmp_path / "created"
+    created.mkdir()
+    obj.prompt, _history = _new_prompt(tmp_path)
+    monkeypatch.setattr(session, "create", lambda *a, **k: created)
+    obj.open = lambda d, cwd=None: setattr(obj, "cwd", cwd or obj.cwd)
+    obj.select = lambda *a, **k: 1
+
+    obj.command("/new other")
+
+    assert session.trust(other) is False
+    assert obj.cwd == other.resolve()
+
+
+def test_new_trust_question_cancelled_does_not_switch_sessions(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    obj.prompt, _history = _new_prompt(tmp_path)
+    monkeypatch.setattr(session, "create", lambda *a, **k: pytest.fail("unexpected session"))
+    open_called = []
+    obj.open = lambda *a, **k: open_called.append(a)
+    obj.select = lambda *a, **k: None
+
+    obj.command("/new other")
+
+    assert open_called == [] and calls == []
+    assert session.trust(other) is None
+    assert obj.cwd == tmp_path
+
+
+def test_new_does_not_ask_trust_when_the_folder_is_already_recorded(tmp_path, monkeypatch):
+    from fhl import session
+
+    obj, _state, _calls = make_interactive(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    session.set_trust(other, True)
+    created = tmp_path / "created"
+    created.mkdir()
+    obj.prompt, _history = _new_prompt(tmp_path)
+    monkeypatch.setattr(session, "create", lambda *a, **k: created)
+    obj.open = lambda d, cwd=None: setattr(obj, "cwd", cwd or obj.cwd)
+    obj.select = lambda *a, **k: pytest.fail("unexpected trust question")
+
+    obj.command("/new other")
+
+    assert obj.cwd == other.resolve()
+
+
+@pytest.mark.parametrize("bad", ["missing/..", "note.txt/.."])
+def test_new_rejects_invalid_intermediate_folder(tmp_path, monkeypatch, bad):
+    obj, _, calls = make_interactive(tmp_path, monkeypatch)
+    (tmp_path / "note.txt").touch()
+    obj.command(f"/new {bad}")
+    assert calls == [("say", f"Not a folder: {bad}", "err")]
+
+
+def test_new_opens_real_session_with_destination_trust(tmp_path):
+    from fhl import session
+
+    other = tmp_path / "other"
+    other.mkdir()
+    session.set_trust(other, False)
+    source = session.create(tmp_path, interactive=True, overrides={"project_instructions": True})
+    app = ui.Interactive(source, tmp_path)
+    assert app.trusted()
+    app.handle("/new @other/")
+    assert app.dir != source and app.cwd == other
+    assert session.info(app.dir)["cwd"] == app.agent.cfg["workdir"] == str(other)
+    assert not app.trusted()

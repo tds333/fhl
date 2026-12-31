@@ -572,6 +572,7 @@ def test_at_completion_browses_explicit_paths_and_keeps_folders_open(tmp_path):
     assert area._suggest("see @../out") == [("@../outside/", "../outside/", "folder")]
     assert area._suggest("see @../outside/") == [("@../outside/note.txt ", "../outside/note.txt", "")]
     assert area._suggest(f"see @{tmp_path}/out") == [(f"@{tmp_path}/outside/", f"{tmp_path}/outside/", "folder")]
+    assert area._suggest("/new @../out") == [("@../outside/", "../outside/", "folder")]
 
 
 def test_selecting_parent_path_folder_continues_completion(tmp_path):
