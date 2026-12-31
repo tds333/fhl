@@ -275,7 +275,7 @@ def test_a_failing_command_is_said_and_a_typo_is_not_turned_into_another_command
         drv.send("\x1b\x1b")
         wait_until(lambda: drv.prompt.buffer.text == "", what="the input to clear")
         before = drv.app.agent
-        drv.send("/clear\r")  # /clear starts a new session
+        drv.send("/new\r")
         wait_until(lambda: drv.app.agent is not before, what="a new session")
         drv.quit()
     finally:
@@ -528,3 +528,13 @@ def test_an_interrupted_command_no_longer_reads_as_running_afterwards():
     assert r.doing() == "Running"
     r.interrupted()
     assert r.tool is None and r.doing() != "Running"
+
+
+def test_clear_is_not_a_new_session_alias(tmp_path):
+    from fhl import ui
+
+    source = session.create(tmp_path, interactive=True)
+    app = ui.Interactive(source, tmp_path)
+    app.handle("/clear .")
+    assert app.dir == source
+    assert app.prefill == "/clear ."

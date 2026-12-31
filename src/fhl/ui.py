@@ -112,7 +112,7 @@ COMMANDS = {name: about for _, group in COMMAND_GROUPS for name, about in group.
 NEEDS_ARG = {"/rename"}
 SCROLLBACK_LINES = 5000  # of the conversation, written to the terminal on leaving the full screen
 # the words other coding agents use for these, so that habit does not end in "no command"; not in the menu
-ALIASES = {"/exit": "/quit", "/clear": "/new", "/branch": "/fork"}
+ALIASES = {"/exit": "/quit", "/branch": "/fork"}
 GATEWAY_DOC = "https://tds333.github.io/fhl/gateway/"
 # the thread: a turn hangs off one vertical line; each step is a branch, the turn's receipt closes it
 DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "

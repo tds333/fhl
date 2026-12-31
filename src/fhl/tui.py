@@ -1142,7 +1142,7 @@ class InputArea:
             starts = [c for c in self.commands if c.startswith(before)]
             inside = [c for c in self.commands if before[1:] and before[1:] in c[1:] and c not in starts]
             return [(c, c, self.commands[c]) for c in starts + inside]
-        if match := re.fullmatch(r"/(?:new|clear|fork|branch) +@(.*)", before):
+        if match := re.fullmatch(r"/(?:new|fork|branch) +@(.*)", before):
             path = match[1]
             self.menu_span, self.menu_kind = len(path) + 1, "folder"
             # Slash commands take the whole argument literally, without shell escaping.
