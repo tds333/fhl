@@ -373,7 +373,7 @@ def test_interactive_context_stage_images_compose_and_expand(monkeypatch):
 def test_interactive_replay_and_refresh_models(monkeypatch, tmp_path):
     obj: Any = object.__new__(ui.Interactive)
     obj.dir = tmp_path
-    obj.agent = SimpleNamespace(meta={"turn": 2, "input_tokens": 10, "output_tokens": 3}, cfg={"model": "m"})
+    obj.agent = SimpleNamespace(meta={"turn": 2, "input_tokens": 10, "output_tokens": 3}, cfg={"model": "m"}, context_est=None)
     calls = []
 
     class Renderer:
