@@ -139,7 +139,7 @@ sharing.
 | `/diff` | what the files changed since your last message (`/diff all`: the whole session; `/diff PATH` for one) |
 | `/undo` | restore the files to before one of your messages, one turn at a time |
 | `/copy` | copy the model's last reply as Markdown; `/copy N` the Nth from the end, `/copy code` a code block |
-| `/fork` (or `/branch`) | go on in a copy of this session; it stays as it was (`--resume ID --fork` from the shell) |
+| `/fork` (or `/branch`) | continue a copy here or use `/fork FOLDER` to continue elsewhere. Type `/fork @` to browse folders. The original session stays unchanged (`--resume ID --fork` from the shell). |
 | `/vim` | vim keys in the input, or the usual ones again (`editor_mode` in config) |
 | `/mouse` | leave selection and scrolling to the terminal, or take them back (`mouse` in config) |
 | `/export` | save the session as a self-contained web page |
@@ -149,6 +149,11 @@ sharing.
 | `/login` | pick a provider to sign in to or paste an API key (typed unseen), or set up a local server or gateway (asking for its name); creates or updates its connection in `config.json` |
 | `/logout` | use `/logout NAME` for one saved connection, or pick a saved connection, an unreferenced saved key, or the ChatGPT sign-in; removes the connection and deletes its API key only when no other connection uses it (asks which when there are several) |
 | `/help`, `/quit` (or `/exit`) | commands by group and the keys; leave |
+
+For example, `/fork @../feature/` continues the conversation in an existing checkout. As with `/new`,
+Tab browses folders, Enter selects one, and fhl asks about trust if the destination has no saved decision.
+The copy keeps the conversation and model settings, loads the destination’s context and starts with no undo
+checkpoints from the original folder. No project files are copied and no Git worktree is created.
 
 With `auto`, supported terminals notify fhl when their appearance changes. Other terminals are detected at
 startup; run `/theme auto` again to request a fresh background reading. Explicit `light` and `dark` selections stay

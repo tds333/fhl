@@ -159,5 +159,6 @@ def test_new_directory_menu_browses_with_tab_and_submits_with_enter(tmp_path):
         )
         area = app.make_prompt()
         assert area._suggest("/new @my project/") == [("@my project/nested/", "my project/nested/", "folder")]
+        assert area._suggest("/fork @my project/") == [("@my project/nested/", "my project/nested/", "folder")]
         inp.send_text("/new @my\t\rX\r")
         assert area.read() == "/new @my project/nested/"

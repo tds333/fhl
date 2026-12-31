@@ -69,7 +69,7 @@ COMMAND_GROUPS = [
             "/diff": "file changes since your last message (/diff all: since the first; /diff PATH: one file)",
             "/undo": "put the files back as they were before your last message",
             "/copy": "copy the model's last reply (/copy 2: the one before it; /copy code: a code block in it)",
-            "/fork": "copy this conversation into a new session and go on there (also /branch)",
+            "/fork": "copy this conversation here or in another folder (/fork FOLDER, also /branch)",
             "/context": "open the model's editable transcript in $EDITOR",
             "/thinking": "show the model's reasoning summaries (full) or leave them out",
             "/export": "save this session as a web page (or Markdown: /export notes.md)",
@@ -3435,7 +3435,7 @@ class Interactive:
                 "dim",
             )
         elif cmd == "/fork":
-            self.fork()
+            self.fork(arg)
         elif cmd == "/status":
             self.status()
         elif cmd == "/context":
@@ -3461,37 +3461,10 @@ class Interactive:
                 grid.add_row(s["name"], s["description"])
             self.renderer.info(grid if found else Text("No skills: `fhl skills` says where they go.", style="dim"))
         elif cmd == "/new":
-            where = self.cwd
-            raw = arg[1:].strip() if arg.startswith("@") else arg
-            if raw:
-                try:
-                    target = Path(raw).expanduser()
-                    if not target.is_absolute():
-                        target = self.cwd / target
-                    target = target.resolve(strict=True)
-                except OSError, RuntimeError:
-                    self.say(f"Not a folder: {raw}", "err")
-                    return None
-                if not target.is_dir():
-                    self.say(f"Not a folder: {short_path(target)}", "err")
-                    return None
-                where = target
+            where = self._session_folder(arg)
+            if where is None:
+                return None
             moved = where != self.cwd
-            if moved and session.trust(where) is None:
-                rows = [
-                    ("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
-                    ("No", "its AGENTS.md and project skills are left out"),
-                ]
-                pick = self.select(
-                    "Do you trust the files in this folder?",
-                    rows,
-                    filterable=False,
-                    subtitle=f"{session.project_key(where)}\n Either way, commands run with your permissions: fhl "
-                    "has no sandbox. Use a container for code you do not trust.",
-                )
-                if pick is None:
-                    return None
-                session.set_trust(where, pick == 0)
             overrides = {**self.overrides, **self.permissions()}
             if moved:
                 # Trust belongs to a folder: session.create() takes it from the destination's own entry.
@@ -4274,17 +4247,70 @@ class Interactive:
         if self.resumed and self.agent.items:
             self.replay()
 
-    def fork(self) -> None:
-        """/fork (/branch): this conversation, up to now, copied into a new session that goes on from here; this
-        one stays as it is, to come back to with /resume. The files are not copied: both work on the folder."""
+    def _session_folder(self, arg: str) -> Path | None:
+        where = self.cwd
+        raw = arg[1:].strip() if arg.startswith("@") else arg
+        if raw:
+            try:
+                target = Path(raw).expanduser()
+                if not target.is_absolute():
+                    target = self.cwd / target
+                target = target.resolve(strict=True)
+            except OSError, RuntimeError:
+                self.say(f"Not a folder: {raw}", "err")
+                return None
+            if not target.is_dir():
+                self.say(f"Not a folder: {short_path(target)}", "err")
+                return None
+            where = target
+        moved = where != self.cwd
+        if moved and session.trust(where) is None:
+            rows = [
+                ("Yes, I trust this folder", "its AGENTS.md and project skills are loaded"),
+                ("No", "its AGENTS.md and project skills are left out"),
+            ]
+            pick = self.select(
+                "Do you trust the files in this folder?",
+                rows,
+                filterable=False,
+                subtitle=f"{session.project_key(where)}\n Either way, commands run with your permissions: fhl "
+                "has no sandbox. Use a container for code you do not trust.",
+            )
+            if pick is None:
+                return None
+            session.set_trust(where, pick == 0)
+        return where
+
+    def fork(self, arg: str = "") -> None:
+        """Copy the conversation, optionally continuing in another folder."""
         self._wait_snapshot()
         if not self.agent.items:
             self.say("Nothing to fork yet: send a message first.", "dim")
             return
+        where = self._session_folder(arg)
+        if where is None:
+            return
+        destination = where if where != self.cwd else None
         before = self.dir.name
-        d = session.fork(self.dir, items=list(self.agent.items), messages=self.messages())
-        self.open(d)
+        items = self.agent.items
+        if destination is not None:
+            # Read pending /context edits without adopting or journaling them in the source session.
+            try:
+                items = Agent._transcript_items((self.dir / "transcript.json").read_bytes())
+            except KeyError, ValueError:
+                self.say("Cannot fork: invalid transcript.json. Check /context.", "err")
+                return
+        d = session.fork(
+            self.dir,
+            items=items,
+            messages=self.messages(),
+            destination=destination,
+            model_overrides={k: self.agent.cfg[k] for k in ("model", "reasoning_effort") if k in self.overrides},
+        )
+        self.open(d, cwd=destination)
         self.forget_inputs()
+        if destination is not None:
+            self._use_folder(destination)
         self.start_over()
         self.say(
             f"Forked into {d.name}; the conversation goes on here. {before} is kept as it was: "

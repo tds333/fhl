@@ -57,7 +57,7 @@ def make_interactive(tmp_path, monkeypatch):
     obj.help = lambda: calls.append(("help",))
     obj.undo = lambda: calls.append(("undo",))
     obj.choose_provider = lambda arg: calls.append(("provider", arg))
-    obj.fork = lambda: calls.append(("fork",))
+    obj.fork = lambda arg: calls.append(("fork",))
     obj.resume = lambda: calls.append(("resume",))
     obj.login = lambda: calls.append(("login",))
     obj.logout = lambda arg: calls.append(("logout", arg))
@@ -482,3 +482,172 @@ def test_new_opens_real_session_with_destination_trust(tmp_path):
     assert app.dir != source and app.cwd == other
     assert session.info(app.dir)["cwd"] == app.agent.cfg["workdir"] == str(other)
     assert not app.trusted()
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_fork_folder_switches_context_without_copying_checkpoints(tmp_path, trusted):
+    import json
+
+    from fhl import session
+
+    other = tmp_path / "other folder"
+    other.mkdir()
+    (other / "AGENTS.md").write_text("Destination only")
+    session.set_trust(other, trusted)
+    source = session.create(
+        tmp_path, interactive=True, overrides={"project_instructions": not trusted, "reasoning_effort": "low"}
+    )
+    app = ui.Interactive(source, tmp_path)
+    app.agent.add_user_context(session.context_block(tmp_path, project=False) + "remember 42")
+    app.save_messages([{"time": 1, "items": 0, "commit": "original"}])
+    (source / "snapshots.json").write_text("[]")
+    (source / "snapshots.git").mkdir()
+    original = (source / "transcript.json").read_bytes()
+    app.prompt, history = _new_prompt(tmp_path)
+    app.handle("/fork @other folder/")
+    assert app.dir != source and app.cwd == other
+    assert session.info(app.dir)["cwd"] == app.agent.cfg["workdir"] == str(other)
+    assert app.agent.cfg["reasoning_effort"] == "low"
+    assert app.trusted() is trusted
+    assert app.prompt.files.root == other and history.cwd == str(other)
+    assert not (app.dir / "snapshots.json").exists() and not (app.dir / "snapshots.git").exists()
+    assert not app.messages()[0].get("commit")
+    assert (source / "transcript.json").read_bytes() == original
+    assert app.messages(source)[0]["commit"] == "original"
+    copied = json.dumps(app.agent.items)
+    assert "remember 42" in copied and f"cwd: {other}" in copied
+    assert ("Destination only" in copied) is trusted
+
+
+def test_fork_folder_cancel_or_invalid_keeps_source(tmp_path, monkeypatch):
+    obj, state, calls = make_interactive(tmp_path, monkeypatch)
+    obj._last_snap = None
+    del obj.fork
+    state.items = [{"role": "user", "content": "hello"}]
+    (tmp_path / "other").mkdir()
+    obj.select = lambda *a, **k: None
+    obj.command("/fork other")
+    assert not calls
+    obj.command("/fork missing")
+    assert calls == [("say", "Not a folder: missing", "err")]
+
+
+@pytest.mark.parametrize("api", ["openai-chat", "openai-responses", "anthropic"])
+def test_fork_replaces_generated_context_and_keeps_it_on_rewind(tmp_path, api):
+    from fhl import session
+
+    old, new = tmp_path / "old", tmp_path / "new"
+    for folder in (old, new):
+        folder.mkdir()
+        (folder / "AGENTS.md").write_text(f"{folder.name} rules")
+        session.set_trust(folder, True)
+    source = session.create(old, interactive=True, overrides={"api_format": api})
+    app = ui.Interactive(source, old)
+    app.agent.add_user_context(session.context_block(old) + "first question")
+    app.agent.add_user_context("second question")
+    app.handle("/fork ../new")
+    assert "old rules" not in str(app.agent.items)
+    assert "second question" in str(app.agent.items)
+    app.agent.cut_items(1)
+    first = ui.user_item_text(app.agent.items[0])
+    assert "new rules" in first and first.endswith("first question")
+
+
+def test_fork_edited_transcript_without_original_context(tmp_path):
+    from fhl import session
+
+    target = tmp_path / "other"
+    target.mkdir()
+    source = session.create(tmp_path, interactive=True)
+    app = ui.Interactive(source, tmp_path)
+    app.agent.add_user_context("keep this question")
+    app.agent.items.append({"role": "assistant", "content": "ok"})
+    app.save_messages([{"items": 0, "time": 1}])
+    fork = session.fork(source, items=app.agent.items, destination=target)
+    copied = ui.Interactive(fork, target)
+    assert copied.messages()[0]["items"] == 1
+    assert f"cwd: {target}" in str(copied.agent.items)
+    assert "keep this question" in str(copied.agent.items)
+
+
+def test_folder_fork_keeps_live_model_and_pending_edit(tmp_path):
+    from fhl import session
+
+    other = tmp_path / "other"
+    other.mkdir()
+    session.set_trust(other, False)
+    source = session.create(tmp_path, interactive=True)
+    app = ui.Interactive(source, tmp_path, overrides={"model": "alternate", "reasoning_effort": "low"})
+    session.apply_run_overrides(app.agent.cfg, app.overrides)
+    app.agent.add_user_context("removed message")
+    transcript = source / "transcript.json"
+    edited = transcript.read_text().replace("removed message", "edited message")
+    transcript.write_text(edited)
+    app.handle("/fork other")
+    assert app.agent.cfg["model"] == "alternate" and app.agent.cfg["reasoning_effort"] == "low"
+    assert "edited message" in str(app.agent.items) and "removed message" not in str(app.agent.items)
+    assert transcript.read_text() == edited
+
+
+def test_folder_fork_preserves_later_pasted_context(tmp_path):
+    from fhl import session
+
+    source = session.create(tmp_path, interactive=True)
+    app = ui.Interactive(source, tmp_path)
+    app.agent.add_user_context("edited first message")
+    pasted = session.context_block(tmp_path, project=False) + "later example"
+    app.agent.add_user_context(pasted)
+    other = tmp_path / "other"
+    other.mkdir()
+    session.set_trust(other, False)
+    app.handle("/fork other")
+    assert ui.user_item_text(app.agent.items[-1]) == pasted
+
+
+def test_folder_fork_rewind_after_shared_shell_keeps_destination(tmp_path, monkeypatch):
+    from fhl import session
+
+    other = tmp_path / "other"
+    other.mkdir()
+    session.set_trust(other, False)
+    app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path)
+    app.handle("!pwd")
+    text = session.context_block(tmp_path, project=False) + "first question"
+    app.agent.items.append(app.agent.provider.user([{"type": "input_text", "text": text}]))
+    app.agent.journal("user", text=text)
+    app.agent.save_transcript()
+    app.save_messages([{"items": 1, "time": 1}])
+    app.handle("/fork other")
+    monkeypatch.setattr(app, "select", lambda *a, **k: 0)
+    app.rewind()
+    reopened = ui.Interactive(app.dir, other)
+    assert "first question" not in str(reopened.agent.items)
+    assert "pwd" in str(reopened.agent.items) and f"cwd: {other}" in str(reopened.agent.items)
+
+
+def test_folder_fork_invalid_edit_stays_in_source(tmp_path, monkeypatch):
+    from fhl import session
+
+    target = tmp_path / "other"
+    target.mkdir()
+    session.set_trust(target, False)
+    source = session.create(tmp_path, interactive=True)
+    app = ui.Interactive(source, tmp_path)
+    app.agent.add_user_context("keep me")
+    (source / "transcript.json").write_text("{}")
+    errors = []
+    monkeypatch.setattr(app, "say", lambda text, style: errors.append(text))
+    app.handle("/fork other")
+    assert app.dir == source and "invalid transcript" in errors[0]
+
+
+@pytest.mark.parametrize("item", [{"role": "assistant", "content": "summary"}, {"role": "user", "content": []}])
+def test_folder_fork_without_a_user_text_keeps_remaining_content(tmp_path, item):
+    from fhl import session
+
+    target = tmp_path / "other"
+    target.mkdir()
+    source = session.create(tmp_path, interactive=True)
+    fork = session.fork(source, items=[item], destination=target)
+    app = ui.Interactive(fork, target)
+    assert app.agent.items[1] == item and f"cwd: {target}" in ui.user_item_text(app.agent.items[0])

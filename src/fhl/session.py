@@ -166,16 +166,42 @@ def find(prefix: str) -> Path | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def _fork_context(items: list[dict[str, Any]], context: str) -> bool:
+    """Replace generated context in place so conversation rewinds keep the destination's instructions."""
+    for i, item in enumerate(items):
+        if item.get("role") != "user":
+            continue
+        content = item.get("content")
+        blocks = content if isinstance(content, list) else [{"text": content}]
+        block = next((b for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), None)
+        if block is None:
+            return False
+        text = str(block["text"])
+        if text.startswith("I ran this command myself:\n$ "):
+            continue
+        # Only the first question can have a generated prefix. Later examples are user content.
+        prefix, end, message = text.partition("\n</context>\n\n")
+        if not end or not prefix.startswith("<context>\n<environment>"):
+            return False
+        # With earlier shared shell output, put context before it so rewinding the question retains it.
+        updated = message if i else context + message
+        parts = [{**b, "text": updated} if b is block else b for b in blocks]
+        items[i] = {**item, "content": updated if isinstance(content, str) else parts}
+        return i == 0
+    return False
+
+
 def fork(
     d: Path,
     items: list[dict[str, Any]] | None = None,
     messages: list[dict[str, Any]] | None = None,
     rewind_users: int | None = None,
+    *,
+    destination: Path | None = None,
+    model_overrides: dict[str, Any] | None = None,
 ) -> Path:
-    """A new session in *d*'s folder holding its conversation: the transcript (or *items*, the part of it kept),
-    the journal it is shown from (with a rewind of every message from number *rewind_users* on), the message
-    records (or *messages*), the images and the file snapshots; titled "… (branch)". *d* is left as it is, and so
-    are the files in the folder: both sessions work on them. (/fork in the terminal, `--resume ID --fork`.)"""
+    """Copy a conversation without changing the source. A different destination gets its own
+    project context and trust, and no file checkpoints from the source folder."""
     import shutil
 
     from fhl.runtime.agent import Agent
@@ -184,18 +210,34 @@ def fork(
         items = _transcript_items(d)
     src = info(d)
     new = create(
-        Path(src.get("cwd") or Path.cwd()),
+        destination or Path(src.get("cwd") or Path.cwd()),
         interactive=bool(src.get("interactive", True)),
         # Legacy workspaces had no project instructions, even if their saved config is missing.
-        overrides={"project_instructions": False} if src.get("project", src.get("cwd")) is None else None,
+        overrides={"project_instructions": False}
+        if destination is None and src.get("project", src.get("cwd")) is None
+        else None,
     )
     src_config = sessionconfig.path(d)
     if src_config.exists():
-        sessionconfig.write(new, sessionconfig.read(d))
-    for name in ("prompt.md", "snapshots.json"):
+        cfg = sessionconfig.read(d)
+        if destination is not None:
+            defaults = sessionconfig.read(new)
+            cfg.update(workdir=str(destination), project_instructions=defaults["project_instructions"])
+            apply_run_overrides(cfg, model_overrides or {})
+        sessionconfig.write(new, cfg)
+    context = None
+    if destination is not None:
+        settings = sessionconfig.read(new)
+        context = context_block(destination, project=settings["project_instructions"], cfg=settings)
+    files = ["prompt.md"]
+    folders = ["images", imagefiles.DIRECTORY]
+    if destination is None:
+        files.append("snapshots.json")
+        folders.append("snapshots.git")
+    for name in files:
         if (d / name).exists():
             shutil.copy2(d / name, new / name)
-    for name in ("images", imagefiles.DIRECTORY, "snapshots.git"):
+    for name in folders:
         if (d / name).is_dir():
             shutil.copytree(d / name, new / name)
     (new / "log").mkdir(exist_ok=True)
@@ -244,7 +286,8 @@ def fork(
             messages = json.loads((d / "messages.json").read_text(encoding="utf-8"))
         except FileNotFoundError, ValueError:
             messages = []
-    fhl_config._atomic_write_json(new / "messages.json", messages)
+    if destination is not None:
+        messages = [dict(record, commit=None) for record in messages]
     (new / ".state").mkdir(exist_ok=True)
     meta = {**meta, "status": "idle", "finish_summary": None}
     fhl_config._atomic_write_json(new / ".state" / "meta.json", meta)
@@ -252,6 +295,12 @@ def fork(
     copy.log_to_stderr = False
     copy.start()
     copy.items = list(items)
+    if context is not None and not _fork_context(copy.items, context):
+        # Keep the new context outside any question that can be removed by rewind.
+        copy.items.insert(0, copy.provider.user([{"type": "input_text", "text": context}]))
+        for record in messages:
+            record["items"] = record.get("items", 0) + 1
+    fhl_config._atomic_write_json(new / "messages.json", messages)
     copy.save_transcript()
     copy.save_meta()
     title = src.get("title") or "Untitled"
