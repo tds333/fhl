@@ -143,7 +143,7 @@ sharing.
 | `/vim` | vim keys in the input, or the usual ones again (`editor_mode` in config) |
 | `/mouse` | leave selection and scrolling to the terminal, or take them back (`mouse` in config) |
 | `/export` | save the session as a self-contained web page |
-| `/status`, `/usage` | model, provider, credentials, context, token use, MCP servers and skills |
+| `/status`, `/usage` | model, provider, credentials, working directory, context, token use, MCP servers and skills |
 | `/new` (or `/clear`; `/new FOLDER` starts in that folder), `/rename` | start a fresh session here or in FOLDER (asking whether to trust a folder not recorded yet), name this one. Type `/new @` to list folders; Tab browses deeper, Enter starts in the selected folder, Esc closes the menu. |
 | `/mcp` | your MCP servers; pick one to list its tools (`/mcp NAME`) |
 | `/login` | pick a provider to sign in to or paste an API key (typed unseen), or set up a local server or gateway (asking for its name); creates or updates its connection in `config.json` |

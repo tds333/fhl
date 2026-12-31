@@ -973,6 +973,16 @@ def test_status_after_switching_from_chatgpt_to_opencode_uses_the_new_key(tmp_pa
     assert "ChatGPT sign-in" not in out
 
 
+def test_status_shows_the_session_workdir(tmp_path):
+    work = tmp_path / "home" / "my [project]"
+    work.mkdir(parents=True)
+    d = session.create(work, interactive=True)
+    output = io.StringIO()
+    app = ui.Interactive(d, work, pt_output=DummyOutput(), console=Console(file=output, width=120))
+    app.command("/status")
+    assert "Workdir ~/my [project]" in " ".join(output.getvalue().split())
+
+
 def test_status_names_the_credentials_and_counts_mcp_servers_and_skills(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-from-the-environment")

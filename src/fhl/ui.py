@@ -81,7 +81,7 @@ COMMAND_GROUPS = [
             "/new": "start a new session here or in another folder (/new FOLDER)",
             "/resume": "switch to an earlier session (ctrl+a: every folder's; ctrl+r renames, ctrl+d deletes)",
             "/rename": "give this session a title",
-            "/status": "model, credentials, context and cost of this session",
+            "/status": "model, credentials, working directory, context and cost of this session",
             "/quit": "leave (Ctrl-D also works)",
         },
     ),
@@ -3237,6 +3237,7 @@ class Interactive:
             "Extras",
             f"{servers} MCP server{'s' * (servers != 1)} (/mcp) · {skills} skill{'s' * (skills != 1)} (/skills)",
         )
+        grid.add_row("Workdir", Text(short_path(resolve_workdir(cfg, self.cwd))))
         grid.add_row("Session", short_path(self.dir))
         self.renderer.info(grid)
 
