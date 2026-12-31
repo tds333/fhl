@@ -836,3 +836,162 @@ def test_http_413_keeps_attachments_without_compacting(tmp_path):
         assert len(server.requests) == 1
     finally:
         server.close()
+
+
+def test_manual_compact_while_disabled_archives_without_a_turn(tmp_path, monkeypatch):
+    from fhl import ui
+
+    server = FakeResponses([[say("checkpoint")]])
+    try:
+        a, _ = agent(tmp_path, server.url, compaction={"enabled": False})
+        app = ui.Interactive(a.h, tmp_path)
+        monkeypatch.setattr(app, "wait", lambda label, work: (True, work()))
+        monkeypatch.setattr(app.agent, "credentials", a.credentials)
+        app.handle("/compact")
+        assert len(server.requests) == 1
+        assert app.agent.meta["turn"] == 0
+        assert app.agent.cfg["compaction"]["enabled"] is False
+        assert "checkpoint" in str(app.agent.items) and "recent request" in str(app.agent.items)
+        assert "old user request" not in str(app.agent.items)
+        (archive,) = a.out_dir.glob("compaction-*.json")
+        assert "old user request" in archive.read_text()
+        events = [json.loads(line) for line in (a.log_dir / "journal.jsonl").read_text().splitlines()]
+        event = next(e for e in events if e["kind"] == "compaction")
+        assert event["reason"] == "manual" and not event["fallback"]
+        assert ui.Interactive(a.h, tmp_path).agent.items == app.agent.items
+    finally:
+        server.close()
+
+
+def test_manual_compact_short_session_and_lock(tmp_path, monkeypatch):
+    from fhl import session, ui
+    from fhl.runtime.agent import SessionBusy
+
+    app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path)
+    monkeypatch.setattr(app, "wait", lambda label, work: (True, work()))
+    notices = []
+    monkeypatch.setattr(app.renderer, "notice", lambda text, *args: notices.append(text))
+    app.handle("/compact")
+    assert any("not enough" in line for line in notices)
+    assert not app.agent.meta["model_calls"]
+    monkeypatch.setattr(app.agent, "_session_lock", lambda: (_ for _ in ()).throw(SessionBusy("already running")))
+    monkeypatch.setattr(app, "say", lambda text, style: notices.append(text))
+    app.handle("/compact")
+    assert "already running" in notices[-1]
+
+
+def manual_summary():
+    return {"status": "completed", "output": [say("checkpoint")], "usage": {"input_tokens": 1000, "output_tokens": 20}}
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_manual_rejection_after_restart_restores_exact_history(tmp_path, edited):
+    a, mod = agent(tmp_path, compaction={"enabled": False})
+    original = copy.deepcopy(a.items)
+    if edited:
+        original[0] = user("an edited question" + "x" * 12000)
+        (a.h / "transcript.json").write_text(json.dumps({"items": original}))
+    a.call_model = manual_summary
+    a.compact_manually()
+    resumed = mod.Agent(a.h)
+    assert resumed.start()
+
+    def reject():
+        raise mod.ModelError(422, "messages.1.content: invalid type")
+
+    resumed.call_model = reject
+    status, reason = resumed.submit("follow-up")
+    assert status == "error" and "rejected the compacted" in reason
+    assert transcript(a.h) == original + [user("follow-up")]
+    assert resumed.edited_pending is edited
+    assert resumed.meta["rejected_compaction"]
+
+
+def test_manual_cancel_during_archive_keeps_active_conversation(tmp_path, monkeypatch):
+    a, mod = agent(tmp_path)
+    original = copy.deepcopy(a.items)
+    write = mod.write_json
+
+    def cancel_during_archive(path, data):
+        result = write(path, data)
+        if path.name.startswith("compaction-"):
+            a.cancel()
+        return result
+
+    monkeypatch.setattr(mod, "write_json", cancel_during_archive)
+    a.call_model = manual_summary
+    with pytest.raises(mod.Cancelled):
+        a.compact_manually()
+    assert a.items == transcript(a.h) == original
+
+
+def test_failed_manual_summary_spending_reaches_other_open_session(tmp_path):
+    a, mod = agent(tmp_path, max_cost_usd=0.00001)
+    other = mod.Agent(a.h)
+    assert other.start()
+    a.call_model = lambda: {**manual_summary(), "status": "incomplete"}
+    a.compact_manually()
+    # Older session metadata can lack individual usage counters.
+    a.meta.pop("cache_write_tokens")
+    a.save_meta()
+    other.call_model = lambda: pytest.fail("must respect spent budget")
+    assert other.submit("follow-up")[0] == "stopped_max_cost"
+    assert other.meta["cost_usd"] == a.meta["cost_usd"] > 0
+    assert other.meta["input_tokens"] == 1000
+
+
+def test_manual_compact_cancel_waits_for_worker_and_clears_stop(tmp_path, monkeypatch):
+    import threading
+
+    from fhl import ui
+    from fhl.runtime.agent import Cancelled
+
+    a, _ = agent(tmp_path)
+    app = ui.Interactive(a.h, tmp_path)
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    def block():
+        started.set()
+        assert app.agent._cancel.wait(3)
+        cancelled.set()
+        raise Cancelled
+
+    def escape(label, work):
+        def run():
+            with pytest.raises(Cancelled):
+                work()
+
+        threading.Thread(target=run).start()
+        assert started.wait(3)
+        return False, None
+
+    monkeypatch.setattr(app.agent, "call_model", block)
+    monkeypatch.setattr(app, "wait", escape)
+    app.handle("/compact")
+    assert cancelled.is_set() and not app.agent._cancel.is_set()
+    assert transcript(a.h) == a.items
+    with app.agent._session_lock():
+        pass
+
+
+def test_manual_compact_does_not_repeat_pending_or_rejected_requests(tmp_path):
+    a, _ = agent(tmp_path)
+    a.call_model = manual_summary
+    a.compact_manually()
+    a.call_model = lambda: pytest.fail("must not pay again")
+    a.compact_manually()
+    a.meta["rejected_compaction"] = a.meta.pop("manual_compaction")["key"]
+    a.items = history()
+    a.save_transcript()
+    a.compact_manually()
+    assert a.meta["model_calls"] == 1
+
+
+def test_edit_after_manual_compact_supersedes_rollback(tmp_path):
+    a, _ = agent(tmp_path, compaction={"enabled": False})
+    a.call_model = manual_summary
+    a.compact_manually()
+    (a.h / "transcript.json").write_text(json.dumps({"items": [user("new edit")]}))
+    assert a.submit("continue")[0] == "replied"
+    assert "manual_compaction" not in a.meta and "new edit" in str(a.items)

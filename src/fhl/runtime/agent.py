@@ -1304,6 +1304,21 @@ class Agent:
         meta.json; a person's edit of transcript.json leaves meta.json as it was, and is taken up as an edit."""
         disk = read_json(self.state_dir / "meta.json", None)
         theirs = disk.get("transcript_sha") if isinstance(disk, dict) else None
+        # A paid, unsuccessful summary changes spending without changing the transcript.
+        if isinstance(disk, dict) and disk.get("model_calls", 0) > self.meta["model_calls"]:
+            for key in (
+                "model_calls",
+                "model_latency_s",
+                "input_tokens",
+                "cached_tokens",
+                "cache_write_tokens",
+                "output_tokens",
+                "reasoning_tokens",
+                "cost_usd",
+                "cost_known",
+            ):
+                if key in disk:
+                    self.meta[key] = disk[key]
         if not theirs or theirs == self.transcript_sha:
             return False
         try:
@@ -1351,6 +1366,7 @@ class Agent:
         meta = read_json(self.state_dir / "meta.json", None)
         if not isinstance(meta, dict):
             meta = {}
+        self.meta.pop("manual_compaction", None)
         self.meta.update(meta)
         self._request_gzip_off = bool(self.meta.get("request_gzip_off", False))
         if type(meta.get("turn")) is not int or meta["turn"] < 0:
@@ -1829,7 +1845,17 @@ class Agent:
         self.journal(kind, **fields)
         self.observe(kind, **fields)
 
-    def compact_context(self, *, force: bool = False) -> bool:
+    def compact_manually(self) -> None:
+        """Summarize between turns, without submitting a user message or changing automatic settings."""
+        with self._session_lock():
+            self.sync()
+            self.load_transcript_if_edited(when="between turns")
+            if self.meta.get("manual_compaction"):
+                self.observe("compaction_failed", error="send a message before compacting again")
+                return
+            self.compact_context(force=True, manual=True)
+
+    def compact_context(self, *, force: bool = False, manual: bool = False) -> bool:
         opts = _compaction.settings(self.cfg)
         before = _compaction.context_tokens(self)
         # Off, compaction is still a last resort at the window's edge: a turn that overflows is lost anyway, and a
@@ -1839,6 +1865,8 @@ class Agent:
             return False
         prepared = _compaction.prepare(self.items, opts["keep_recent_tokens"])
         if prepared is None:
+            if manual:
+                self.observe("compaction_failed", error="not enough older history to summarize safely")
             return False
         self._check_cancel()
         # A follow-up may change the retained tail without changing the paid summary request at all.
@@ -1853,11 +1881,13 @@ class Agent:
             ]
         )
         if summary_key == self.meta.get("rejected_compaction"):
+            if manual:
+                self.observe("compaction_failed", error="the service already rejected this summary")
             return False
         original, original_cfg = self.items, self.cfg
         last_context, context_est = self.meta["last_context_tokens"], self.context_est
         original_sha = self.transcript_sha
-        reason = "overflow" if force else "threshold" if opts["enabled"] else "fallback"
+        reason = "manual" if manual else "overflow" if force else "threshold" if opts["enabled"] else "fallback"
         self.observe("compaction_start", tokens_before=before, reason=reason)
         summary = ""
         try:
@@ -1965,6 +1995,16 @@ class Agent:
         archive = self.out_dir / f"compaction-{self.meta['turn']:04d}-{uuid.uuid4().hex[:8]}.json"
         write_json(archive, {"items": original})
         self.trace.edit(self.meta["turn"], "compaction", original, replacement)
+        self._check_cancel()
+        if manual:
+            # The next ordinary request may be made by another process, long after this command returns.
+            self.meta["manual_compaction"] = {
+                "archive": archive.name,
+                "key": summary_key,
+                "edited": self.edited_pending,
+                "length": len(replacement),
+                "prefix": _compaction.fingerprint(replacement),
+            }
         self._summary_key = summary_key
         self.items = replacement
         self.request_ends = []
@@ -1981,7 +2021,7 @@ class Agent:
             new_items=len(replacement),
             archive=str(archive),
             reason=reason,
-            fallback=not opts["enabled"],
+            fallback=not manual and not opts["enabled"],
         )
         return True
 
@@ -2355,6 +2395,16 @@ class Agent:
         empty_replies = 0
         progress = _progress.Reminder() if self.cfg.get("progress_updates") is True else None
         rollback: tuple[list[dict[str, Any]], bool] | None = None
+        if pending_summary := self.meta.get("manual_compaction"):
+            length = pending_summary["length"]
+            if _compaction.fingerprint(self.items[:length]) == pending_summary["prefix"]:
+                archive = self.out_dir / Path(pending_summary["archive"]).name
+                original = self._transcript_items(archive.read_bytes())
+                rollback = (original + self.items[length:], pending_summary["edited"])
+                self._summary_key = pending_summary["key"]
+            else:
+                # A subsequent edit or rewind supersedes the summary; never undo it with a stale archive.
+                self.meta.pop("manual_compaction")
         while True:
             m = self.meta
             if m["turn"] - start_turn >= int(self.cfg.get("max_turns") or 10**9):
@@ -2479,6 +2529,7 @@ class Agent:
                     continue
                 if rollback is not None and exc.rejects_transcript_edit():
                     # Retrying the restored, over-threshold history would pay for the same summary again.
+                    self.meta.pop("manual_compaction", None)
                     self.meta["rejected_compaction"] = self._summary_key
                     self.items, self.edited_pending = rollback
                     if not self.edited_pending:
@@ -2510,6 +2561,7 @@ class Agent:
                 return "error", self.failure_text(exc)
             except _auth.NeedLogin as exc:
                 return "error", f"{exc}"
+            self.meta.pop("manual_compaction", None)
             self.meta.pop("rejected_compaction", None)
             self.edited_pending = False  # the API accepted what we sent
             self._edit_tail.clear()

@@ -134,6 +134,7 @@ sharing.
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
 | `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |
+| `/compact` | summarize older context now using the current model, even when automatic compaction is off |
 | `/context` | open the model's editable transcript in `$EDITOR` |
 | `/skills` | the skills this folder's sessions are told about |
 | `/diff` | what the files changed since your last message (`/diff all`: the whole session; `/diff PATH` for one) |
@@ -408,6 +409,13 @@ When fhl takes up a local attachment, the image is copied to `image-blobs/` in t
 keeps a short content reference. Each request sends the saved image, even if the original file later changes or
 is deleted. Add the path again to show a newer screenshot. If a local file cannot be used, a text note replaces
 only that attachment. Keep `image-blobs/` with the transcript when moving a session; forks copy it automatically.
+
+### Manual context compaction
+
+Use `/compact` between turns to summarize older messages without changing your automatic compaction settings.
+The summary uses model tokens and may lose detail. The recent history budget still applies: if there is no
+safe older portion to summarize, fhl skips the request. Esc cancels the operation. Successful compaction
+archives the original transcript in the session’s `log/outputs/compaction-*.json`.
 
 ### Optional fixed-threshold context compaction
 

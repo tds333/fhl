@@ -70,6 +70,7 @@ COMMAND_GROUPS = [
             "/undo": "put the files back as they were before your last message",
             "/copy": "copy the model's last reply (/copy 2: the one before it; /copy code: a code block in it)",
             "/fork": "copy this conversation here or in another folder (/fork FOLDER, also /branch)",
+            "/compact": "summarize older context now (uses the current model)",
             "/context": "open the model's editable transcript in $EDITOR",
             "/thinking": "show the model's reasoning summaries (full) or leave them out",
             "/export": "save this session as a web page (or Markdown: /export notes.md)",
@@ -3206,6 +3207,28 @@ class Interactive:
                 found.append(f"{name} saved{used}")
         return found
 
+    def compact(self) -> None:
+        finished = threading.Event()
+        self.agent.reset_cancel()
+
+        def work() -> None:
+            try:
+                self.agent.compact_manually()
+            finally:
+                finished.set()
+
+        try:
+            done, _ = self.wait("Compacting context", work)
+            if not done:
+                # Unlike a detached lookup, this worker can still rewrite the active transcript.
+                self.agent.cancel()
+                finished.wait()
+                self.agent.reset_cancel()
+        except SessionBusy as exc:
+            self.say(str(exc), "warn")
+        finally:
+            self.renderer.spinner.stop()
+
     def status(self) -> None:
         from fhl import mcp
 
@@ -3438,6 +3461,8 @@ class Interactive:
             self.fork(arg)
         elif cmd == "/status":
             self.status()
+        elif cmd == "/compact":
+            self.compact()
         elif cmd == "/context":
             editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi"
             path = self.dir / "transcript.json"
