@@ -1326,11 +1326,12 @@ class Agent:
                 return False
         except FileNotFoundError:
             return False
-        self.load_state()
         self.context_est = None
+        self.load_state()
         return True
 
     def save_meta(self) -> None:
+        self.meta["context_est"] = self.context_est
         self.meta["elapsed_s"] = round(now() - self.meta["t0"], 1)
         write_json(self.state_dir / "meta.json", self.meta)
 
@@ -1368,6 +1369,7 @@ class Agent:
             meta = {}
         self.meta.pop("manual_compaction", None)
         self.meta.update(meta)
+        self.context_est = meta.get("context_est")
         self._request_gzip_off = bool(self.meta.get("request_gzip_off", False))
         if type(meta.get("turn")) is not int or meta["turn"] < 0:
             self.meta["turn"] = self._recover_turn()

@@ -31,6 +31,7 @@ def make_interactive(tmp_path, monkeypatch):
             "auth": "api_key",
             "cost_usd": 0.01,
         },
+        context_est=None,
         items=[],
         provider=SimpleNamespace(name=providers.RESPONSES),
     )

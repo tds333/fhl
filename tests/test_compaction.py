@@ -995,3 +995,29 @@ def test_edit_after_manual_compact_supersedes_rollback(tmp_path):
     (a.h / "transcript.json").write_text(json.dumps({"items": [user("new edit")]}))
     assert a.submit("continue")[0] == "replied"
     assert "manual_compaction" not in a.meta and "new edit" in str(a.items)
+
+
+def test_manual_estimate_survives_resume_and_sync_until_measured(tmp_path, capsys):
+    from fhl import ui
+
+    a, _ = agent(tmp_path, context_window=100000)
+    a.meta["last_context_tokens"] = 77000
+    a.save_meta()
+    other = ui.Interactive(a.h, tmp_path)
+    a.call_model = manual_summary
+    a.compact_manually()
+    estimate = a.context_est
+    assert estimate and estimate < 77000
+    resumed = ui.Interactive(a.h, tmp_path)
+    assert resumed.context_level() == estimate / 100000
+    assert other.agent.sync() and other.context_level() == resumed.context_level()
+    resumed.replay()
+    assert f"{estimate / 100000:.0%} context" in capsys.readouterr().out
+    resumed.status()
+    assert f"{estimate:,} tokens" in (output := capsys.readouterr().out) and "estimated" in output
+    resumed.agent.call_model = manual_summary
+    assert resumed.agent.submit("continue")[0] == "replied"
+    measured = ui.Interactive(a.h, tmp_path)
+    assert measured.agent.context_est is None and measured.context_level() == 0.01
+    measured.status()
+    assert "estimated" not in capsys.readouterr().out

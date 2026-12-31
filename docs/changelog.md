@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `/new FOLDER` starts a fresh session in another folder. `/fork FOLDER` (or `/branch FOLDER`) continues
+  a copy of the conversation there without carrying over file checkpoints. Type `@` to browse folders.
+- `/status` shows the session's working directory.
+- `/compact` asks the current model to summarize older messages while keeping recent history, even when
+  automatic compaction is off.
+
+### Removed
+
+- The `/clear` alias for `/new` was removed. Use `/new` to start a fresh session.
+
+### Fixed
+
+- After compaction, the resume notice, context meter and `/status` show estimated context usage instead of
+  the previous request's token count until the next regular model request reports usage.
+
 ## 0.13.0 - 2026-12-30
 
 ### Changed

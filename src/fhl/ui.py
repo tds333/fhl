@@ -2187,7 +2187,7 @@ class Interactive:
         if not resumed:
             return
         head, tail = footer_parts(self.agent)
-        share = context_share(self.agent)
+        share = self.context_level()
         self.renderer.notice(
             f"Resumed · {self.agent.meta['turn']} model calls so far · {head}"
             + (f" · {share:.0%} context" if share else "")
@@ -2997,12 +2997,12 @@ class Interactive:
         restoring_conversation = "conversation" in what and cut is not None
         if restoring_conversation:
             self.agent.cut_items(cut)
+            self.agent.context_est = None
             self.agent.save_transcript()
             self.agent.journal("rewind", users=pick)
             self.agent.save_meta()
             self.save_messages(records[: max(pick - offset, 0)])
             self.fresh = self.fresh or cut == 0
-            self.agent.context_est = None
             if "code" not in what and changes:
                 self.agent.notes.append(
                     "[harness] the user rewound the conversation to before one of their messages; "
@@ -3237,14 +3237,20 @@ class Interactive:
         grid.add_column(style="dim", no_wrap=True)
         grid.add_column()
         window = cfg.get("context_window")
-        used = m["last_context_tokens"]
+        estimate = self.agent.context_est
+        used = estimate if estimate is not None else m["last_context_tokens"]
         cached = f" ({100 * m['cached_tokens'] / m['input_tokens']:.0f}% cached)" if m["input_tokens"] else ""
         grid.add_row("Model", f"{cfg['model']} · {cfg.get('reasoning_effort')} · {connection_text(cfg)}")
         grid.add_row("Account", plan_text(self.agent))
         grid.add_row(
             "Credentials", " · ".join(self.credentials(active_only=True)) or Text("none: /login", style="warn")
         )
-        grid.add_row("Context", f"{used:,} tokens" + (f" of {window:,} ({100 * used / window:.0f}%)" if window else ""))
+        grid.add_row(
+            "Context",
+            f"{used:,} tokens"
+            + (f" of {window:,} ({100 * used / window:.0f}%)" if window else "")
+            + (" estimated" if estimate is not None else ""),
+        )
         grid.add_row(
             "This session",
             f"model calls {m['model_calls']} · tool calls {m['tool_calls']} · context edits {m['transcript_edits']}",
