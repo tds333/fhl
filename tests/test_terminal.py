@@ -441,7 +441,14 @@ def test_the_activity_line_names_the_running_command_and_times_it(tmp_path, monk
     lines = plain(app.activity()).split("\n")
     assert lines[0] == " ● Running…      1m 15s · esc to interrupt"
     assert lines[1] == " │  $ pytest -q tests · 8s"  # which command, for how long
-    assert lines[2] == " │  ↳ also look at the docs · at the next step"
+    assert lines[2].startswith(" › also look at the docs")
+    assert any("class:band" in style and "also look" in text for style, text, *_ in app.activity())
+    assert "Waiting for the next step" in lines[3]
+    app.queued = ["old", "one", "two", "three", "four\nmore"]
+    shown = plain(app.activity())
+    assert "+1 earlier waiting" in shown and " › four …" in shown
+    assert " › old" not in shown
+
     app.renderer.tool = ("bash", {"command": "python3 " + "x" * 200})
     assert all(get_cwidth(line) <= 60 for line in plain(app.activity()).split("\n"))
     app.renderer.tool, app.renderer.title, app.queued = None, "Clarifying the task", []

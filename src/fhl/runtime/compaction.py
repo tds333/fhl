@@ -274,15 +274,25 @@ def overflow(exc: Any) -> bool:
     import re
 
     body = str(getattr(exc, "body", ""))
-    if re.search(r"rate limit|too many requests|throttl", body, re.IGNORECASE):
+    code = getattr(exc, "code", None)
+    if (
+        getattr(exc, "status", None) == 429
+        or code in ("rate_limit_exceeded", "rate_limit_error", "too_many_requests", "throttling_exception")
+        or re.search(r"rate limit|too many requests|throttl", body, re.IGNORECASE)
+    ):
         return False
-    return getattr(exc, "code", None) == "context_length_exceeded" or bool(
+    return code == "context_length_exceeded" or bool(
         re.search(
             r"context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|"
             r"maximum context|prompt (?:is )?too long|input token count.*exceeds|"
             r"maximum prompt length|prompt token limit exceeded|exceeded model token limit|context window exceeds|"
             r"reduce the length of the messages|exceeds the available context size|"
-            r"exceeded the model's context size",
+            r"exceeded the model's context size|input is too long for requested model|prompt exceeds max length|"
+            r"prompt token count of \d+ exceeds the limit of \d+|"
+            r"(?:prompt|input token count) exceeds (?:the )?maximum allowed input length|"
+            r"input (?:\([\d,]+ tokens\) )?is longer than the model'?s context length|"
+            r"initial prompt is greater than the context length|"
+            r"prompt has [\d,]+ tokens, but the configured context size is",
             body,
             re.IGNORECASE,
         )

@@ -228,7 +228,11 @@ def test_rejected_compaction_restores_history_and_stops_before_paying_again(tmp_
         if a._compacting:
             if mode == "overflow":
                 a.queue_message("during forced summary")
-            return {"status": "completed", "output": [say("checkpoint")], "usage": {"input_tokens": 100}}
+            return {
+                "status": "completed",
+                "output": [say("checkpoint")],
+                "usage": {"input_tokens": 100, "output_tokens": 0},
+            }
         if mode == "overflow" and len(seen) == 1:
             raise mod.ModelError(400, "prompt is too long")
         raise mod.ModelError(400, "messages.1.content: invalid type")

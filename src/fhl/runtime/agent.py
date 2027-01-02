@@ -201,13 +201,20 @@ def _models_json(path: str) -> dict[str, Any] | None:
     return data
 
 
-def cached_pricing(model: str, *, api_base: Any = None) -> dict[str, Any] | None:
+def cached_pricing(model: str, *, api_base: Any = None, accounts: Any = None) -> dict[str, Any] | None:
     """Per-token pricing from the service-scoped cache (populated by `fhl models --sync`), when not in PRICING."""
     data = _models_json(str(_auth.cache_home() / "models.json"))
     if data is None:
         return None
     bm = base_model(model)
-    names = list(dict.fromkeys(x for x in (model, bm, bm.lower()) if x))
+    names = [model]
+    if isinstance(accounts, dict):
+        for prefix, account in accounts.items():
+            if isinstance(prefix, str) and prefix and account and model.startswith(prefix) and len(model) > len(prefix):
+                alias = model[len(prefix) :].split("@", 1)[0]
+                names.extend((alias, alias.lower()))
+                break
+    names = list(dict.fromkeys((*names, bm, bm.lower())))
     raw = str(api_base or "").strip()
     parsed = urllib.parse.urlparse(raw if "://" in raw else "//" + raw)
     host = (parsed.hostname or "").lower()
@@ -1742,25 +1749,34 @@ class Agent:
         pr = self.cfg.get("pricing_per_token")
         if not pr and table:
             base = base_model(model)
-            pr = PRICING.get(base) or cached_pricing(model, api_base=self.cfg.get("api_base"))
+            pr = PRICING.get(base) or cached_pricing(
+                model, api_base=self.cfg.get("api_base"), accounts=self.cfg.get("accounts")
+            )
             if not pr and byok and base.startswith("claude-") and "." in base:
                 pr = PRICING.get(base.replace(".", "-"))
         pr = pr or {}
         return pr["long"] if pr.get("long") and inp > int(pr.get("long_above") or LONG_CONTEXT_ABOVE) else pr
 
     def account(self, resp: dict[str, Any], *, keepalive: bool = False) -> None:
-        u = resp.get("usage") or {}
-        inp = int(u.get("input_tokens") or 0)
-        cached = int(((u.get("input_tokens_details") or {}).get("cached_tokens")) or 0)
-        written = int(((u.get("input_tokens_details") or {}).get("cache_write_tokens")) or 0)
-        out = int(u.get("output_tokens") or 0)
-        reasoning = int(((u.get("output_tokens_details") or {}).get("reasoning_tokens")) or 0)
+        u = _providers.as_dict(resp.get("usage"))
+        details = _providers.as_dict(u.get("input_tokens_details"))
+        counts = (
+            _providers.token_count(u.get("input_tokens")),
+            _providers.token_count(details.get("cached_tokens", 0)),
+            _providers.token_count(details.get("cache_write_tokens", 0)),
+            _providers.token_count(u.get("output_tokens")),
+        )
+        usage_known = None not in counts
+        inp, cached, written, out = (count or 0 for count in counts)
+        reasoning = (
+            _providers.token_count(_providers.as_dict(u.get("output_tokens_details")).get("reasoning_tokens")) or 0
+        )
         priced = str(self.cfg.get("model"))
         byok = "byok_cost_usd" in u
         reported_cost = u.get("byok_cost_usd" if byok else "cost_usd")
         rate = self._rates(inp, table=not byok or reported_cost is None, byok=byok)
         m = self.meta
-        if rate:
+        if rate and usage_known:
             plain = max(inp - cached - written, 0)  # input tokens neither read from nor written to the cache
             cost = (
                 plain * float(rate.get("input", 0))
@@ -1769,7 +1785,11 @@ class Agent:
                 + out * float(rate.get("output", 0))
             )
             has_cost = True
-        elif isinstance(reported_cost, (int, float)):
+        elif (
+            isinstance(reported_cost, (int, float))
+            and not isinstance(reported_cost, bool)
+            and 0 <= reported_cost < float("inf")
+        ):
             cost = float(reported_cost)
             has_cost = True
         else:

@@ -107,6 +107,19 @@ def iter_sse(lines: Any) -> Iterator[tuple[str | None, str]]:
         yield event, "\n".join(data)
 
 
+def as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def token_count(value: Any) -> int | None:
+    """An invalid count is unknown, not evidence that the request was free."""
+    if type(value) is int:
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 20:
+        return int(value)
+    return None
+
+
 def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | None = None) -> dict[str, Any]:
     """Assemble a streamed Responses API call into the response object a non-streamed call returns.
     Output items come from `response.output_item.done` (complete items, including encrypted reasoning); the final
@@ -119,21 +132,27 @@ def read_stream(lines: Any, listener: Callable[[str, dict[str, Any]], Any] | Non
             d = json.loads(data)
         except json.JSONDecodeError:
             continue
+        if not isinstance(d, dict):
+            continue
         kind = d.get("type") or event or ""
         if listener:
             listener(kind, d)
         if kind == "response.output_item.done" and isinstance(d.get("item"), dict):
-            items[int(d.get("output_index", len(items)))] = d["item"]
+            index = token_count(d.get("output_index", len(items)))
+            if index is not None:
+                items[index] = d["item"]
         elif kind in ("response.completed", "response.incomplete"):
-            final = dict(d.get("response") or {})
+            if not isinstance(d.get("response"), dict):
+                raise StreamInterrupted("the API returned an unreadable Responses reply")
+            final = dict(d["response"])
             if items:
                 final["output"] = [items[i] for i in sorted(items)]
             return final
         elif kind == "response.failed":
-            err = (d.get("response") or {}).get("error") or {}
-            raise StreamFailure(err.get("code"), json.dumps({"error": err}))
+            err = as_dict(d.get("response")).get("error")
+            raise StreamFailure(as_dict(err).get("code"), json.dumps({"error": err}))
         elif kind == "error":
-            raise StreamFailure(d.get("code") or (d.get("error") or {}).get("code"), data)
+            raise StreamFailure(d.get("code") or as_dict(d.get("error")).get("code"), data)
     raise StreamInterrupted("the stream ended before response.completed")
 
 
@@ -1496,15 +1515,18 @@ class Chat:
 
     @staticmethod
     def usage(u: dict[str, Any]) -> dict[str, Any]:
-        details = u.get("prompt_tokens_details") or {}
-        cached = int(details.get("cached_tokens") or u.get("prompt_cache_hit_tokens") or 0)
-        written = int(details.get("cache_write_tokens") or 0)
+        u = as_dict(u)
+        details = as_dict(u.get("prompt_tokens_details"))
+        cached = token_count(details.get("cached_tokens", u.get("prompt_cache_hit_tokens", 0)))
+        written = token_count(details.get("cache_write_tokens", 0))
         out: dict[str, Any] = {
-            "input_tokens": int(u.get("prompt_tokens") or 0),
+            "input_tokens": token_count(u.get("prompt_tokens")),
             "input_tokens_details": {"cached_tokens": cached, "cache_write_tokens": written},
-            "output_tokens": int(u.get("completion_tokens") or 0),
+            "output_tokens": token_count(u.get("completion_tokens")),
             "output_tokens_details": {
-                "reasoning_tokens": int((u.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
+                "reasoning_tokens": token_count(
+                    as_dict(u.get("completion_tokens_details")).get("reasoning_tokens") or 0
+                )
             },
         }
         if isinstance(u.get("cost"), (int, float)):
@@ -1537,6 +1559,8 @@ class Chat:
                 chunk = json.loads(data)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(chunk, dict):
+                continue
             if chunk.get("error"):
                 err = chunk["error"] if isinstance(chunk["error"], dict) else {"message": str(chunk["error"])}
                 raise StreamFailure(err.get("code") or err.get("type"), json.dumps({"error": err}))
@@ -1544,10 +1568,11 @@ class Chat:
             if chunk.get("usage"):
                 usage = chunk["usage"]
             # Alternatives are not parallel actions. Match the first completion selected in from_json.
-            for position, choice in enumerate(chunk.get("choices") or []):
-                if choice.get("index", position) != 0:
+            choices = chunk.get("choices")
+            for position, choice in enumerate(choices if isinstance(choices, list) else []):
+                if not isinstance(choice, dict) or choice.get("index", position) != 0:
                     continue
-                delta = choice.get("delta") or {}
+                delta = as_dict(choice.get("delta"))
                 refused = refused or bool(delta.get("refusal"))
                 if delta.get("reasoning_details"):
                     _merge_stream_list(reasoning_details, delta["reasoning_details"])
@@ -1559,11 +1584,14 @@ class Chat:
                             agent._on_stream("response.reasoning_summary_part.added", {})
                         reasoning += piece
                         agent._on_stream("response.reasoning_summary_text.delta", {"delta": piece})
-                if delta.get("content"):
+                if isinstance(delta.get("content"), str) and delta["content"]:
                     content += delta["content"]
                     agent._on_stream("response.output_text.delta", {"delta": delta["content"]})
-                for tc in delta.get("tool_calls") or []:
-                    calls.add(tc)
+                tool_calls = delta.get("tool_calls")
+                if isinstance(tool_calls, list):
+                    for tc in tool_calls:
+                        if isinstance(tc, dict):
+                            calls.add(tc)
                 finish = choice.get("finish_reason") or finish
         if not done and finish is None:
             raise StreamInterrupted("the stream ended before its final chunk")
@@ -2046,7 +2074,7 @@ class Anthropic:
         agent._last_wire = None
         if stop == "tool_use" and agent.cfg.get("cache_keepalive_s") and not agent._keepalive_off:
             tokens = u["input_tokens_details"]
-            agent._last_cache_tokens = tokens["cached_tokens"] + tokens["cache_write_tokens"]
+            agent._last_cache_tokens = (tokens["cached_tokens"] or 0) + (tokens["cache_write_tokens"] or 0)
             if agent._last_cache_tokens:
                 # The transcript can change after the call. A different prefix would pay for a new write.
                 agent._last_wire = copy.deepcopy(wire)
@@ -2067,12 +2095,18 @@ class Anthropic:
 
     @staticmethod
     def usage(data: dict[str, Any]) -> dict[str, Any]:
-        u = data.get("usage") or {}
-        read, written = int(u.get("cache_read_input_tokens") or 0), int(u.get("cache_creation_input_tokens") or 0)
+        u = as_dict(data.get("usage"))
+        read, written = (
+            token_count(u.get("cache_read_input_tokens", 0)),
+            token_count(u.get("cache_creation_input_tokens", 0)),
+        )
+        plain = token_count(u.get("input_tokens"))
         return {
-            "input_tokens": int(u.get("input_tokens") or 0) + read + written,
+            "input_tokens": plain + read + written
+            if plain is not None and read is not None and written is not None
+            else None,
             "input_tokens_details": {"cached_tokens": read, "cache_write_tokens": written},
-            "output_tokens": int(u.get("output_tokens") or 0),
+            "output_tokens": token_count(u.get("output_tokens")),
             "output_tokens_details": {"reasoning_tokens": 0},
         }
 

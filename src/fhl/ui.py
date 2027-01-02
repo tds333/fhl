@@ -115,6 +115,7 @@ NEEDS_ARG = {"/btw", "/rename"}
 SCROLLBACK_LINES = 5000  # of the conversation, written to the terminal on leaving the full screen
 # the words other coding agents use for these, so that habit does not end in "no command"; not in the menu
 ALIASES = {"/exit": "/quit", "/branch": "/fork"}
+IMAGE_MARKER = r"\[Image #(\d{1,20})\]"
 GATEWAY_DOC = "https://tds333.github.io/fhl/gateway/"
 # the thread: a turn hangs off one vertical line; each step is a branch, the turn's receipt closes it
 DOT, PIPE, BRANCH, CLOSE = "●", " │", " ├─ ", " ╰─ "
@@ -1986,16 +1987,20 @@ class Interactive:
                     ("" if running else "class:dim", tui.fit(first, max(width - 8 - len(clock), 12))),
                     ("class:dim", clock),
                 ]
-        for n, text in enumerate(self.queued):
-            first = text.splitlines()[0] if text else ""
-            note = " · at the next step"
-            if n == len(self.queued) - 1 and tui.get_cwidth(first) + len(note) + 26 <= width:  # only where it fits
-                note += " · ↑ takes it back"
+        queued = self.queued[:]
+        if len(queued) > 4:
+            out.append(("class:dim", f"\n   +{len(queued) - 4} earlier waiting"))
+        for text in queued[-4:]:
+            lines = text.splitlines() or [""]
+            first = clean(lines[0]) + (" …" if len(lines) > 1 else "")
             out += [
-                ("class:rule", "\n" + PIPE + "  "),
-                ("class:accent", "↳ "),
-                ("class:dim", tui.fit(first, max(width - 8 - len(note), 12)) + note),
+                ("", "\n"),
+                ("class:band class:accent.bold", " › "),
+                ("class:band bold", tui.pad(tui.fit(first, width - 3), width - 3)),
             ]
+        if queued:
+            note = "Waiting for the next step · ↑ takes back the last"
+            out.append(("class:dim", "\n   " + tui.fit(note, width - 3)))
         return out
 
     @property
@@ -2045,9 +2050,14 @@ class Interactive:
         if re.match(r"^/btw(?:\s|$)", text):
             return ""
         text = self.expand_pastes(text)
-        for n, path in self.image_paths.items():
-            text = text.replace(f"[Image #{n}]", shlex.quote(path))
-        return re.sub(r"\[Image #\d+\] ?", "", text)
+
+        def restore_image(match: re.Match[str]) -> str:
+            n = int(match[1])
+            if n in self.image_paths:
+                return shlex.quote(self.image_paths[n]) + match[2]
+            return "" if n in self.images else match[0]
+
+        return re.sub(IMAGE_MARKER + r"( ?)", restore_image, text)
 
     def paste_image(self) -> str | None:
         data = inputs.clipboard_image()
@@ -2354,7 +2364,7 @@ class Interactive:
         labels: list[str] = []
         budget = attachments.budget(self.agent.cfg)
         problems: list[str] = []
-        for n in dict.fromkeys(int(x) for x in re.findall(r"\[Image #(\d+)\]", text)):
+        for n in dict.fromkeys(int(x) for x in re.findall(IMAGE_MARKER, text)):
             if n in self.images:
                 if len(images) >= attachments.IMAGES_MAX:
                     problems.append(f"Only {attachments.IMAGES_MAX} images can be attached per message.")
@@ -3342,7 +3352,7 @@ class Interactive:
                 if models:
                     cache = fhl_config.models_cache()
                     api_base = model_api_base(self.agent.cfg)
-                    prices = standard_prices(models, api_base=api_base)
+                    prices = standard_prices(models, api_base=api_base, accounts=self.agent.cfg.get("accounts"))
                     rows = [(model_label(m, self.agent.cfg, cache), price_hint(prices.get(m))) for m in models]
                     if current in models:
                         i = models.index(current)
@@ -4544,7 +4554,7 @@ def list_models(cfg: dict[str, Any]) -> list[str]:
     return got
 
 
-def standard_prices(models: list[str], *, api_base: str | None = None) -> dict[str, list[str]]:
+def standard_prices(models: list[str], *, api_base: str | None = None, accounts: Any = None) -> dict[str, list[str]]:
     """Reference prices, not a connection's negotiated rate; read the synced catalog once per picker."""
     fields = ("input", "output")
 
@@ -4557,7 +4567,7 @@ def standard_prices(models: list[str], *, api_base: str | None = None) -> dict[s
 
     result = {}
     for model in models:
-        rate = PRICING.get(base_model(model)) or cached_pricing(model, api_base=api_base)
+        rate = PRICING.get(base_model(model)) or cached_pricing(model, api_base=api_base, accounts=accounts)
         if rate:
             result[model] = [amount(rate.get(key)) for key in fields]
     return result
