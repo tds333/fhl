@@ -101,7 +101,16 @@ def test_an_effort_a_model_does_not_take_becomes_the_nearest_it_does(effort, off
     assert fhl_config.fit_effort(effort, offered) == fitted
 
 
-def test_new_sessions_and_model_switches_get_an_effort_the_model_takes(tmp_path):
+@pytest.fixture
+def kimi_efforts(monkeypatch):
+    monkeypatch.setattr(
+        modelmetadata,
+        "bundled_efforts",
+        lambda: {"api.moonshot.ai": {"kimi-k3.1-pro": "low high max", "kimi-k2.7-code": ""}},
+    )
+
+
+def test_new_sessions_and_model_switches_get_an_effort_the_model_takes(tmp_path, kimi_efforts):
     use_kimi(effort="medium")
     cfg = fhl_config.new_config(tmp_path, interactive=True)
     assert cfg["reasoning_effort"] == "high" and fhl_config.model_efforts(cfg) == ["low", "high", "max"]
@@ -128,7 +137,7 @@ def test_catalog_sync_stores_the_levels_and_a_model_list_refresh_keeps_them(monk
     assert fhl_config.model_efforts({"api_base": "https://svc.example/v1"}, "m") == ["none", "high"]
 
 
-def test_the_command_line_refuses_an_effort_the_model_does_not_take(tmp_path, monkeypatch, capsys):
+def test_the_command_line_refuses_an_effort_the_model_does_not_take(tmp_path, monkeypatch, capsys, kimi_efforts):
     use_kimi()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "run_print", lambda *a, **kw: pytest.fail("must not start a session"))
