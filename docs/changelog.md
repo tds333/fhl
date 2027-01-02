@@ -5,6 +5,23 @@
 ### Added
 
 - `manual_skills` hides selected skills from the initial model skill list while keeping their slash commands.
+- `/btw QUESTION` streams a temporary, tool-free answer from the completed conversation context without
+  interrupting the current turn or adding to the transcript. Token usage and cost are shown separately.
+
+### Changed
+
+- Queued messages now look like user messages and are marked as waiting, so they don't blend into command output.
+  Delivery is unchanged.
+- Refreshed the bundled model metadata.
+
+### Fixed
+
+- Input history preserves literal `[Image #n]` text when it doesn't refer to an attachment.
+- More provider context-overflow messages trigger the existing recovery path without treating rate limits
+  or image-size errors as context overflow.
+- Synced prices can match model names with configured gateway prefixes without borrowing another service's prices.
+- Malformed stream events and usage no longer discard otherwise valid replies. If spending can't be determined,
+  a configured cost cap stops further requests instead of treating the reply as free.
 
 ## 0.14.0 - 2026-12-31
 

@@ -43,7 +43,6 @@ Set `FHL_INSTALL_SPEC` to install something else, such as the GitHub source
 - [Gateway](https://tds333.github.io/fhl/gateway/): one endpoint for several model families
 - [Security model](https://tds333.github.io/fhl/security/): what fhl does with your permissions, and its limits
 - [Running fhl in a container](https://tds333.github.io/fhl/container/): a sandbox for untrusted repositories
-- [CI](https://tds333.github.io/fhl/ci/): what the test and release workflows run
 - [Changelog](https://tds333.github.io/fhl/changelog/): release history
 
 ## Development
