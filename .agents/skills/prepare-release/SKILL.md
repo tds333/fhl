@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Prepare an fhl release by verifying and dating docs/changelog.md, running the full test matrix, lint, type check, and docs build, then showing git tag and push commands. Use whenever the user asks to prepare, cut, or create a release or new version of fhl, or asks to run release checks, even if they only mention the changelog or tagging.
+description: Prepare an fhl release: update the changelog, run release checks, and show tag and push commands. Use for releases, new versions, release checks, changelog, or tagging.
 ---
 
 # Prepare a Release
