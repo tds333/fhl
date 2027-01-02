@@ -1,8 +1,10 @@
 """Offline catalog generation, lookup precedence and connection metadata; no inference calls."""
 
+import io
 import json
-import subprocess
+import runpy
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -74,21 +76,30 @@ def test_malformed_catalog_fields_and_private_fields_do_not_escape():
     }
 
 
-def test_generator_is_reproducible_offline_and_does_not_replace_snapshot_with_empty_catalog(tmp_path):
-    source, output = tmp_path / "catalog.json", tmp_path / "metadata.json"
-    source.write_text(json.dumps({"p": {"models": {"coder": catalog_entry()}}}))
-    script = Path(__file__).resolve().parents[1] / "scripts/model-metadata.py"
-    command = [sys.executable, str(script), "--source", str(source), "--output", str(output)]
-    subprocess.run(command, check=True, capture_output=True)
+def test_generator_uses_default_locations_without_changing_import_path(tmp_path, monkeypatch):
+    root = tmp_path
+    script = root / "scripts/model-metadata.py"
+    script.parent.mkdir()
+    original = Path(__file__).resolve().parents[1] / "scripts/model-metadata.py"
+    script.write_text(original.read_text())
+    output = root / "src/fhl/data/model-metadata.json"
+    output.parent.mkdir(parents=True)
+    raw = json.dumps({"p": {"models": {"coder": catalog_entry()}}}).encode()
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: io.BytesIO(raw))
+    monkeypatch.setattr(sys, "argv", [str(script)])
+    import_path = sys.path.copy()
+    runpy.run_path(str(script), run_name="__main__")
+    assert sys.path == import_path
     first = output.read_bytes()
-    subprocess.run(command, check=True, capture_output=True)
+    runpy.run_path(str(script), run_name="__main__")
     assert output.read_bytes() == first
     generated = json.loads(first)
     assert generated["source"] == fhl_config.DEFAULT_CATALOG_URL and len(generated["sha256"]) == 64
     assert generated["models"]["coder"]["max_output_tokens"] == 12000
     assert generated["services"]["p"]["coder"]["max_output_tokens"] == 12000
-    source.write_text("{}")
-    assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: io.BytesIO(b"{}"))
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(script), run_name="__main__")
     assert output.read_bytes() == first
 
 
