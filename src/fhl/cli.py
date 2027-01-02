@@ -254,8 +254,6 @@ def remote_sign_in(port: int = auth.DEFAULT_PORT) -> str | None:
 
 def login_custom(args: argparse.Namespace) -> int:
     """Create or update a saved connection for a custom server or gateway from --api-format / --api-base."""
-    from urllib.parse import urlsplit
-
     from fhl import connections
 
     api_format = getattr(args, "api_format", None) or providers.CHAT
@@ -268,11 +266,9 @@ def login_custom(args: argparse.Namespace) -> int:
     except connections.ConnectionRequestError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    parsed = urlsplit(base)
-    default_name = f"{parsed.hostname}:{parsed.port}" if parsed.port else str(parsed.hostname or base)
+    default_name, loopback = connections.custom_server_defaults(base)
     chosen_name = getattr(args, "name", None)
     name = chosen_name.strip() if isinstance(chosen_name, str) and chosen_name.strip() else default_name
-    loopback = parsed.hostname in ("127.0.0.1", "localhost", "::1")
     env = getattr(args, "api_key_env", None)
     if not env and not loopback:
         print("Use --api-key-env NAME for a remote server or gateway.", file=sys.stderr)

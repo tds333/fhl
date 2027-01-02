@@ -345,3 +345,18 @@ def test_save_invalid_server_reports_error_before_storing_key(tmp_path, monkeypa
     obj, calls = make_ui(tmp_path, monkeypatch)
     obj.save_server("Invalid", {"api_base": "http://remote.example"}, ("CUSTOM_KEY", "present"))
     assert calls[-1][2] == "err" and not auth.Store().api_keys()
+
+
+@pytest.mark.parametrize(
+    ("base", "expected"),
+    [
+        ("http://localhost:11434/v1", ("localhost:11434", True)),
+        ("http://127.0.0.1/v1", ("127.0.0.1", True)),
+        ("http://[::1]:8000/v1", ("::1:8000", True)),
+        ("https://gateway.example/v1", ("gateway.example", False)),
+    ],
+)
+def test_custom_connection_defaults(base, expected):
+    from fhl import connections
+
+    assert connections.custom_server_defaults(base) == expected

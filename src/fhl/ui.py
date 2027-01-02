@@ -3747,8 +3747,6 @@ class Interactive:
 
     def login_custom_server(self) -> None:
         """Ask what a server provides and save the connection, including its API key when one is needed."""
-        from urllib.parse import urlsplit
-
         kind = self.select(
             "What does the server serve?",
             [
@@ -3767,15 +3765,13 @@ class Interactive:
         except connections.ConnectionRequestError as exc:
             self.say(str(exc), "err")
             return
-        parsed = urlsplit(base)
-        default_name = f"{parsed.hostname}:{parsed.port}" if parsed.port else str(parsed.hostname or base)
+        default_name, loopback = connections.custom_server_defaults(base)
         chosen = self.ask(
             "Connection name", "Shown in /provider; used as its key in config.json when valid", default=default_name
         )
         if chosen is None:
             return
         name = chosen.strip() or default_name
-        loopback = parsed.hostname in ("127.0.0.1", "localhost", "::1")
         api_format: str | None = None
         if kind == 0:
             formats = (providers.CHAT, providers.RESPONSES, providers.ANTHROPIC)

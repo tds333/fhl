@@ -370,6 +370,13 @@ def overview() -> dict:
     return {"active": data.get("active_connection"), "items": items, "presets": presets}
 
 
+def custom_server_defaults(base: str) -> tuple[str, bool]:
+    """Return the default connection name and whether the validated endpoint is loopback."""
+    parsed = urlsplit(base)
+    name = f"{parsed.hostname}:{parsed.port}" if parsed.port else str(parsed.hostname or base)
+    return name, parsed.hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def endpoint(value: Any) -> str:
     require(isinstance(value, str), "An endpoint must be a URL.")
     try:

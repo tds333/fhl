@@ -53,6 +53,8 @@ try:
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
+from fhl import modelmetadata
+
 from . import auth as _auth
 from . import calltrace as _trace
 from . import compaction as _compaction
@@ -210,20 +212,9 @@ def cached_pricing(model: str, *, api_base: Any = None) -> dict[str, Any] | None
     parsed = urllib.parse.urlparse(raw if "://" in raw else "//" + raw)
     host = (parsed.hostname or "").lower()
     candidates = [host] if host else []
-    providers = (
-        ("api.openai.com", "openai"),
-        ("chatgpt.com", "openai"),
-        ("api.anthropic.com", "anthropic"),
-        ("generativelanguage.googleapis.com", "google"),
-        ("api.x.ai", "xai"),
-        ("api.groq.com", "groq"),
-        ("api.mistral.ai", "mistral"),
-        ("amazonaws.com", "amazon-bedrock"),
-        ("openai.azure.com", "azure"),
-        ("services.ai.azure.com", "azure-cognitive-services"),
-        ("services.ai.azure.com", "azure"),
-    )
-    candidates += [name for suffix, name in providers if host == suffix or host.endswith("." + suffix)]
+    candidates += [
+        name for suffix, name in modelmetadata.HOST_PROVIDERS if host == suffix or host.endswith("." + suffix)
+    ]
     layers: list[dict[str, Any]] = []
     listed = data.get("services")
     if isinstance(listed, dict):

@@ -359,3 +359,29 @@ def test_agent_helpers_arguments_images_errors_and_viewed():
     nested = 'wrapper {"error": {"message": "deep"}} trailing'
     assert agent._innermost(nested) == "deep"
     assert agent._innermost("a   b") == "a b"
+
+
+def test_cached_pricing_uses_shared_host_providers(tmp_path, monkeypatch):
+    from fhl import modelmetadata
+
+    monkeypatch.setattr(auth, "cache_home", lambda: tmp_path)
+    monkeypatch.setattr(modelmetadata, "HOST_PROVIDERS", (("example.test", "custom"),))
+    (tmp_path / "models.json").write_text(
+        json.dumps({"schema": 2, "services": {"custom": {"models": {"m": {"pricing": {"input": 7}}}}}}),
+        encoding="utf-8",
+    )
+    assert agent.cached_pricing("m", api_base="https://api.example.test:8443/v1") == {"input": 7}
+    (tmp_path / "models.json").write_text(
+        json.dumps(
+            {
+                "schema": 2,
+                "services": {
+                    "api.example.test": {"models": {"m": {"pricing": {"input": 1}}}},
+                    "api.example.test:8443": {"models": {"m": {"pricing": {"input": 2}}}},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    agent._models_json.cache_clear()
+    assert agent.cached_pricing("m", api_base="https://api.example.test:8443/v1") == {"input": 1}
