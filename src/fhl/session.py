@@ -58,7 +58,10 @@ def create(
     # project skills out of the context, wherever the session was started from.
     config.setdefault("project_instructions", trust(cwd) is True)
     # Copied once like the other settings: a session keeps its own list, and editing it there changes that session only.
-    config.setdefault("disabled_skills", list(fhl_config.load_settings().get("disabled_skills") or []))
+    global_settings = fhl_config.load_settings()
+    config.setdefault("disabled_skills", list(global_settings.get("disabled_skills") or []))
+    skill_settings = settings if settings is not None else global_settings
+    config.setdefault("manual_skills", list(skill_settings.get("manual_skills") or []))
     sessionconfig.write(d, config)
     info = {
         "id": sid,
@@ -841,6 +844,15 @@ def skills(cwd: Path, project: bool = True, cfg: dict[str, Any] | None = None) -
                 "user_invocable": _front_matter_bool(meta.get("user-invocable"), default=True),
             }
     disabled = disabled_skill_names(cfg)
+    raw_manual = (
+        cfg["manual_skills"]
+        if cfg is not None and "manual_skills" in cfg
+        else fhl_config.load_settings().get("manual_skills")
+    )
+    manual = {str(name).lower() for name in raw_manual or []}
+    for skill in found.values():
+        if skill["name"].lower() in manual:
+            skill["model_invocation"] = False
     return [s for s in found.values() if s["name"].lower() not in disabled]
 
 

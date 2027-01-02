@@ -280,6 +280,7 @@ fhl has no sandbox: commands run with your account's permissions. See the
 | `projects` | `{"<path>": "trusted" \| "untrusted"}` | none | your answers to "Do you trust the files in this folder?": whether its `AGENTS.md`, `.agents/AGENTS.md` and project skills are loaded |
 | `instruction_fallbacks` | list of file names | `[]` | project instruction files read in a directory that has no `AGENTS.md` (plain, visible names only; `AGENTS.md` always takes precedence, and `.agents/AGENTS.md` is read after these) |
 | `disabled_skills` | list of skill names | `[]` | skills left out of the model's context and the `/` commands (case-insensitive; the files stay where they are); copied into each new session's `session_config.json`, where editing it changes that session only |
+| `manual_skills` | list of skill names | `[]` | skills omitted from the initial model skill list but still available as slash commands when allowed by the skill (case-insensitive); copied into new sessions |
 
 fhl waits for a hook's own command; processes the hook starts in the background keep running after it exits.
 Redirect such a process's output (`cmd > /dev/null 2>&1 &`, or to a log file): otherwise what it prints is kept in a
@@ -308,7 +309,7 @@ created. Older sessions that still have `config.json` keep loading it; writing a
 under `_doc` in `DEFAULT_CONFIG`
 ([`runtime/agent.py`](https://github.com/tds333/fhl/blob/main/src/fhl/runtime/agent.py)): among them `max_turns`, `max_cost_usd`,
 `pricing_per_token`, `context_window`, `tool_output_max_chars` and `writable_roots`. (`project_instructions` and
-`disabled_skills` are read by the session wrapper rather than the runtime and are not in that list.) Edit it between
+`disabled_skills` and `manual_skills` are read by the session wrapper rather than the runtime and are not in that list.) Edit it between
 runs to change one session only.
 
 Session files use `api_format` just like the global settings. Older `provider` keys still work; `api_format`
@@ -317,7 +318,7 @@ original file on read.
 
 `disabled_skills` is copied here from `config.json` when the session is created: edit it in a session's file
 between runs to hide or re-enable skills for that session only (an empty list re-enables every skill). A running
-session keeps the settings it loaded at startup; resume it to apply the edit.
+session keeps the settings it loaded at startup; resume it to apply the edit. `manual_skills` is copied and edited the same way, but changing it does not remove a skill description already present in the session transcript; use `/context` to edit that transcript or start a new session.
 
 `max_turns` limits agent loop iterations per run or user message, not across the whole session. Headless sessions
 (default `1000`) get a fresh budget on each resume; interactive sessions default to `null` (no cap). Session turn

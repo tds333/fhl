@@ -117,3 +117,56 @@ def test_a_sessions_disabled_skills_must_be_a_list_of_names(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     agent.load_config()
     assert agent.cfg["disabled_skills"] == ["deploy"]
+
+
+def test_manual_skills_hide_from_model_but_keep_allowed_commands(tmp_path):
+    root = tmp_path / "home" / ".agents" / "skills"
+    _skill(root, "deploy", "name: deploy\ndescription: ship it")
+    _skill(root, "hidden", "name: hidden\ndescription: hidden\nuser-invocable: false")
+    _skill(root, "disabled", "name: disabled\ndescription: disabled")
+    _settings({"manual_skills": ["DEPLOY", "hidden", "disabled"], "disabled_skills": ["disabled"]})
+    skills = {s["name"]: s for s in session.skills(tmp_path)}
+    assert set(skills) == {"deploy", "hidden"}
+    assert not skills["deploy"]["model_invocation"] and not skills["hidden"]["model_invocation"]
+    assert "deploy: ship it" not in session.context_block(tmp_path)
+    assert commands.expand(tmp_path, "/deploy") is not None
+    assert commands.expand(tmp_path, "/hidden") is None
+    assert commands.expand(tmp_path, "/disabled") is None
+    assert session.skills(tmp_path, cfg={"manual_skills": []})[0]["model_invocation"]
+
+
+@pytest.mark.parametrize("value", ["deploy", [1], {"deploy": True}])
+def test_invalid_manual_skills_settings(tmp_path, value):
+    _settings({"manual_skills": value})
+    with pytest.raises(config.SettingsError, match="manual_skills"):
+        config.read_settings()
+
+
+def test_manual_skills_snapshots_and_session_validation(tmp_path):
+    from fhl.runtime.agent import Agent
+
+    _settings({"manual_skills": ["deploy"]})
+    d = session.create(tmp_path, interactive=True)
+    path = d / "session_config.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["manual_skills"] == ["deploy"]
+    data["manual_skills"] = "deploy"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    agent = Agent(d)
+    agent.cfg = {"keep": True}
+    agent.load_config()
+    assert agent.cfg == {"keep": True}
+    assert any("manual_skills must be a list of skill names" in n for n in agent.notes)
+
+
+def test_manual_skills_use_supplied_snapshot_and_session_override(tmp_path):
+    root = tmp_path / "home" / ".agents" / "skills"
+    _skill(root, "deploy", "name: deploy\ndescription: ship it")
+    _settings({"manual_skills": []})
+    d = session.create(tmp_path, interactive=True, settings={"manual_skills": ["deploy"]})
+    data = json.loads((d / "session_config.json").read_text(encoding="utf-8"))
+    assert data["manual_skills"] == ["deploy"]
+    _settings({"manual_skills": []})
+    assert "deploy: ship it" not in session.context_block(tmp_path, cfg=data)
+    data["manual_skills"] = []
+    assert "deploy: ship it" in session.context_block(tmp_path, cfg=data)

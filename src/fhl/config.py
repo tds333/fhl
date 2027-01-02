@@ -392,9 +392,10 @@ def read_settings() -> dict[str, Any]:
         raise SettingsError(f"{path}: {exc}") from None
     if not valid_retry_budget(data.get("retry_budget_s")):
         raise SettingsError(f"{path}: retry_budget_s must be a nonnegative number of seconds or null.")
-    disabled = data.get("disabled_skills")
-    if disabled is not None and (not isinstance(disabled, list) or not all(isinstance(n, str) for n in disabled)):
-        raise SettingsError(f'{path}: "disabled_skills" must be a list of skill names (strings).')
+    for key in ("disabled_skills", "manual_skills"):
+        names = data.get(key)
+        if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
+            raise SettingsError(f'{path}: "{key}" must be a list of skill names (strings).')
     sessionconfig.normalize(data)
     profiles = data.get("connections")
     if isinstance(profiles, dict):

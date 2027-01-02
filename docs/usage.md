@@ -194,7 +194,7 @@ fhl looks in the bundled skills it copies to `$FHL_DATA_HOME/skills/` when a ses
 instructions from; a later directory replaces an earlier one of the same name. The model is told each skill's name,
 description and path, and reads the file itself when a task matches; nothing of a skill is in the context until
 then. A skill is also a slash command: `/release v1.2` (or a `/release` mentioned in a message) tells the model to
-read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists what a session is told about;
+read that `SKILL.md` first and follow it. `fhl skills` (or `/skills`) lists available skills, including those hidden from model discovery;
 `fhl skills --sync` copies the bundled skills into `$FHL_DATA_HOME/skills/` and exits without listing them. Without
 skills the first message is what it was.
 
@@ -205,8 +205,12 @@ expansion while still offering it to the model. Both accept `true`/`yes`/`on`/`1
 To switch skills off for every session, list their names in `~/.config/fhl/config.json`:
 
 ```json
-{"disabled_skills": ["release", "deploy"]}
+{"disabled_skills": ["release", "deploy"], "manual_skills": ["xlsx"]}
 ```
+
+`manual_skills` omits names from the initial model skill list while keeping their slash commands when the skill allows
+user invocation. Names are case-insensitive; `disabled_skills` takes precedence. This controls discovery, not file
+access: the model can still read a skill file if given its path.
 
 Three skills ship with fhl and are only reached by name: `init`, `review` and `subagent` (`disable-model-invocation`
 in their `SKILL.md` keeps them out of the model's skills list until a `/name` command asks the model to read one). A
@@ -218,7 +222,9 @@ A disabled skill is left out of the model's skills list and is not a `/name` com
 there; project skills can be disabled this way in a folder you trust. The setting is for yourself and is never
 read from a repository. Each new session copies the list into its `session_config.json`, where editing
 `disabled_skills` between runs changes that session only: remove a name (or set it to `[]`) to use that skill in that
-session again. A running session keeps the settings it loaded at startup; resume it to apply the edit.
+session again. `manual_skills` is copied and edited the same way. A running session keeps the settings it loaded at
+startup; resume it to apply the edit. The initial skill list is already part of an existing transcript, so changing
+`manual_skills` does not remove descriptions already there: edit them with `/context` or start a new session.
 
 ## MCP servers
 

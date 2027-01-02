@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `manual_skills` hides selected skills from the initial model skill list while keeping their slash commands.
+
 ## 0.14.0 - 2026-12-31
 
 ### Added
