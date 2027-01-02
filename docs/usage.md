@@ -127,6 +127,8 @@ Type `/` for commands and `@` for files (the model reads a file itself if it wan
 collapsed. Start a line with `!` to run a command yourself and share its output with the model; `!!` runs it without
 sharing.
 
+A `/btw` question uses the context completed when it is asked, not text still streaming in the main turn.
+
 | Command | What it does |
 |---|---|
 | `/model`, `/effort`, `/thinking`, `/theme`, `/resume` | arrow-key pickers; `/model` shows standard prices and also takes a name it does not list |
@@ -134,6 +136,7 @@ sharing.
 | `/theme auto` | follow terminal appearance where supported; run again to recheck the background |
 | `/resume` keys | Ctrl-A every folder's sessions, Ctrl-R rename, Ctrl-D delete (to `~/.local/share/fhl/trash`) |
 | `/init`, `/review`, `/subagent`, `/fhl-config` | bundled skills: write an AGENTS.md for this repository, review changes with a fresh headless fhl reviewer, delegate work to a headless fhl process, or help with settings in `~/.config/fhl/config.json` |
+| `/btw` QUESTION | ask a temporary, tool-free side question without interrupting the current turn; the answer is not added to the conversation; usage appears in its window and is not included in `/usage` |
 | `/compact` | summarize older context now using the current model, even when automatic compaction is off |
 | `/context` | open the model's editable transcript in `$EDITOR` |
 | `/skills` | the skills this folder's sessions are told about |

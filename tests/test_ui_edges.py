@@ -375,6 +375,7 @@ def test_interactive_observe_context_theme_activity_and_paste(tmp_path, monkeypa
     obj.c = SimpleNamespace(width=80)
     obj.turn_t0 = time.time()
     obj.stopping = False
+    obj.asking = None
     obj.queued = ["followup"]
     assert ui.Interactive.activity(obj)
 

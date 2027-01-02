@@ -68,6 +68,7 @@ COMMAND_GROUPS = [
         {
             "/diff": "file changes since your last message (/diff all: since the first; /diff PATH: one file)",
             "/undo": "put the files back as they were before your last message",
+            "/btw": "ask a side question without interrupting the model",
             "/copy": "copy the model's last reply (/copy 2: the one before it; /copy code: a code block in it)",
             "/fork": "copy this conversation here or in another folder (/fork FOLDER, also /branch)",
             "/compact": "summarize older context now (uses the current model)",
@@ -110,7 +111,7 @@ COMMAND_GROUPS = [
     ),
 ]
 COMMANDS = {name: about for _, group in COMMAND_GROUPS for name, about in group.items()}
-NEEDS_ARG = {"/rename"}
+NEEDS_ARG = {"/btw", "/rename"}
 SCROLLBACK_LINES = 5000  # of the conversation, written to the terminal on leaving the full screen
 # the words other coding agents use for these, so that habit does not end in "no command"; not in the menu
 ALIASES = {"/exit": "/quit", "/branch": "/fork"}
@@ -1735,6 +1736,7 @@ class Interactive:
     message for its next step; Esc or Ctrl-C stops the turn; Ctrl-D quits when idle."""
 
     BUSY_OK: ClassVar[set[str]] = {
+        "/btw",
         "/help",
         "/status",
         "/usage",
@@ -1950,7 +1952,7 @@ class Interactive:
         tokens = round(r.stream_chars / 4)
         if tokens:
             parts.append(f"↓ {kfmt(tokens).lower()} tokens")
-        if not self.stopping:
+        if not self.stopping and not self.asking:
             parts.append("esc to interrupt")
         doing = "Stopping" if self.stopping else r.doing()
         while len(parts) > 1 and tui.get_cwidth(doing) + len("  " + " · ".join(parts)) + 5 > width:
@@ -2040,6 +2042,8 @@ class Interactive:
     def for_history(self, text: str) -> str:
         """What ↑ brings back of a sent message: pasted text whole, an image file by its path (it attaches again);
         a clipboard image, which nothing can bring back, is left out."""
+        if re.match(r"^/btw(?:\s|$)", text):
+            return ""
         text = self.expand_pastes(text)
         for n, path in self.image_paths.items():
             text = text.replace(f"[Image #{n}]", shlex.quote(path))
@@ -2381,7 +2385,8 @@ class Interactive:
             stripped = ALIASES[cmd] + stripped[len(cmd) :]
             cmd = ALIASES[cmd]
         if stripped.startswith("/") and cmd in COMMANDS:
-            self.renderer.command(stripped)
+            if cmd != "/btw":
+                self.renderer.command(stripped)
             if self.busy and cmd not in self.BUSY_OK:
                 # it cannot run mid-turn; back in the input, Enter runs it once the model is done
                 self.prefill = stripped
@@ -3270,10 +3275,59 @@ class Interactive:
         grid.add_row("Session", short_path(self.dir))
         self.renderer.info(grid)
 
+    def side_question(self, text: str) -> None:
+        from fhl import btw
+
+        if not text:
+            self.prefill = "/btw "
+            return
+        question = btw.Question(self.agent, text)
+
+        def render(answer: str, width: int) -> list[tui.Fragments]:
+            screen = tui.ScreenLog()
+            console = Console(
+                file=screen,  # ty: ignore[invalid-argument-type]
+                width=width,
+                force_terminal=True,
+                highlight=False,
+                legacy_windows=False,
+                color_system=self.c.color_system or "standard",  # ty: ignore[invalid-argument-type]
+            )
+            console.push_theme(style.rich_theme(self.renderer.p))
+            console.print(Md(answer, self.renderer.syntax))
+            return screen.view(len(screen.lines))
+
+        def details() -> str:
+            usage = question.usage
+            if not usage:
+                return clean(question.note)
+            cost = f" · ${usage['cost_usd']:.6f}" if usage["cost_known"] else " · cost unknown"
+            counts = f"Side question: {usage['calls']} call(s) · in {usage['input_tokens']:,} · out {usage['output_tokens']:,}{cost} (not in /usage)"
+            return "\n".join(filter(None, (clean(question.note), counts)))
+
+        self.asking = "Side question"
+        try:
+            tui.side_answer(
+                clean(text),
+                question.answer,
+                render,
+                details,
+                lambda: self.activity() if self.busy else [],
+                style=self.style,
+                input=self.pt_input,
+                output=self.pt_output,
+                log=self.log,
+            )
+        finally:
+            question.cancel()
+            self.asking = None
+
     def command(self, text: str) -> str | None:
         cmd, _, arg = text.partition(" ")
         arg = arg.strip()
-        if cmd == "/quit":
+        if cmd == "/btw":
+            self.side_question(self.expand_pastes(arg))
+        elif cmd == "/quit":
             return "quit"
         if cmd == "/undo":
             self.undo()
